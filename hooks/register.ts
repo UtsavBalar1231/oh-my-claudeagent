@@ -244,7 +244,7 @@ export const register: Register = (on, pluginOptions) => {
   on("agent.report", ($, e, next) => dispatch(bindHost($, options), "agent.report", agentReport, e, next));
   on("prompt.edit", ($, e, next) => dispatch(bindHost($, options), "prompt.edit", promptEdit, e, next));
   on("prompt.change", ($, e, next) => dispatch(bindHost($, options), "prompt.change", promptChange, e, next));
-  on("prompt.autocomplete", ($, e, next) => dispatch(bindHost($, options), "prompt.autocomplete", promptAutocomplete, e, next));
+  on("prompt.autocomplete", { text: /^\s*\/omca\s/ }, ($, e, next) => dispatch(bindHost($, options), "prompt.autocomplete", promptAutocomplete, e, next));
   on("ui.close", ($, e, next) => dispatch(bindHost($, options), "ui.close", paneClose, e, next)).catch((_$, e, next) => next(e));
   on("ui.focus", ($, e, next) => dispatch(bindHost($, options), "ui.focus", paneFocus, e, next)).catch((_$, e, next) => next(e));
   on("ui.scroll", { component: "Pane" }, ($, e, next) =>
@@ -265,7 +265,7 @@ export const register: Register = (on, pluginOptions) => {
   on("ui.render", { component: "TurnDuration" }, ($, e, next) =>
     dispatch(bindHost($, options), "ui.render TurnDuration", turnRender, e, next),
   );
-  on("ui.render", { component: "UserMessage" }, ($, e, next) =>
+  on("ui.render", { component: "UserMessage", props: { origin: { kind: /^(?:coordinator|task-notification)$/ } } }, ($, e, next) =>
     dispatch(bindHost($, options), "ui.render UserMessage", noticeRender, e, next),
   );
   on("ui.render", { component: "ToolUse", props: { tool: "Agent" } }, ($, e, next) =>
