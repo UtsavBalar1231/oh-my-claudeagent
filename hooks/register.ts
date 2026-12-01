@@ -57,6 +57,10 @@ function bindHost($: EngineInterface, options: Options): Host {
     fs: {
       read: (path) => $.fs.read(path),
       write: (path, text) => $.fs.write(path, text),
+      writeIf: (path, text, ifVersion) => $.fs.write(path, text, { ifVersion }),
+      rename: (from, to) => $.fs.rename(from, to),
+      copy: (from, to) => $.fs.copy(from, to),
+      remove: (path) => $.fs.remove(path),
       stat: (path, options) => $.fs.stat(path, options),
       list: (path) => $.fs.list(path),
       exists: (path) => $.fs.exists(path),

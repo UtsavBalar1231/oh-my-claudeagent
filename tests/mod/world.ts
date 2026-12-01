@@ -61,6 +61,11 @@ export type World = {
   dirs: Map<string, number>;
   /** Paths whose `fs.exists` is refused, as a permission rule refuses it. */
   refused: Set<string>;
+  /** Called with the path as given and the text of each file `fs.rename` moves into place. */
+  onMove: ((to: string, text: string) => void) | undefined;
+  /** Set to make `fs.rename` or `fs.remove` refuse with this reason, as an untrusted folder does. */
+  moveDeny: string | undefined;
+  removeDeny: string | undefined;
   settings: Record<string, unknown>;
   /** One source's settings, answered for `settings.read({ source })`; a source left out answers `settings`. */
   sources: Partial<Record<SettingsSource, Record<string, unknown>>>;
@@ -134,6 +139,9 @@ export function world(
     files: new Map(Object.entries(files).map(([path, text], index) => [key(path), { text, mtimeMs: 1_000 + index }])),
     dirs: new Map(),
     refused: new Set(),
+    onMove: undefined,
+    moveDeny: undefined,
+    removeDeny: undefined,
     settings,
     sources: {},
     agents: [],
@@ -197,7 +205,21 @@ export function world(
       if (isDir) return { value: { kind: "dir", size: 0, mtimeMs: w.dirs.get(key(e.path)) ?? 0, isLink: false } };
       return { deny: `ENOENT: no such file, ${spelled(e.path)}` };
     }
-    return { value: { kind: "file", size: file.text.length, mtimeMs: file.mtimeMs, isLink: false } };
+    return { value: { kind: "file", size: file.text.length, mtimeMs: file.mtimeMs, isLink: false, version: file.mtimeMs } };
+  });
+  on("fs.rename", (_$, e) => {
+    const file = w.files.get(key(e.from));
+    if (w.moveDeny !== undefined) return { deny: w.moveDeny };
+    if (file === undefined) return { deny: `ENOENT: no such file, ${spelled(e.from)}` };
+    w.onMove?.(e.to, file.text);
+    w.files.delete(key(e.from));
+    w.files.set(key(e.to), file);
+    return { value: undefined };
+  });
+  on("fs.remove", (_$, e) => {
+    if (w.removeDeny !== undefined) return { deny: w.removeDeny };
+    if (!w.files.delete(key(e.path))) return { deny: `ENOENT: no such file, ${spelled(e.path)}` };
+    return { value: undefined };
   });
   on("fs.list", (_$, e) => {
     w.reads.push(spelled(e.path));

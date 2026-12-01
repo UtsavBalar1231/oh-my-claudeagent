@@ -40,7 +40,7 @@ type Engine = World & { writes: string[]; release: () => void; started: Promise<
 
 // The calls world.ts leaves out: a held `bun --version`, ast-grep found only as sg, the engine
 // version, and writes recorded in order, refused for any path in `refuse`.
-function engine(on: On, w: World, options: { hold?: boolean; refuse?: readonly string[] } = {}): Engine {
+function engine(on: On, w: World, options: { hold?: boolean; refuse?: readonly string[]; miss?: boolean } = {}): Engine {
   w.version = "2.1.333";
   let release = () => {};
   let started = () => {};
@@ -59,7 +59,22 @@ function engine(on: On, w: World, options: { hold?: boolean; refuse?: readonly s
     const path = w.spelled(call.path);
     e.writes.push(path);
     if (options.refuse?.includes(path) === true) return { deny: "EACCES: permission denied" };
+    if (call.ifVersion === undefined) {
+      write(w, path, call.text);
+      return { value: undefined };
+    }
+    const held = w.files.get(path)?.mtimeMs ?? 0;
+    if (options.miss === true || held !== call.ifVersion) return { value: { isSet: false, version: held } };
     write(w, path, call.text);
+    return { value: { isSet: true, version: held + 1 } };
+  });
+  on("fs.copy", (_$, call) => {
+    const path = w.spelled(call.to);
+    e.writes.push(path);
+    if (options.refuse?.includes(path) === true) return { deny: "EACCES: permission denied" };
+    const from = w.files.get(w.spelled(call.from));
+    if (from === undefined) return { deny: `ENOENT: no such file, ${w.spelled(call.from)}` };
+    write(w, path, from.text);
     return { value: undefined };
   });
   return e;
@@ -208,6 +223,22 @@ for (const layout of LAYOUTS) {
 
     expect(w.writes).toEqual([]);
     expect(w.files.get(SETTINGS)?.text).toBe(`${USER_TEXT}\n`);
+    expect(body(await ui.drawn())[1]).toBe(
+      "✗ ~/.claude/settings.json changed since the check, so it was left alone; press r to check again",
+    );
+    await ui.unmount();
+  });
+
+  test(`a conditional write that misses leaves the backup and reports the change${suffix}`, async ($, on) => {
+    const w = engine(on, world(on, FILES, structuredClone(USER), {}, layout), { miss: true });
+    await $.command.run(run("doctor", 120));
+    const ui = await $.ui.mount(pane("terminal", WIDE));
+
+    await ui.press({ key: "i" });
+
+    expect(w.writes).toEqual([`${SETTINGS}.omca-bak`, SETTINGS]);
+    expect(w.files.get(SETTINGS)?.text).toBe(USER_TEXT);
+    expect(w.files.get(`${SETTINGS}.omca-bak`)?.text).toBe(USER_TEXT);
     expect(body(await ui.drawn())[1]).toBe(
       "✗ ~/.claude/settings.json changed since the check, so it was left alone; press r to check again",
     );

@@ -57,6 +57,27 @@ test("each main-loop turn start rewrites the marker with the turn's time", async
   expect(marker(w)).toMatchObject({ written_at: STARTED_MS + 2_000 });
 });
 
+test("a refused move still writes the marker, removes the temp file and logs the refusal", async ($, on) => {
+  const w = engine(on);
+  w.moveDeny = "EACCES: permission denied";
+  await start($);
+
+  expect(marker(w)).toMatchObject({ written_at: STARTED_MS, task_tools: true });
+  expect([...w.files.keys()].filter((path) => path.endsWith(".tmp"))).toEqual([]);
+  expect(w.logs.some((line) => line.startsWith("cannot move ") && line.endsWith("writing in place: EACCES: permission denied"))).toBe(true);
+});
+
+test("a refused move and a refused removal still write the marker and leave the temp file", async ($, on) => {
+  const w = engine(on);
+  w.moveDeny = "EACCES: permission denied";
+  w.removeDeny = "EACCES: permission denied";
+  await start($);
+
+  expect(marker(w)).toMatchObject({ written_at: STARTED_MS });
+  expect([...w.files.keys()].filter((path) => path.endsWith(".tmp"))).toHaveLength(1);
+  expect(w.logs.some((line) => line.startsWith("cannot remove "))).toBe(true);
+});
+
 test("a subagent's turn start writes no marker", async ($, on) => {
   const w = engine(on);
   await $.turn.start({ text: "go", turnId: "t-1", agentId: "a1" });
@@ -88,7 +109,8 @@ function launched(on: On, layout: Layout, git: Git): { w: World; runs: { argv: s
   on("turn.start", (_$, e) => ({ turnId: e.turnId }));
   on("session.usage", () => ({ value: { startedAt: 0, context: { window: 200_000 }, rateLimits: [] } }));
   on("command.register", (_$, e) => ({ value: { command: e.name } }));
-  on("fs.write", (_$, e) => (writes.push(e.path), write(w, e.path, e.text), { value: undefined }));
+  on("fs.write", (_$, e) => (write(w, e.path, e.text), { value: undefined }));
+  w.onMove = (to) => writes.push(to);
   on("env.set", (_$, e) => (e.name === "CLAUDE_CODE_TASK_LIST_ID" && lists.push(e.value), { value: {} }));
   return { w, runs, lists, writes };
 }

@@ -31,6 +31,14 @@ tasks, with a status file error and nothing else: it carries no verification row
 writes one transcript row per main turn that changed a run, since Claude Code draws nothing for the task
 tools' calls. The spinner carries no task facts.
 
+`mod-marker` and `metrics` write through `writeAtomic` in `host.ts`: a `.tmp` file beside the target,
+moved over it with `fs.rename`. Where the move is refused (a background session whose folder is not
+yet trusted, or a Windows file the server holds open) the temp file is removed, best effort, and the
+text is written in place; a temp file that stays is swept by the server's start-up. The doctor's fix
+stats the settings file for its `version` before reading, backs it up with `fs.copy`, and writes with
+`fs.write` `ifVersion`; a write that is not set reports the file as changed since the check and keeps
+the backup.
+
 `task-tools` turns the task tools on and names the checkout's list at `session.start`, each only
 where nothing has set its variable, and the marker reports the list id as `task_list`.
 

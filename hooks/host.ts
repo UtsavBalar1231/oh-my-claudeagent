@@ -1,4 +1,4 @@
-import type { EngineInterface, PluginState, ProcessRunInit, ProcessRunResult, SessionMessage, Settings, SettingsReadArgs, StateRead, StateSetOptions, StateSetResult } from "claude-code";
+import type { EngineInterface, PluginState, ProcessRunInit, ProcessRunResult, SessionMessage, Settings, SettingsReadArgs, StateRead, StateSetOptions, StateSetResult, StoreSetResult } from "claude-code";
 import { configDir, type Env as PathEnv, homeDir, inferPlatform, type Platform } from "../src/core/path.ts";
 import type { RunSummary, TaskChanges } from "../src/core/run-line.ts";
 import { type GlyphTier, glyphTier } from "../src/core/ui-kit.ts";
@@ -49,6 +49,10 @@ export type Host = {
   fs: {
     read: (path: string) => Promise<string>;
     write: (path: string, text: string) => Promise<void>;
+    writeIf: (path: string, text: string, ifVersion: number) => Promise<StoreSetResult>;
+    rename: Engine["fs"]["rename"];
+    copy: Engine["fs"]["copy"];
+    remove: (path: string) => Promise<void>;
     stat: Engine["fs"]["stat"];
     list: Engine["fs"]["list"];
     exists: Engine["fs"]["exists"];
@@ -120,6 +124,31 @@ export async function update<K extends keyof State>(
 // The engine prefixes a refused call's message with the plugin and the call, `<plugin>: $.fs.read: `.
 export const reason = (error: unknown): string =>
   (error instanceof Error ? error.message : String(error)).replace(/^[\w-]+: \$\.[\w.]+: /, "");
+
+let tempCount = 0;
+
+/**
+ * Writes `text` to a temp file beside `path` and moves it over `path`, so a reader never finds a part
+ * written file. Where the move is refused, as in a background session whose folder is not yet trusted
+ * or on Windows while the server reads the file, the temp file is removed and `text` is written in place.
+ */
+export async function writeAtomic(host: Host, path: string, text: string): Promise<void> {
+  tempCount += 1;
+  const temp = `${path}.${await host.clock.now()}-${tempCount}.tmp`;
+  await host.fs.write(temp, text);
+  try {
+    await host.fs.rename(temp, path);
+    return;
+  } catch (error) {
+    host.log(`cannot move ${temp} over ${path}, writing in place: ${reason(error)}`);
+  }
+  try {
+    await host.fs.remove(temp);
+  } catch (error) {
+    host.log(`cannot remove ${temp}: ${reason(error)}`);
+  }
+  await host.fs.write(path, text);
+}
 
 export async function pluginVersion(host: Host): Promise<string | null> {
   try {
