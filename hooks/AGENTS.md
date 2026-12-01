@@ -37,7 +37,8 @@ yet trusted, or a Windows file the server holds open) the temp file is removed, 
 text is written in place; a temp file that stays is swept by the server's start-up. The doctor's fix
 stats the settings file for its `version` before reading, backs it up with `fs.copy`, and writes with
 `fs.write` `ifVersion`; a write that is not set reports the file as changed since the check and keeps
-the backup.
+the backup. A path that is a link, or a stat with no `version`, takes a plain `fs.write`, since a
+conditional write follows no link and needs a version to hold.
 
 `task-tools` turns the task tools on and names the checkout's list at `session.start`, each only
 where nothing has set its variable, and the marker reports the list id as `task_list`.
@@ -197,9 +198,9 @@ call reaches the mod and a main-loop call never does. It appends the call and it
 module-level map, with no state write. The `pages` atom is written only when a page is opened, on
 `r` and at the agent's `turn.complete`, from `$.session.messages({ agentId })` and that map; a
 denied read keeps the page already stored, or else the stored prompt, and the map's calls or else
-the stored ones. A page holds at most 8 KiB of brief, 120 calls and 4 KiB of reply, for the newest
-20 agents, and records when it was written: the least recently written pages go until the atom's
-JSON is at most 90,000 characters, and a page too large alone drops its oldest calls.
+the stored ones. A page holds at most 8 KiB of brief, 120 calls and 4 KiB of reply, and records when it
+was written. The atom keeps the 20 most recently written pages, and the least recently written go
+until its JSON is at most 90,000 characters; a page too large alone drops its oldest calls.
 
 The `agents`, `lanes`, `pages` and `notices` atoms last with the transcript (`lasts: "transcript"`
 on every write), so `--resume` brings them back. When an agent spawns or finishes, `agents` and
@@ -276,8 +277,9 @@ overflowing region, a row, a page (`bodyRows`) or an end (`contentRows`) at a ti
 - `UserPromptSubmit` and `UserPromptExpansion` route to the server's `keyword-detector` and
   `slash-mode-detector` handlers, and both to its `guidance` handler, which injects the
   guidance template, the session id and the open run's context on a session's first prompt.
-- The mod and the server each report when the other is missing. At `session.start`, on each change of
-  the engine's `servers` value, and at a main `turn.start` where that value is `undefined`,
+- The mod and the server each report when the other is missing. At `session.start`, on a change of
+  the engine's `servers` value that shows OMCA's entry `failed`, `needs-auth` or `disabled` while no warning is
+  pinned, and at a main `turn.start` where that value is `undefined`,
   the mod's `server-check.ts` asks the engine to connect the `omca` server and, when it finds it not connected, writes one line
   to the transcript: that bun is not on PATH, or the engine's reason with a pointer to `/mcp`.
   On the launch session's first prompt, the server's `mod-notice` handler answers with a

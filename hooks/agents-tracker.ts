@@ -1,9 +1,11 @@
 import type { AgentInfo, TurnUsage } from "claude-code";
 import { FORK, lookOf } from "../src/core/agent-type.ts";
 import { firstLine, lastLine, toolDetail } from "../src/core/mission.ts";
+import { isRecord } from "../src/core/tool-input.ts";
 import { fitEnd, glyphs, oneLine } from "../src/core/ui-kit.ts";
 import { EVIDENCE_LOG_TOOL } from "../src/core/verification.ts";
 import { redact } from "../src/core/visual.ts";
+import { DESCRIPTION_CELLS } from "./agent-rows.ts";
 import type { Features } from "./dispatch.ts";
 import { type Host, sessionOf, type State, update } from "./host.ts";
 
@@ -210,8 +212,6 @@ export async function settle(host: Host): Promise<void> {
   await reconcile(host, await host.agent.list(), await host.clock.now());
 }
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 type Check = (value: unknown) => boolean;
 const isText: Check = (value) => typeof value === "string";
 const isCount: Check = (value) => typeof value === "number";
@@ -293,42 +293,49 @@ export const agentsTracker: Features = {
       }
       const startedAt = await host.clock.now();
       const forkOf = e.subagentType === FORK ? await forkedFrom(host, e.parentAgentId) : undefined;
-      await update(host.state.agents, (agents) => ({
-        ...agents,
-        [agentId]: {
-          type: e.subagentType,
-          ...(forkOf === undefined ? {} : { forkOf }),
-          description: e.description,
-          model,
-          effort: null,
-          startedAt,
-          endedAt: null,
-          inputTokens: 0,
-          outputTokens: 0,
-          costUsd: null,
-          status: "running",
-          teammate: e.isTeammate === true,
-          evidenceLogged: false,
-        },
-      }));
-      const prompt = await masked(host, e.prompt, PROMPT_CELLS);
-      await update(host.state.lanes, (lanes) => ({
-        ...lanes,
-        [agentId]: { prompt, calls: 0, tool: null, output: "", result: "" },
-      }));
-      await cap(host);
+      const description = fitEnd(e.description, DESCRIPTION_CELLS, glyphs((await sessionOf(host)).glyphTier).ellipsis);
+      try {
+        await update(host.state.agents, (agents) => ({
+          ...agents,
+          [agentId]: {
+            type: e.subagentType,
+            ...(forkOf === undefined ? {} : { forkOf }),
+            description,
+            model,
+            effort: null,
+            startedAt,
+            endedAt: null,
+            inputTokens: 0,
+            outputTokens: 0,
+            costUsd: null,
+            status: "running",
+            teammate: e.isTeammate === true,
+            evidenceLogged: false,
+          },
+        }));
+        const prompt = await masked(host, e.prompt, PROMPT_CELLS);
+        await update(host.state.lanes, (lanes) => ({
+          ...lanes,
+          [agentId]: { prompt, calls: 0, tool: null, output: "", result: "" },
+        }));
+      } finally {
+        await cap(host);
+      }
       return undefined;
     },
   },
   "turn.complete": {
     async post(host, e) {
       if (e.agentId === undefined) return undefined;
-      await endAgent(host, e.agentId, e.reason, e.usage, await host.clock.now());
-      const result = await masked(host, firstLine(e.answer), LINE_CELLS);
-      await editLane(host, e.agentId, (lane) => ({ ...lane, tool: null, result }));
-      for (const [callId, call] of startedAt) if (call.agentId === e.agentId) startedAt.delete(callId);
-      await loadPage(host, e.agentId);
-      await cap(host);
+      try {
+        await endAgent(host, e.agentId, e.reason, e.usage, await host.clock.now());
+        const result = await masked(host, firstLine(e.answer), LINE_CELLS);
+        await editLane(host, e.agentId, (lane) => ({ ...lane, tool: null, result }));
+        for (const [callId, call] of startedAt) if (call.agentId === e.agentId) startedAt.delete(callId);
+        await loadPage(host, e.agentId);
+      } finally {
+        await cap(host);
+      }
       return undefined;
     },
   },

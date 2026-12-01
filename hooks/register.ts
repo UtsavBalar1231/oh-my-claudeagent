@@ -26,7 +26,8 @@ import { taskRows } from "./task-rows.ts";
 import { taskTools } from "./task-tools.ts";
 
 function bindHost($: EngineInterface, options: Options): Host {
-  // Named keys: `claude plugin validate` reports "may use terminal/sandbox on $.process" for a passed-through or spread init.
+  // Named keys: `claude plugin validate` reports "may use terminal/sandbox on $.process" for a passed-through or spread init,
+  // and the engine reads a key whose value is `undefined` as absent.
   const run: Host["process"]["run"] = (argv, init) =>
     $.process.run(argv, { cwd: init?.cwd, env: init?.env, timeoutMs: init?.timeoutMs } as ProcessRunInit);
   return {
@@ -81,10 +82,10 @@ function bindHost($: EngineInterface, options: Options): Host {
       blit: (args) => $.ui.blit(args),
       view: (args) => $.ui.view(args),
       status: (text) => $.ui.status(text),
-      appendTaskRow: (text, data) =>
-        $.session.append({ message: { type: "system", name: "oh-my-claudeagent.taskrow", content: [{ type: "text", text }], data } }),
     },
     session: {
+      appendTaskRow: (text, data) =>
+        $.session.append({ message: { type: "system", name: "oh-my-claudeagent.taskrow", content: [{ type: "text", text }], data } }),
       id: () => $.session.id(),
       // The omca server names its root by `git rev-parse --show-toplevel`; a launch from a subdirectory must find the same `.omca/`.
       root: () => $.session.root().then((started) => projectRoot(started, run)),
@@ -113,7 +114,6 @@ function bindHost($: EngineInterface, options: Options): Host {
       read: () => $.prompt.read(),
       paint: (args) => $.prompt.paint(args),
     },
-    focus: () => $.state.get({ plugin: "engine", key: "focus" }),
     state: {
       agents: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "agents" }),
@@ -178,7 +178,10 @@ function bindHost($: EngineInterface, options: Options): Host {
           $.state.set({ plugin: "oh-my-claudeagent", key: "pages" }, value, { ...setOptions, lasts: "transcript" }),
       },
     },
-    engine: { servers: () => $.state.get({ plugin: "engine", key: "servers" }) },
+    engine: {
+      servers: () => $.state.get({ plugin: "engine", key: "servers" }),
+      focus: () => $.state.get({ plugin: "engine", key: "focus" }),
+    },
   };
 }
 
@@ -227,7 +230,7 @@ export const register: Register = (on, pluginOptions) => {
   const taskRowRender = featuresFor("ui.render taskrow", { taskRows });
   const statusLineRender = featuresFor("ui.render StatusLine", { statusLine });
   const sessionState = featuresFor("session.state", { pane });
-  const focusSet = featuresFor("state.set focus", { pane });
+  const focusSet = featuresFor("state.set engine.focus", { pane });
 
   on("tool.check", { tool: /^(?:Bash|PowerShell|Monitor)$/ }, ($, e, next) =>
     dispatch(bindHost($, options), "tool.check", bash, e, next, guardFailed),
@@ -289,7 +292,9 @@ export const register: Register = (on, pluginOptions) => {
     dispatch(bindHost($, options), "ui.render StatusLine", statusLineRender, e, next),
   );
   on("session.state", ($, e, next) => dispatch(bindHost($, options), "session.state", sessionState, e, next));
-  on("state.set", { plugin: "engine", key: "focus" }, ($, e, next) => dispatch(bindHost($, options), "state.set", focusSet, e, next));
+  on("state.set", { plugin: "engine", key: "focus" }, ($, e, next) =>
+    dispatch(bindHost($, options), "state.set engine.focus", focusSet, e, next),
+  ).catch((_$, e, next) => next(e));
   // A kept value comes back from the transcript file, which anyone can edit, ahead of `session.start`:
   // no kill switch or resolved session guards this check.
   on("state.set", { plugin: "oh-my-claudeagent", key: /^(?:notices|pages|agents|lanes)$/ }, async ($, e, next) => {
@@ -301,5 +306,5 @@ export const register: Register = (on, pluginOptions) => {
       await settle(host).catch((error: unknown) => host.log(`agentsTracker settle failed: ${reason(error)}`));
     }
     return written;
-  });
+  }).catch((_$, e, next) => (next.called ? next(e) : { deny: `OMCA dropped a kept ${e.key} value after its check failed` }));
 };

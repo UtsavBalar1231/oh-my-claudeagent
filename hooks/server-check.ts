@@ -52,10 +52,9 @@ async function announceMissingServer(host: Host): Promise<undefined> {
   }
 }
 
-// A server can die after it connected, and the engine raises nothing for a mod when it does, so
-// every main turn asks. The answer is the session's state: a failed server stays failed until /mcp
-// reconnects it. Asked from a timer, one at a time: a server that hangs while it connects must not
-// hold up a turn.
+// A main turn asks the engine only where it serves no `servers` value. The answer is the session's
+// state: a failed server stays failed until /mcp reconnects it. Asked from a timer, one at a time: a
+// server that hangs while it connects must not hold up a turn.
 function ask(host: Host): void {
   isAsking = true;
   host.clock.after(0, async () => {
@@ -77,9 +76,9 @@ function ask(host: Host): void {
 
 type ServersSet = { value: EngineServers };
 
-// The engine raises `state.set` for its `servers` value as each connection changes, so a server that
-// dies or recovers is heard when it happens. A failed one is explained from one `mcp.connect`, which
-// never dials it; it shares `isAsking` with the asks above, so one answer warns.
+// The `state.set` hook hears the server transitions the engine reports. A failed one is explained
+// from one `mcp.connect`, which never dials it; it shares `isAsking` with the asks above, so one
+// answer warns.
 export async function followServers(host: Host, e: ServersSet): Promise<undefined> {
   const entry = e.value?.find((candidate) => candidate.name === (omcaName ?? `plugin:${host.plugin.name}:omca`));
   if (entry === undefined || entry.state === "pending") return undefined;

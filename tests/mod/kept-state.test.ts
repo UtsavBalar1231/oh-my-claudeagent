@@ -146,6 +146,18 @@ test("past their budgets agents and lanes drop the oldest finished rows, the sam
   expect(JSON.stringify(lanes).length).toBeLessThanOrEqual(90_000);
 });
 
+test("an agent whose description is over 100,000 characters still gets its row, with the description cut to 200 cells", async ($, on) => {
+  world(on, {});
+  engine(on, "long");
+  const state = watch(on);
+  await $.agent.spawn(spawnOf(1, words(150_000), "Fix it."));
+
+  const row = state.read("agents")?.["long-1"];
+  expect(row?.status).toBe("running");
+  expect(row?.description.length).toBeLessThanOrEqual(200);
+  expect(JSON.stringify(state.read("agents")).length).toBeLessThan(100_000);
+});
+
 // The test kit cannot raise a `state.set` as the engine does on a resume: its `$` has no `state`, and
 // another plugin's write is refused. The check that hook runs is tested here, and the kept atoms are
 // left as the run wrote them, as a resume brings them back.

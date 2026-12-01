@@ -254,14 +254,15 @@ test("a cold prompt cache shows the tokens a new request caches again", async ($
 });
 
 test("a step that wrote the cache and read none shows the miss and its cause", async ($, on) => {
-  const { fresh } = engine(on, { promptCache: { isWarm: true, ttl: "5m", expiresAt: STARTED_MS + 600_000, lastMissCauses: ["ttl_expired_5m"] } });
+  const { w, fresh } = engine(on, { promptCache: { isWarm: true, ttl: "5m", expiresAt: STARTED_MS + 600_000, lastMissCauses: ["ttl_expired_5m"] } });
   const step = stepper($, on);
   await step(HIT, 0);
   await step(MISS, 1);
   expect(await draw($)).toContain("miss: expired");
   fresh.promptCache = { isWarm: true, ttl: "5m", expiresAt: STARTED_MS + 600_000 };
   await step(HIT, 2);
-  expect(await draw($)).toContain("miss: expired");
+  await w.clock.advance(1_000);
+  expect(await draw($)).not.toContain("miss:");
 });
 
 test("two misses with one cause each set their own time", async ($, on) => {

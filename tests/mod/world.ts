@@ -61,6 +61,10 @@ export type World = {
   dirs: Map<string, number>;
   /** Paths whose `fs.exists` is refused, as a permission rule refuses it. */
   refused: Set<string>;
+  /** Paths whose `fs.stat` reports `isLink`, set by `linkAt`. */
+  links: Set<string>;
+  /** Paths whose `fs.stat` carries no `version`, set by `withoutVersion`. */
+  unversioned: Set<string>;
   /** Called with the path as given and the text of each file `fs.rename` moves into place. */
   onMove: ((to: string, text: string) => void) | undefined;
   /** Set to make `fs.rename` or `fs.remove` refuse with this reason, as an untrusted folder does. */
@@ -140,6 +144,8 @@ export function world(
     files: new Map(Object.entries(files).map(([path, text], index) => [key(path), { text, mtimeMs: 1_000 + index }])),
     dirs: new Map(),
     refused: new Set(),
+    links: new Set(),
+    unversioned: new Set(),
     onMove: undefined,
     moveDeny: undefined,
     removeDeny: undefined,
@@ -207,7 +213,8 @@ export function world(
       if (isDir) return { value: { kind: "dir", size: 0, mtimeMs: w.dirs.get(key(e.path)) ?? 0, isLink: false } };
       return { deny: `ENOENT: no such file, ${spelled(e.path)}` };
     }
-    return { value: { kind: "file", size: file.text.length, mtimeMs: file.mtimeMs, isLink: false, version: file.mtimeMs } };
+    const stat = { kind: "file" as const, size: file.text.length, mtimeMs: file.mtimeMs, isLink: w.links.has(key(e.path)) };
+    return { value: w.unversioned.has(key(e.path)) ? stat : { ...stat, version: file.mtimeMs } };
   });
   on("fs.rename", (_$, e) => {
     const file = w.files.get(key(e.from));
@@ -299,6 +306,16 @@ export function resettableState(on: On): { reset: (key: string) => void } {
 export function write(w: World, path: string, text: string): void {
   const key = normalizePath(w.layout.platform, w.spelled(path));
   w.files.set(key, { text, mtimeMs: (w.files.get(key)?.mtimeMs ?? 1_000) + 1 });
+}
+
+/** Makes `fs.stat` report the file at `path` as a symbolic link. */
+export function linkAt(w: World, path: string): void {
+  w.links.add(normalizePath(w.layout.platform, w.spelled(path)));
+}
+
+/** Makes `fs.stat` answer the file at `path` with no `version`, as a stat a hook served does. */
+export function withoutVersion(w: World, path: string): void {
+  w.unversioned.add(normalizePath(w.layout.platform, w.spelled(path)));
 }
 
 /** Sets the mtime `fs.stat` reports for a directory, as a real one moves when an entry is added or removed. */

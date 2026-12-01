@@ -73,9 +73,9 @@ export type Host = {
     blit: Engine["ui"]["blit"];
     view: Engine["ui"]["view"];
     status: Engine["ui"]["status"];
-    appendTaskRow: (text: string, data: { summary: RunSummary; changes: TaskChanges }) => ReturnType<Engine["session"]["append"]>;
   };
   session: {
+    appendTaskRow: (text: string, data: { summary: RunSummary; changes: TaskChanges }) => ReturnType<Engine["session"]["append"]>;
     id: Engine["session"]["id"];
     root: Engine["session"]["root"];
     cwd: Engine["session"]["cwd"];
@@ -99,9 +99,11 @@ export type Host = {
   };
   prompt: { fill: Engine["prompt"]["fill"]; submit: Engine["prompt"]["submit"]; read: Engine["prompt"]["read"]; paint: Engine["prompt"]["paint"] };
   state: { [K in keyof State]: AtomHost<K> };
-  engine: { servers: () => Promise<StateRead<EngineServers>> };
-  /** Whether the terminal window has the focus, as the engine keeps it. */
-  focus: () => Promise<StateRead<PluginState["engine"]["focus"]>>;
+  engine: {
+    servers: () => Promise<StateRead<EngineServers>>;
+    /** Whether the terminal window has the focus, as the engine keeps it. */
+    focus: () => Promise<StateRead<PluginState["engine"]["focus"]>>;
+  };
 };
 
 // A write that loses its version means another landed, so a burst of n writers settles within n - 1

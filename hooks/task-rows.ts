@@ -1,5 +1,6 @@
 import type { NativeTask } from "../src/core/native-tasks.ts";
 import { changeRow, hasChanges, type RunSummary, runSummary, type TaskChanges, taskChanges } from "../src/core/run-line.ts";
+import { isRecord } from "../src/core/tool-input.ts";
 import { glyphs } from "../src/core/ui-kit.ts";
 import type { Features } from "./dispatch.ts";
 import { type Host, reason, resolvedSession } from "./host.ts";
@@ -18,7 +19,6 @@ async function listOf(host: Host): Promise<readonly NativeTask[] | undefined> {
   return value === undefined || value.error !== null ? undefined : value.tasks;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const isIds = (value: unknown): value is string[] => Array.isArray(value) && value.every((id) => typeof id === "string");
 
@@ -55,7 +55,7 @@ export const taskRows: Features = {
       if (!hasChanges(changes)) return undefined;
       const pieces = changeRow(summary, changes, glyphs(resolvedSession().glyphTier), UNCUT_COLUMNS);
       try {
-        const appended = await host.ui.appendTaskRow(pieces.map((piece) => piece.text).join(""), { summary, changes });
+        const appended = await host.session.appendTaskRow(pieces.map((piece) => piece.text).join(""), { summary, changes });
         if (appended.deny !== undefined) host.log(`task-rows: the row was refused: ${appended.deny}`);
       } catch (error) {
         host.log(`task-rows: appending a row failed: ${reason(error)}`);

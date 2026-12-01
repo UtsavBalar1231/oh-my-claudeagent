@@ -8,7 +8,7 @@ import { kitOf, Line } from "./ui.ts";
 
 export const KEPT_NOTICES = 50;
 // As the reply's first line is cut, so a kept notice has a known largest size.
-const DESCRIPTION_CELLS = 200;
+export const DESCRIPTION_CELLS = 200;
 // A cell kept free at the row's end, so the flush-right facts never touch a docked pane's border,
 // and a row no wider than this, so on a wide terminal the facts stay within a glance of the task.
 const GUTTER = 1;

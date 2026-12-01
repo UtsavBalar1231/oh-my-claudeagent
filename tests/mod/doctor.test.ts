@@ -1,7 +1,7 @@
 import type { On, RenderElement } from "claude-code";
 import { expect, test } from "claude-code/testing";
 import { RENAMES } from "../../src/core/agent-names.ts";
-import { joinPath } from "../../src/core/path.ts";
+import { joinPath, normalizePath } from "../../src/core/path.ts";
 import { displayWidth, usableColumns } from "../../src/core/ui-kit.ts";
 import {
   bodyColumns,
@@ -10,6 +10,7 @@ import {
   isAscii,
   isNode,
   LAYOUTS,
+  linkAt,
   nodeByKey,
   pane,
   POSIX,
@@ -21,6 +22,7 @@ import {
   type Size,
   SIZES,
   topRows,
+  withoutVersion,
   world,
   type World,
   write,
@@ -36,16 +38,16 @@ const USER_TEXT = `${JSON.stringify(USER, null, 2)}\n`;
 const WIDE = { columns: 200, rows: 50, placement: "dock" } as const;
 const PAD = " ".repeat(23);
 
-type Engine = World & { writes: string[]; release: () => void; started: Promise<void> };
+type Engine = World & { writes: string[]; conditional: string[]; release: () => void; started: Promise<void> };
 
 // The calls world.ts leaves out: a held `bun --version`, ast-grep found only as sg, the engine
 // version, and writes recorded in order, refused for any path in `refuse`.
-function engine(on: On, w: World, options: { hold?: boolean; refuse?: readonly string[]; miss?: boolean } = {}): Engine {
+function engine(on: On, w: World, options: { hold?: boolean; refuse?: readonly string[]; miss?: boolean; refuseConditionOnLink?: boolean } = {}): Engine {
   w.version = "2.1.333";
   let release = () => {};
   let started = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  const e: Engine = Object.assign(w, { writes: [], release, started: new Promise<void>((resolve) => (started = resolve)) });
+  const e: Engine = Object.assign(w, { writes: [], conditional: [], release, started: new Promise<void>((resolve) => (started = resolve)) });
   const output = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: "", isStdoutTruncated: false, isStderrTruncated: false } });
   on("process.run", async (_$, call) => {
     if (call.argv[0] === "bun") {
@@ -62,6 +64,10 @@ function engine(on: On, w: World, options: { hold?: boolean; refuse?: readonly s
     if (call.ifVersion === undefined) {
       write(w, path, call.text);
       return { value: undefined };
+    }
+    e.conditional.push(path);
+    if (options.refuseConditionOnLink === true && w.links.has(normalizePath(w.layout.platform, path))) {
+      return { deny: "refused: a condition takes a file, not a link or a directory" };
     }
     const held = w.files.get(path)?.mtimeMs ?? 0;
     if (options.miss === true || held !== call.ifVersion) return { value: { isSet: false, version: held } };
@@ -242,6 +248,37 @@ for (const layout of LAYOUTS) {
     expect(body(await ui.drawn())[1]).toBe(
       "✗ ~/.claude/settings.json changed since the check, so it was left alone; press r to check again",
     );
+    await ui.unmount();
+  });
+
+  test(`a settings.json that is a link takes the plain write, which a conditional write refuses${suffix}`, async ($, on) => {
+    const w = engine(on, world(on, FILES, structuredClone(USER), {}, layout), { refuseConditionOnLink: true });
+    linkAt(w, SETTINGS);
+    await $.command.run(run("doctor", 120));
+    const ui = await $.ui.mount(pane("terminal", WIDE));
+
+    await ui.press({ key: "i" });
+
+    const after = USER_TEXT.replace('"command": "omca-statusline"\n', '"command": "omca-statusline",\n    "refreshInterval": 5\n');
+    expect(w.writes).toEqual([`${SETTINGS}.omca-bak`, SETTINGS]);
+    expect(w.conditional).toEqual([]);
+    expect(w.files.get(SETTINGS)?.text).toBe(after);
+    expect(body(await ui.drawn())[1]).toBe("✓ Added refreshInterval 5 to statusLine in ~/.claude/settings.json");
+    await ui.unmount();
+  });
+
+  test(`a stat with no version takes the plain write${suffix}`, async ($, on) => {
+    const w = engine(on, world(on, FILES, structuredClone(USER), {}, layout));
+    withoutVersion(w, SETTINGS);
+    await $.command.run(run("doctor", 120));
+    const ui = await $.ui.mount(pane("terminal", WIDE));
+
+    await ui.press({ key: "i" });
+
+    const after = USER_TEXT.replace('"command": "omca-statusline"\n', '"command": "omca-statusline",\n    "refreshInterval": 5\n');
+    expect(w.conditional).toEqual([]);
+    expect(w.files.get(SETTINGS)?.text).toBe(after);
+    expect(body(await ui.drawn())[1]).toBe("✓ Added refreshInterval 5 to statusLine in ~/.claude/settings.json");
     await ui.unmount();
   });
 

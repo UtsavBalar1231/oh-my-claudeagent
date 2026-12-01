@@ -155,7 +155,7 @@ async function readPause(host: Host): Promise<void> {
     host.log(`omca pane could not read the session state: ${reason(error)}`);
   }
   try {
-    isBlurred = (await host.focus()).value === "blurred";
+    isBlurred = (await host.engine.focus()).value === "blurred";
   } catch (error) {
     host.log(`omca pane could not read the window focus: ${reason(error)}`);
   }
@@ -495,7 +495,7 @@ export const pane: Features = {
       return undefined;
     },
   },
-  "state.set focus": {
+  "state.set engine.focus": {
     async post(host, e) {
       await follow(host, () => {
         isBlurred = e.value === "blurred";
