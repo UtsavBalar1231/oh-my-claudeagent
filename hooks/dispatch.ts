@@ -31,6 +31,7 @@ type Sites = {
   "ui.render ToolGroup": [RenderInput<"ToolGroup">, RenderElement];
   "ui.render taskrow": [Extract<PluginRenderInput, { component: "taskrow" }>, RenderElement];
   "ui.render StatusLine": [RenderInput<"StatusLine">, RenderElement];
+  "ui.render Placeholder": [RenderInput<"Placeholder">, RenderElement];
 };
 
 export type Site = keyof Sites;
