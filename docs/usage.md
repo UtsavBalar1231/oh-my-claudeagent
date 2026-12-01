@@ -8,8 +8,11 @@ file is listed in the [reference](references.md).
 ### Install
 
 Install the plugin with the command in the [README](../README.md#install). OMCA needs Claude
-Code 2.1.332 or later and bun 1.4.2 or later. `ast-grep` (or `sg`) is optional: without it the
+Code 2.1.333 or later and bun 1.4.2 or later. `ast-grep` (or `sg`) is optional: without it the
 `ast_*` tools return an error and everything else works.
+
+Inside a session, run `/plugin marketplace add UtsavBalar1231/oh-my-claudeagent`, then
+`/plugin install oh-my-claudeagent@omca`. The marketplace is named `omca`.
 
 ### Run setup
 
@@ -74,14 +77,14 @@ keeps its `.omca/` directory until you delete it.
 
 ### Use it from OpenCode
 
-The adapter supports OpenCode 2.3.2 or later in the 2.x release line. Add the package to
+The adapter supports OpenCode 2.4.3 or later in the 2.x release line. Add the package to
 `plugins` in `~/.config/opencode/opencode.json(c)`:
 
 ```jsonc
 {
   "plugins": [
     {
-      "package": "oh-my-claudeagent@git+https://github.com/UtsavBalar1231/oh-my-claudeagent.git",
+      "package": "oh-my-claudeagent@git+https://github.com/UtsavBalar1231/oh-my-claudeagent.git#semver:^4.5.0",
       "options": {
         "models": {
           "opus": "openai/gpt-6.1-sol",
@@ -93,6 +96,10 @@ The adapter supports OpenCode 2.3.2 or later in the 2.x release line. Add the pa
   ]
 }
 ```
+
+OpenCode checks the `#semver:^4.5.0` ref at startup and every 24 hours and installs a newer
+match within the range. The plugin refuses to load on OpenCode older than 2.4.3, so an
+auto-updating install on an older OpenCode keeps the version it had.
 
 For a local checkout, use its `opencode/` directory as the plugin path. Published
 packages load their server and `./tui` exports together; do not add a second copy
@@ -126,6 +133,9 @@ Commands:
 | `/omca-start-work [plan or instructions]` | Coordinate the open run, or turn the plan into tasks and run them. Typing it is the approval, so no permission prompt follows |
 | `/omca-analyzer`, `/omca-reviewer`, `/omca-build-fixer` | Ask the primary agent to launch the specialist |
 
+The `omca` agent keeps OpenCode's own system prompt and gets its rules through agent
+instructions.
+
 Use Build or OMCA before starting work. A plan is the conversation or a document in
 any format, since nothing parses it. The coordinator turns it into tasks on the
 checkout's task list, in `.omca/state/tasks/`, with the same run, final-task and
@@ -139,8 +149,9 @@ the open run's name, so their notes land in its notepad. List reads refuse a tas
 256 KiB or a list over 1,000 tasks. Dashboard snapshots refuse state files over 4 MiB
 rather than allocating unbounded inputs.
 
-The panel has five tabs, on keys 1 to 5: Tasks (the run, whether it continues, the next task
-and recent checks), Agents (native child sessions; selecting one opens it), Evidence, Notepad
+The panel has five tabs, on keys 1 to 5: Tasks (the run, whether it continues, the next task,
+the session's running background jobs while a run is open, and recent checks; when the
+continuation waits on a job, it says so), Agents (native child sessions; selecting one opens it), Evidence, Notepad
 and Doctor. Up and down or j and k move through a list, Enter opens the row, r refreshes and
 Esc closes. The prompt footer shows the run's progress and when continuation is paused or
 stopped. Markers use Nerd Font glyphs; set `OMCA_GLYPHS=unicode` or `ascii` in the environment
@@ -167,7 +178,7 @@ work on it.
 **Continuation:** OpenCode has no Stop veto, so OMCA continues the session instead. Once the
 `omca` session creates a task or starts or completes one, each time it would go idle with tasks
 of that run still open, OMCA adds a message that names the next task and the session keeps
-working. It waits while the session's own subagents, or a test, build or lint command it moved
+working. It waits while the session's own subagents, image, video or script jobs, or a test, build or lint command it moved
 to the background, are still running, holds when your last message asks to
 pause ("ok, stop here"), and stops after 3 continuations in a row get no tool call or 10 pass
 with no task changing; your next message resumes it. Press Esc to interrupt as usual. OMCA keeps
@@ -419,7 +430,12 @@ initial. A wide terminal gives the docked pane up to 120 columns while the trans
 
 The pane opens only when you ask for it; the transcript reports each agent as it finishes.
 
-A toast appears when a verification fails and when a run completes.
+A toast appears when a verification fails. It sits on the notification bar under the key `verification-failed`, prefixed `OMCA: `, and a newer
+failure replaces the older one.
+
+OMCA's finished-agent rows, the Agents tab's lanes and agent pages come back after `--resume`,
+a fork, a rewind and compaction. The per-turn task rows come back after `--resume`. An agent still
+running when the session exited reads as gone after a resume.
 
 #### Mascots
 
@@ -590,7 +606,7 @@ server's whole normalized name followed by `__*`. A shorter prefix such as
 
 `/omca doctor` opens the Doctor page and runs its checks:
 
-- the OMCA version that is loaded, and whether Claude Code meets the 2.1.332 floor;
+- the OMCA version that is loaded, and whether Claude Code meets the 2.1.333 floor;
 - whether bun 1.4.2 or later is on the session's `PATH`;
 - when a hook last reached the `omca` server;
 - whether `ast-grep` or `sg` is on `PATH`;
@@ -621,9 +637,10 @@ agent row and `s` on the status line row for `/oh-my-claudeagent:omca-setup`, an
 ## The status line
 
 In a terminal, OMCA's mod draws the status line under the prompt whenever your settings name no
-`statusLine` command, so it needs no setup. `/oh-my-claudeagent:omca-setup` can point the setting
-at OMCA's renderer instead, which also shows what the mod cannot read: the vim mode, the worktree,
-the pull request, lines changed, extra directories and the prompt cache. Another `statusLine`
+`statusLine` command, so it needs no setup, and it shows the prompt cache from Claude Code's own
+figures. `/oh-my-claudeagent:omca-setup` can point the setting at OMCA's renderer instead, which
+also shows what the mod cannot read: the vim mode, the worktree, the pull request, lines changed
+and extra directories. Another `statusLine`
 command, or one your organization manages, takes the line over, and the `statuslineMode` option
 set to `off` stops both. Either way the status line shows three rows, each on its own line: the
 session (model and effort, vim mode and the active agent), the workspace (a context bar, git state, the project, the worktree and pull request, lines
@@ -665,8 +682,8 @@ missing. Make bun reachable from the app's `PATH`, for example
 by linking it into a directory the app searches, and restart the app.
 
 The Code tab in Desktop runs its own bundled copy of Claude Code, and OMCA loads there only when
-that copy is 2.1.332 or later; `/status` in a Code-tab session shows its version. A copy from
-2.1.323 to 2.1.331 lists OMCA as not loaded. An older copy loads the agents, skills, MCP tools and
+that copy is 2.1.333 or later; `/status` in a Code-tab session shows its version. A copy from
+2.1.323 to 2.1.332 lists OMCA as not loaded. An older copy loads the agents, skills, MCP tools and
 stop gates without the mod (the guard, transcript rows, band, pane and toasts). Desktop for Linux is a beta for
 Debian and Ubuntu that updates through the package manager, so a newer bundled copy arrives with
 the app's own update. When `/plugin` in a Desktop session does not list OMCA, name the plugin's
@@ -700,15 +717,21 @@ The [availability table](references.md#where-each-feature-works) lists each feat
 
 ## Troubleshooting
 
-**The `omca` tools are missing.** At session start and at each turn the mod asks Claude Code
-whether the `omca` server is connected. When it is not, at the start or because it stopped partway
-through, the mod writes one line in the transcript and keeps a warning under the prompt, which it
-clears on the first turn after the server connects.
+**The `omca` tools are missing.** At session start the mod asks Claude Code whether the `omca`
+server is connected, and after that it follows Claude Code's own record of the server's state. When
+the server is not connected, at the start or because it stopped partway through, the mod writes one
+line in the transcript and keeps a warning under the prompt, which it clears when Claude Code
+reports the server connected. Where Claude Code reports no server state, the mod asks again at
+each turn.
 Either bun is not on `PATH`: install bun 1.4.2 or later and restart Claude Code (for Desktop and
 VS Code, see above). Or the server failed: the line gives Claude Code's reason, and `/mcp` shows
 the server's state. A failed server is not started again on its own: choose Reconnect in `/mcp`,
 and in `claude -p` runs Claude Code skips it for 15 minutes after a failed start. A server listed
 there as pending approval needs your approval.
+
+**A background session's folder is not trusted yet.** OMCA's task tools are not turned on in it,
+the guard refuses the git commands it cannot check, and the mod's marker and metrics are written
+in place. Trust the folder in an interactive session to turn them on.
 
 **`evidence_log` fails partway through a run.** The server was reconnecting or reloading. Call
 the tool again; do not skip the evidence.
@@ -716,7 +739,7 @@ the tool again; do not skip the evidence.
 **The band, the pane and the guard are gone.** The mod is not running. On the first prompt of a
 session the `omca` server shows a message once when that happens, saying the Bash guard, band and
 pane are off. Run `/plugin` and check that OMCA is listed under mods active. A Claude Code older
-than 2.1.323 loads OMCA without its mod; from 2.1.323 to 2.1.331 it does not load OMCA at all.
+than 2.1.323 loads OMCA without its mod; from 2.1.323 to 2.1.332 it does not load OMCA at all.
 Mods are off when `disableAllHooks` is set in any settings file, when
 Claude Code starts with `--safe-mode` or `--bare`, when your organization sets
 `allowManagedModsOnly` or `allowManagedHooksOnly`, when Anthropic turns them off remotely, or

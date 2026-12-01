@@ -1,5 +1,19 @@
-import type { Args, EventResult, Frozen, RenderElement, RenderInput } from "claude-code";
-import { type Host, reason } from "./host.ts";
+import type { Args, EventResult, Frozen, PluginRenderInput, PluginState, RenderElement, RenderInput } from "claude-code";
+import { type EngineServers, type Host, reason } from "./host.ts";
+
+// The engine's own values arrive through `state.set`; `Args<"state.set">` covers OMCA's own atoms only.
+type EngineServersSet = { plugin: "engine"; key: "servers"; value: EngineServers; previous: EngineServers | undefined; ifVersion?: number; lasts?: "transcript" };
+
+type EngineFocus = PluginState["engine"]["focus"];
+type EngineFocusSet = {
+  plugin: "engine";
+  key: "focus";
+  id?: undefined;
+  value: EngineFocus;
+  previous: EngineFocus | undefined;
+  ifVersion?: number;
+  lasts?: "transcript";
+};
 
 type Sites = {
   "tool.check": [Args<"tool.check">, EventResult<"tool.check">];
@@ -18,6 +32,7 @@ type Sites = {
   "ui.focus": [Args<"ui.focus">, EventResult<"ui.focus">];
   "ui.scroll": [Args<"ui.scroll">, EventResult<"ui.scroll">];
   "command.run": [Args<"command.run">, EventResult<"command.run">];
+  "state.set engine.servers": [EngineServersSet, EventResult<"state.set">];
   "ui.render AbovePrompt": [RenderInput<"AbovePrompt">, RenderElement];
   "ui.render Pane": [RenderInput<"Pane">, RenderElement];
   "ui.render TurnDuration": [RenderInput<"TurnDuration">, RenderElement];
@@ -25,8 +40,10 @@ type Sites = {
   "ui.render ToolUse": [RenderInput<"ToolUse">, RenderElement];
   "ui.render ToolResult": [RenderInput<"ToolResult">, RenderElement];
   "ui.render ToolGroup": [RenderInput<"ToolGroup">, RenderElement];
-  "ui.render Placed": [RenderInput<"Placed">, RenderElement];
+  "ui.render taskrow": [Extract<PluginRenderInput, { component: "taskrow" }>, RenderElement];
   "ui.render StatusLine": [RenderInput<"StatusLine">, RenderElement];
+  "session.state": [Args<"session.state">, EventResult<"session.state">];
+  "state.set engine.focus": [EngineFocusSet, EventResult<"state.set">];
 };
 
 export type Site = keyof Sites;
