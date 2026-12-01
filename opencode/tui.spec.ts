@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { NativeTask } from "../src/core/native-tasks.ts";
 import { glyphs } from "../src/core/ui-kit.ts";
-import { agentLabel, agentRows, canToggleFullscreen, capList, chipLabels, clampCursor, commandTab, continuationLine, errorText, fitHints, fitParts, footerStatus, noRunnableNote, plain, progress, snapshotReader, targetKey, verdictText, type ReadState, type Target } from "./tui-model.ts";
+import { agentLabel, agentRows, canToggleFullscreen, capList, chipLabels, clampCursor, commandTab, continuationLine, errorText, fitHints, fitParts, footerStatus, jobRows, jobsWaitLine, noRunnableNote, plain, progress, readJobs, snapshotReader, targetKey, verdictText, type JobInput, type ReadState, type Target } from "./tui-model.ts";
+import { holds } from "./rpc.ts";
 
 const target = (sessionID: string, directory = "/checkout"): Target => ({ sessionID, location: { directory } });
 const tick = async () => { await Promise.resolve(); await Promise.resolve(); };
@@ -76,6 +77,59 @@ describe("the prompt footer status", () => {
     expect(footerStatus(tasks, { state: "on", reason: "" }, glyphs("unicode")).hold).toBe("");
     expect(footerStatus(tasks, { state: "paused", reason: "x" }, glyphs("unicode")).hold).toBe(" paused");
     expect(footerStatus(tasks, { state: "stopped", reason: "x" }, glyphs("unicode")).hold).toBe(" stopped");
+  });
+});
+
+describe("background jobs", () => {
+  const job = (fields: Partial<JobInput> & Pick<JobInput, "id" | "kind">): JobInput => ({ sessionID: "ses_run", status: "running", time: { started: 0 }, ...fields });
+  const shell = (id: string, command: string, started = 0) => job({ id, kind: "shell", command, title: command, time: { started } });
+  const on = { state: "on", reason: "" } as const;
+
+  test("a job holds the run unless it is a shell job that is not a test, build or lint command", () => {
+    expect(holds({ kind: "subagent" })).toBe(true);
+    expect(holds({ kind: "image" })).toBe(true);
+    expect(holds({ kind: "shell", command: "bun test" })).toBe(true);
+    expect(holds({ kind: "shell", command: "bun run dev" })).toBe(false);
+    expect(holds({ kind: "shell" })).toBe(false);
+  });
+
+  test("rows list the running jobs oldest first with kind, title and elapsed time", () => {
+    const rows = jobRows([
+      shell("b", "just build", 60_000),
+      job({ id: "done", kind: "shell", status: "completed", command: "bun test" }),
+      job({ id: "a", kind: "subagent", description: "Review the diff", time: { started: 5_000 } }),
+      job({ id: "c", kind: "codemode", title: "Run script", time: { started: 100_000 } }),
+    ], "ses_run", 125_000);
+    expect(rows).toEqual([
+      { id: "a", kind: "subagent", title: "Review the diff", elapsed: "2m00s", holds: true },
+      { id: "b", kind: "shell", title: "just build", elapsed: "1m05s", holds: true },
+      { id: "c", kind: "codemode", title: "Run script", elapsed: "25s", holds: true },
+    ]);
+  });
+
+  test("a job without a title falls back to its command, description, then kind", () => {
+    const [a, b, c] = jobRows([job({ id: "1", kind: "shell", command: "sleep 9" }), job({ id: "2", kind: "subagent", description: "Scout" }), job({ id: "3", kind: "image" })], "ses_run", 0);
+    expect([a?.title, b?.title, c?.title]).toEqual(["sleep 9", "Scout", "image"]);
+  });
+
+  test("only the session's own jobs hold its run, not those of a session below it", () => {
+    const rows = jobRows([shell("own", "bun test"), job({ id: "child", kind: "subagent", sessionID: "ses_child" })], "ses_run", 0);
+    expect(rows.map((item) => [item.id, item.holds])).toEqual([["own", true], ["child", false]]);
+  });
+
+  test("the waiting line shows while the continuation is on and a job holds the run", () => {
+    const held = jobRows([shell("t", "bun test"), shell("dev", "bun run dev")], "ses_run", 0);
+    expect(jobsWaitLine(on, held)).toBe("The continuation waits on 1 background job to finish");
+    expect(jobsWaitLine(on, jobRows([job({ id: "1", kind: "subagent" }), job({ id: "2", kind: "image" })], "ses_run", 0))).toBe("The continuation waits on 2 background jobs to finish");
+    expect(jobsWaitLine(on, jobRows([shell("dev", "bun run dev")], "ses_run", 0))).toBeUndefined();
+    expect(jobsWaitLine(on, [])).toBeUndefined();
+    for (const state of ["off", "paused", "stopped"] as const) expect(jobsWaitLine({ state, reason: "" }, held)).toBeUndefined();
+  });
+
+  test("a host without a job API, or one whose read throws, gives no jobs and throws nothing", () => {
+    expect(readJobs({}, "ses_run")).toBeUndefined();
+    expect(readJobs({ job: { list: () => { throw new Error("job API unavailable"); } } }, "ses_run")).toBeUndefined();
+    expect(readJobs({ job: { list: () => [] } }, "ses_run", 7)).toEqual({ jobs: [], now: 7 });
   });
 });
 
