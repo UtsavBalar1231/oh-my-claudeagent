@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **OpenCode specialists cannot schedule automations:** the guard named OpenCode's automation
+  tools `opencode_automation_*`, but their ids are `automation_create`, `automation_pause`,
+  `automation_resume` and `automation_delete`, so those entries never matched. OpenCode 2.4.0
+  turns automations on by default, which let every specialist, read-only ones included, schedule
+  prompts and code to run later. Only the `omca` coordinator schedules automations now: a
+  specialist is refused them at the call, and its own deny rules hide them.
+- **Read-only OpenCode specialists stay read-only:** they are also refused
+  `opencode_session_interrupt`, `generate_image` and `generate_video`, and OMCA's own
+  `omca_ast_replace` with `dry_run: false` and `omca_notepad_compact`, which write files.
+
 ## [4.5.0] - 2026-11-26
 
 ### Added

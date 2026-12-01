@@ -38,10 +38,13 @@ mode cannot apply mutations, the task list included. Child agents have their own
 permissions, so read-only delegation must be explicit. Permission rules from the user's
 config and the session come after an agent's own and win, so the specialists' contract is
 also held in `execute.before`, which sees every call, Code Mode's inner calls included:
-read-only agents never edit, run a shell or use the `opencode_*` tools in `HOST_MUTATORS`;
-specialists never delegate; `omca` never delegates to `general` or `explore`. Specialists
-cannot call `question`, as OpenCode's own subagents cannot; they report blocking questions
-to the coordinator.
+read-only agents never edit, run a shell, generate images or video, or use the `opencode_*`
+tools in `HOST_MUTATORS`; specialists never schedule automations or delegate; `omca` never
+delegates to `general` or `explore`. Each agent's native deny rules list the same tools, so a
+denied tool is also hidden from it. `omca_ast_replace` with `dry_run: false` and
+`omca_notepad_compact` refuse read-only agents in `tools.ts`. Specialists cannot call
+`question`, as OpenCode's own subagents cannot; they report blocking questions to the
+coordinator.
 
 An agent's declared effort is applied per request in `experimental.model.resolve`, and only
 when its tier model lists that variant: an unknown variant fails the request, and the host
