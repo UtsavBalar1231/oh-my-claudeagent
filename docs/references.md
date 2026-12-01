@@ -166,6 +166,18 @@ server's `omca_hook` tool, which dispatches through `servers/hooks/registry.ts`.
 | `agent.spawn`, `turn.step` | The Agents tab, delegation records, and the agent and effort a brief row names. `agent.spawn` also adds the agent to the wave whose last `turn.complete` sends the "Agents done" notification |
 | `tool.call` | A subagent's tool calls, kept for its page on the Agents tab; only a subagent's call reaches that hook, and a main-loop call skips it. Main's `SendMessage` is the one main-loop call the mod notes, for the brief rows |
 | `ui.render`, `ui.focus`, `ui.scroll`, `ui.close`, `prompt.edit`, `prompt.change`, `command.run` | The turn line, an agent's launch and finish rows, the receipts and picture previews under tool groups in the transcript, OMCA's rows for the refusals and held completions it issues in place of the engine's error text, the brief and follow-up messages main sends a subagent in the agent view, the band, the pane and the commands, and the underline on a keyword trigger in the prompt |
+| `agent.report` | Appends an `[OMCA receipt]` line to a subagent's report with the files it edited and the last check it ran, and advice when a completed report is empty |
+| `prompt.autocomplete` | Completes `/omca` subcommands |
+| `session.state` | Pauses the OMCA pane's 1 s refresh and the mascot animation while the session is idle |
+| `state.set` | Follows the `omca` server's connection from Claude Code's `servers` value, pauses the pane and the mascots while the terminal is unfocused, and drops a kept agent value restored from the transcript that does not have its shape |
+
+The mod reads these environment variables: `CLAUDE_AFK_TIMEOUT_MS`,
+`CLAUDE_CODE_DISABLE_ADVISOR_TOOL`, `CLAUDE_CODE_DISABLE_FEATURE_FLAGS`,
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `CLAUDE_CODE_EFFORT_LEVEL`, `CLAUDE_CODE_ENABLE_TASKS`,
+`CLAUDE_CODE_ENABLE_TODO_TOOLS`, `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, `CLAUDE_CODE_TASK_LIST_ID`,
+`CLAUDE_CONFIG_DIR`, `DISABLE_GROWTHBOOK`, `DISABLE_TELEMETRY`, `DO_NOT_TRACK`, `HOME`, `HOMEDRIVE`,
+`HOMEPATH`, `OMCA_DISABLED_HOOKS`, `OMCA_GLYPHS` and `USERPROFILE`. At `session.start` it sets
+`CLAUDE_CODE_ENABLE_TODO_TOOLS` and `CLAUDE_CODE_TASK_LIST_ID` when nothing has set them.
 
 An observed user submission cancels a follow-up before it is queued. If user input races a
 follow-up already queued, neither competing turn qualifies for another automatic recovery.
@@ -342,13 +354,13 @@ reads, the ledger and notepads, and links the JSON Schema for the ledger.
 | `plan` and `start-work`, which stop unless `health_check` reports the runtime `ok` | Yes | When bun is on the app's `PATH` | Yes | When bun is on the app's `PATH` | Unless `allowManagedMcpServersOnly`, `allowManagedHooksOnly`, `disableAllHooks` or `allowManagedModsOnly` |
 | `omca` MCP tools | Yes | When bun is on the app's `PATH` | Yes | When bun is on the app's `PATH` | Unless `allowManagedMcpServersOnly` |
 | Stop checks, guidance, context injection | Yes | When bun is on the app's `PATH` | Yes | When bun is on the app's `PATH` | Unless `allowManagedHooksOnly` or `disableAllHooks` |
-| Guard decisions | Yes | When the app's Claude Code is 2.1.332 or later | Yes | Yes | Unless `allowManagedModsOnly`, `allowManagedHooksOnly` or `disableAllHooks` |
+| Guard decisions | Yes | When the app's Claude Code is 2.1.333 or later | Yes | Yes | Unless `allowManagedModsOnly`, `allowManagedHooksOnly` or `disableAllHooks` |
 | Band, pane, Tasks pane, doctor | Yes | As guard decisions, with [Desktop's differences](usage.md#desktop-and-vs-code) | No | No ([anthropics/claude-code#99045](https://github.com/anthropics/claude-code/issues/99045)) | As the guard |
 | Turn line, agent rows, receipts and image previews in the transcript | Yes, pictures where the terminal draws them (kitty, Ghostty, iTerm2 3.5 or later, and tmux 3.3 or later with passthrough on) | No: Desktop keeps its own rows, and the turn's figures and receipt arrive as a text row beneath the answer | No | No | As the guard |
 | Status line | Yes: the mod draws it with no setup, or setup points the `statusLine` setting at OMCA's renderer | Not documented | No | Not documented | Unless `allowManagedHooksOnly` or `disableAllHooks`; the mod's own line also as the guard |
 
-Every row needs Claude Code 2.1.332 or later on that surface. The manifests declare
-`engines: { "claude-code": ">=2.1.332" }`, so a client from 2.1.323 to 2.1.331 refuses to install
+Every row needs Claude Code 2.1.333 or later on that surface. The manifests declare
+`engines: { "claude-code": ">=2.1.333" }`, so a client from 2.1.323 to 2.1.332 refuses to install
 OMCA, keeps the version it has on `claude plugin update`, and does not load a newer copy. A client
 older than 2.1.323 ignores the range and loads OMCA without its mod.
 
@@ -361,7 +373,7 @@ loads no plugins.
 ## Platform support
 
 CI runs the validator, the lint, the type checks, the bun specs, the mod tests, a smoke session
-and the OpenCode adapter specs against Claude Code 2.1.332. Pushes to main and pull requests run
+and the OpenCode adapter specs against Claude Code 2.1.333. Pushes to main and pull requests run
 on Linux; a release tag or a manual run adds macOS and Windows. The
 guard reads Bash and PowerShell commands, including `cmd /c` and `Invoke-Expression`, and
 resolves home and project paths per platform. The README screenshots are captured with tmux,

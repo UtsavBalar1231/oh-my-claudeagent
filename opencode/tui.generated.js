@@ -197,6 +197,15 @@ function wrapText(text, width) {
     lines.push(line);
   return lines;
 }
+function formatDuration(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  if (seconds < 60)
+    return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60)
+    return `${minutes}m${String(seconds % 60).padStart(2, "0")}s`;
+  return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}m`;
+}
 var two = (value) => String(value).padStart(2, "0");
 function formatWhen(at) {
   const date = new Date(at);
@@ -224,6 +233,43 @@ function arrange(segments, room, gap) {
 
 // opencode/rpc.ts
 import { Rpc } from "@opencode/plugin/rpc";
+
+// src/core/visual.ts
+var TONE_KEYS = {
+  ok: "success",
+  fail: "error",
+  warn: "warning",
+  active: "claude",
+  shimmer: "claudeShimmer",
+  info: "permission",
+  plan: "planMode",
+  muted: "inactive",
+  rule: "subtle",
+  focus: "selectionBg",
+  raised: "userMessageBackground",
+  track: "subtle"
+};
+var CHIP_TONES = ["ok", "fail", "warn", "active", "info", "muted"];
+var CHIP_TEXT = "inverseText";
+var ON_SURFACE = "text";
+var DRAWN_PAIRS = [
+  ...CHIP_TONES.map((tone) => ({ fg: CHIP_TEXT, bg: TONE_KEYS[tone], isShortBold: true })),
+  { fg: ON_SURFACE, bg: TONE_KEYS.raised, isShortBold: false },
+  { fg: ON_SURFACE, bg: TONE_KEYS.focus, isShortBold: false }
+];
+
+// src/core/verification.ts
+var EXT = String.raw`(?:\.(?:cmd|exe))?`;
+var RUNNER = new RegExp(String.raw`(^|[;&|(])\s*(just${EXT}\s+((test|lint)(-[A-Za-z0-9_]+)*|ci|fmt-check|typecheck|build|validate|check)|(npm|pnpm|yarn|bun)${EXT}\s+(test|run\s+(test|lint|build))|pytest${EXT}|cargo${EXT}\s+(test|build|check|clippy)|go${EXT}\s+(test|build|vet)|make${EXT}\s+(test|check|lint)|bats${EXT}|tsc${EXT}|ruff${EXT}\s+check|shellcheck${EXT}|uv${EXT}\s+run\s[^;&|]*pytest)([^-A-Za-z0-9_]|$)`);
+function blankQuotedSpans(command) {
+  return command.replace(/"[^"\n]*"/g, '""').replace(/'[^'\n]*'/g, "''");
+}
+function isVerificationCommand(command) {
+  return RUNNER.test(blankQuotedSpans(command));
+}
+
+// opencode/rpc.ts
+var holds = (job) => job.kind !== "shell" || isVerificationCommand(job.command ?? "");
 var session = {
   type: "object",
   properties: { sessionID: { type: "string", minLength: 1 } },
@@ -498,6 +544,22 @@ function continuationLine(continuation, tasks) {
       return { text: `${reason === "" ? "Stopped" : `Stopped: ${reason}`}. Send a message to resume.`, warning: true };
     }
   }
+}
+function readJobs(data, sessionID, now = Date.now()) {
+  try {
+    return data.job ? { jobs: data.job.list(sessionID), now } : undefined;
+  } catch {
+    return;
+  }
+}
+function jobRows(jobs, sessionID, now) {
+  return jobs.filter((job) => job.status === "running").toSorted((a, b) => a.time.started - b.time.started).map((job) => ({ id: job.id, kind: job.kind, title: job.title ?? job.command ?? job.description ?? job.kind, elapsed: formatDuration(now - job.time.started), holds: job.sessionID === sessionID && holds(job) }));
+}
+function jobsWaitLine(continuation, rows) {
+  const held = rows.filter((row) => row.holds).length;
+  if (continuation.state !== "on" || held === 0)
+    return;
+  return `The continuation waits on ${held} background ${held === 1 ? "job" : "jobs"} to finish`;
 }
 function footerStatus(tasks, continuation, g) {
   const { done, blocked, total } = taskCounts(tasks);
@@ -834,6 +896,13 @@ function OmcaPanel(props) {
   });
   const checks = () => value()?.evidence.entries.toReversed() ?? [];
   const errors = () => value()?.health.filter((item) => item.state === "error") ?? [];
+  function openJob(job) {
+    showDetail(`Job: ${job.kind}`, [flat(job.title), `Running for ${job.elapsed}`, job.holds ? "This job holds the run's continuation." : ""].filter(Boolean));
+  }
+  const jobRowsView = createMemo(() => {
+    const read = props.jobs();
+    return read ? jobRows(read.jobs, props.panel.sessionID, read.now) : [];
+  });
   const tasksView = createMemo(() => {
     const run = value()?.run;
     if (!run)
@@ -893,6 +962,27 @@ function OmcaPanel(props) {
         items: capped(group.tasks, taskItem(group.name), `${group.name} tasks`, choice(group.name))
       };
     });
+    const running = jobRowsView();
+    if (running.length > 0) {
+      const jobItem = (job) => ({
+        text: flat(job.title),
+        marker: g.running,
+        markerColor: theme().text.action.primary.base,
+        meta: [job.kind, job.elapsed],
+        open: () => openJob(job)
+      });
+      const jobChoice = (job) => ({
+        title: flat(job.title),
+        category: job.kind,
+        footer: job.elapsed,
+        open: () => openJob(job)
+      });
+      sections.push({
+        title: "Jobs",
+        detail: String(running.length),
+        items: capped(running, jobItem, "Background jobs", jobChoice)
+      });
+    }
     const all = checks();
     if (all.length > 0)
       sections.push({
@@ -905,13 +995,18 @@ function OmcaPanel(props) {
       state: "off",
       reason: ""
     }, run.tasks);
+    const jobsWait = jobsWaitLine(value()?.continuation ?? {
+      state: "off",
+      reason: ""
+    }, running);
     const next = runState(run.tasks)?.next;
-    const lines = 1 + (continuation ? wrapText(continuation.text, room()).length : 0) + (next ? 1 : wrapText(noRunnableNote(run.tasks), room() - 1).length) + sections.reduce((sum, section) => sum + (section.title ? 1 : 0) + section.items.length, 0) + errors().reduce((sum, item) => sum + wrapText(`${item.name}: ${item.detail}`, room()).length, 0) + 1;
+    const lines = 1 + (continuation ? wrapText(continuation.text, room()).length : 0) + (jobsWait ? wrapText(jobsWait, room()).length : 0) + (next ? 1 : wrapText(noRunnableNote(run.tasks), room() - 1).length) + sections.reduce((sum, section) => sum + (section.title ? 1 : 0) + section.items.length, 0) + errors().reduce((sum, item) => sum + wrapText(`${item.name}: ${item.detail}`, room()).length, 0) + 1;
     return {
       run,
       sections,
       items,
       lines,
+      jobsWait,
       gaps: 1 + sections.length + (errors().length > 0 ? 1 : 0)
     };
   });
@@ -1542,6 +1637,15 @@ function OmcaPanel(props) {
                   return _$memo(() => !!line().warning)() ? theme().text.feedback.warning.base : theme().text.muted;
                 }
               })
+            }), _$createComponent(Show, {
+              get when() {
+                return view().jobsWait;
+              },
+              children: (text) => _$createComponent(Prose, {
+                get text() {
+                  return text();
+                }
+              })
             }), _$createComponent(Gap, {}), (() => {
               var _el$51 = _$createElement("box");
               _$setProp(_el$51, "border", ["left"]);
@@ -1863,6 +1967,7 @@ var tui_default = Plugin.define({
     const [snapshot, setSnapshot] = createSignal2();
     const rpc = ctx.client.rpc(Omca);
     const g = glyphs(glyphTier(process.env.OMCA_GLYPHS));
+    const [jobTick, setJobTick] = createSignal2(0);
     let refresh = (_byUser) => {};
     let live;
     const tabOf = (sessionID) => view.tabs[sessionID] ?? "Tasks";
@@ -1878,6 +1983,10 @@ var tui_default = Plugin.define({
         sessionID,
         location
       };
+    }
+    function jobs(sessionID) {
+      jobTick();
+      return readJobs(ctx.data, sessionID);
     }
     function state(sessionID) {
       const selected = target(sessionID);
@@ -1921,12 +2030,16 @@ var tui_default = Plugin.define({
       };
       subscribe();
       const stopConnected = ctx.data.on("server.connected", subscribe);
+      const stopJobs = ctx.data.on("experimental.job.updated", () => setJobTick((tick) => tick + 1));
       const timer = setInterval(() => {
-        if (ctx.ui.panel.current()?.name === PANEL)
-          reader.refresh();
+        if (ctx.ui.panel.current()?.name !== PANEL)
+          return;
+        reader.refresh();
+        setJobTick((tick) => tick + 1);
       }, 5000);
       onCleanup(() => {
         clearInterval(timer);
+        stopJobs();
         unsubscribe();
         stopConnected();
         reader.dispose();
@@ -2055,6 +2168,7 @@ var tui_default = Plugin.define({
         },
         glyphs: g,
         current: () => state(props.panel.sessionID),
+        jobs: () => jobs(props.panel.sessionID),
         tab: () => tabOf(props.panel.sessionID),
         select: (tab) => selectTab(props.panel.sessionID, tab),
         refresh: () => refresh(true),

@@ -20,6 +20,8 @@ let invalidatedAt = Number.NEGATIVE_INFINITY;
 // An animating mascot redraws every OMCA site each frame, so a line drawn under a second ago is
 // reused at the same size; a turn's step or end clears it.
 const REUSE_MS = 1_000;
+let lastMissAt: number | undefined;
+let stepped = false;
 let drawn: { at: number; columns: number; maxRows: number; text: string } | undefined;
 let cached: { root: string; at: number; info: Promise<GitInfo> } | undefined;
 
@@ -48,7 +50,7 @@ function gitOf(host: Host, root: string, now: number): Promise<GitInfo> {
 
 async function payloadOf(host: Host, root: string, now: number, mainAgent: unknown): Promise<Payload> {
   const [usage, model, cwd, info] = await Promise.all([host.session.usage(), host.session.model(), host.session.cwd(), host.session.info()]);
-  const { context, cost, rateLimits } = usage;
+  const { context, cost, rateLimits, promptCache } = usage;
   const agent = info.agentType ?? (typeof mainAgent === "string" && mainAgent !== "" ? mainAgent : undefined);
   const limits: NonNullable<Payload["rate_limits"]> = {};
   for (const { kind, percentUsed, resetsAt } of rateLimits) {
@@ -63,6 +65,18 @@ async function payloadOf(host: Host, root: string, now: number, mainAgent: unkno
     context_window: { context_window_size: context.window, ...(context.percent === undefined ? {} : { used_percentage: context.percent }) },
     cost: { ...(cost === undefined ? {} : { total_cost_usd: cost.usd }), total_duration_ms: now - usage.startedAt },
     rate_limits: limits,
+    ...(promptCache === undefined
+      ? {}
+      : {
+          prompt_cache: {
+            warm: promptCache.isWarm,
+            caching_observed: true,
+            ...(promptCache.expiresAt === undefined ? {} : { expires_at: promptCache.expiresAt / 1000 }),
+            ...(promptCache.lastMissCauses === undefined ? {} : { last_miss_cause: { causes: promptCache.lastMissCauses } }),
+            ...(promptCache.recacheTokens === undefined ? {} : { recache_tokens_if_cold: promptCache.recacheTokens }),
+            ...(lastMissAt === undefined ? {} : { last_miss_at: lastMissAt / 1000 }),
+          },
+        }),
     ...(effort === undefined ? {} : { effort: { level: effort } }),
     ...(agent === undefined ? {} : { agent: { name: agent } }),
   };
@@ -72,6 +86,8 @@ export const statusLine: Features = {
   "session.start": {
     pre() {
       effort = undefined;
+      lastMissAt = undefined;
+      stepped = false;
       cached = undefined;
       drawn = undefined;
       invalidatedAt = Number.NEGATIVE_INFINITY;
@@ -85,9 +101,17 @@ export const statusLine: Features = {
     },
     // A redraw re-runs every OMCA site on screen, so a long turn refreshes the line at the settings
     // command's cadence rather than on each model request.
-    async post(host, e) {
+    async post(host, e, result) {
       if (e.agentId !== undefined) return undefined;
       const now = await host.clock.now();
+      // The engine reports no miss time. A step that read nothing and wrote the cache, while the
+      // engine holds a cause, is a miss; the session's first step has no cache to have missed.
+      const { usage } = result;
+      const first = !stepped;
+      stepped = true;
+      if (!first && usage !== null && usage.cache_read_input_tokens === 0 && usage.cache_creation_input_tokens > 0) {
+        if ((await host.session.usage()).promptCache?.lastMissCauses !== undefined) lastMissAt = now;
+      }
       if (now - invalidatedAt < GIT_TTL_MS) return undefined;
       invalidatedAt = now;
       drawn = undefined;

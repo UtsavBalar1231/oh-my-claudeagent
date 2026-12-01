@@ -184,7 +184,12 @@ async function applyFix(host: Host, fix: Fix): Promise<string | null> {
   const label = tildePath(platform, target.path, home);
   const backup = `${target.path}.omca-bak`;
   let current: string;
+  let version: number | undefined;
   try {
+    // The version is taken before the read, so a change after the stat makes the conditional write miss.
+    // A conditional write follows no link, and a stat may carry no version: those take a plain write.
+    const stat = await host.fs.stat(target.path);
+    version = stat.isLink ? undefined : stat.version;
     current = await host.fs.read(target.path);
   } catch (error) {
     return `Could not read ${label}: ${reason(error)}`;
@@ -192,12 +197,15 @@ async function applyFix(host: Host, fix: Fix): Promise<string | null> {
   const after = current === target.text ? REWRITE[fix](current) : undefined;
   if (after === undefined) return `${label} changed since the check, so it was left alone; press r to check again`;
   try {
-    await host.fs.write(backup, current);
+    await host.fs.copy(target.path, backup);
   } catch (error) {
     return `Could not write the backup ${tildePath(platform, backup, home)}, so ${label} is unchanged: ${reason(error)}`;
   }
   try {
-    await host.fs.write(target.path, after);
+    if (version === undefined) await host.fs.write(target.path, after);
+    else if (!(await host.fs.writeIf(target.path, after, version)).isSet) {
+      return `${label} changed since the check, so it was left alone; press r to check again`;
+    }
   } catch (error) {
     return `Could not write ${label}: ${reason(error)}; ${tildePath(platform, backup, home)} holds the original`;
   }

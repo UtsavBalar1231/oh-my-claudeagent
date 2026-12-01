@@ -1,6 +1,6 @@
 import { type MetricsRecord, outcomeOf, parseRecord, recordPath } from "../src/core/metrics.ts";
 import type { Features } from "./dispatch.ts";
-import { type Host, type State } from "./host.ts";
+import { type Host, type State, writeAtomic } from "./host.ts";
 
 type Row = State["agents"][string];
 
@@ -11,7 +11,7 @@ async function locate(host: Host, agentId: string): Promise<{ root: string; sess
   return path === undefined ? undefined : { root, sessionId, path };
 }
 
-const write = (host: Host, path: string, record: MetricsRecord) => host.fs.write(path, `${JSON.stringify(record, null, 2)}\n`);
+const write = (host: Host, path: string, record: MetricsRecord) => writeAtomic(host, path, `${JSON.stringify(record, null, 2)}\n`);
 
 const running = (sessionId: string, agentId: string, row: Row): MetricsRecord => ({
   session_id: sessionId,

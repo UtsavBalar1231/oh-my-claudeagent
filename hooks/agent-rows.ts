@@ -1,12 +1,14 @@
 import { lookOf } from "../src/core/agent-type.ts";
 import { type Launch, launchRow, type Notice, noticeRows, noticeStatus } from "../src/core/notice.ts";
 import { field, inputText } from "../src/core/tool-input.ts";
-import { glyphs } from "../src/core/ui-kit.ts";
+import { fitEnd, glyphs } from "../src/core/ui-kit.ts";
 import type { Features } from "./dispatch.ts";
 import { resolvedSession, type State, update } from "./host.ts";
 import { kitOf, Line } from "./ui.ts";
 
-const KEPT_NOTICES = 50;
+export const KEPT_NOTICES = 50;
+// As the reply's first line is cut, so a kept notice has a known largest size.
+export const DESCRIPTION_CELLS = 200;
 // A cell kept free at the row's end, so the flush-right facts never touch a docked pane's border,
 // and a row no wider than this, so on a wide terminal the facts stay within a glance of the task.
 const GUTTER = 1;
@@ -17,7 +19,7 @@ const ENDED: Readonly<Record<string, Notice["status"]>> = { answer: "answer", ab
 function noticeOf(row: State["agents"][string], lane: State["lanes"][string] | undefined): Notice {
   return {
     type: lookOf(row),
-    description: row.description,
+    description: fitEnd(row.description, DESCRIPTION_CELLS, glyphs(resolvedSession().glyphTier).ellipsis),
     status: ENDED[row.status] ?? "gone",
     durationMs: row.endedAt === null ? null : row.endedAt - row.startedAt,
     calls: lane?.calls ?? 0,

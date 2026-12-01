@@ -10,8 +10,8 @@ const GUARDED = [
   "prompt.context", "prompt.section", "prompt.compose", "prompt.attachment", "skill.prompt", "attribution.text", "telemetry.log",
   "session.compact", "session.append", "settings.read",
 ];
-// A matcher may nest one object, as `{ component: "ToolUse", props: { tool: "Agent" } }` does.
-const ON = /(?<![\w$.])on\(\s*(["'`])([^"'`]+)\1\s*(?:,\s*(\{(?:[^{}]|\{[^{}]*\})*\}))?/g;
+// A matcher may nest two objects, as `{ component: "UserMessage", props: { origin: { kind: /x/ } } }` does.
+const ON = /(?<![\w$.])on\(\s*(["'`])([^"'`]+)\1\s*(?:,\s*(\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}))?/g;
 
 export type Source = { path: string; text: string };
 export type Registration = { path: string; event: string; matcher: string; call: string };

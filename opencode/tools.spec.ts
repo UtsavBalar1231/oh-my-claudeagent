@@ -113,6 +113,14 @@ test("plan agent cannot log evidence, append, compact, or apply AST edits", asyn
   expect(existsSync(join(f.a, ".omca"))).toBe(false);
 });
 
+test("a read-only specialist cannot compact a notepad or apply an AST edit", async () => {
+  const f = await fake();
+  for (const [name, args] of [["notepad_compact", note], ["ast_replace", { dry_run: false }]] as const) {
+    await expect(f.call(name, args, "ses_a", "omca-explorer")).rejects.toThrow(`omca-explorer is read-only, so it cannot run omca_${name}`);
+  }
+  expect(existsSync(join(f.a, ".omca"))).toBe(false);
+});
+
 test("rejects root/session overrides and session moves during approval", async () => {
   const f = await fake();
   await expect(f.call("evidence_log", { ...evidence, working_directory: f.b })).rejects.toThrow("cannot override");

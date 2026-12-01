@@ -10,13 +10,15 @@ import { parseEntries } from "../src/core/notepad.ts";
 import { groupTasks, openBlockers, runState, type NativeTask } from "../src/core/native-tasks.ts";
 import { clockOf, dayOf, displayWidth, formatWhen, oneLine, wrapText, type Glyphs } from "../src/core/ui-kit.ts";
 import type { Snapshot } from "./rpc.ts";
-import { agentLabel, agentRows, canToggleFullscreen, capList, chipLabels, clampCursor, continuationLine, fitHints, fitParts, money, noRunnableNote, plain, progress, tabs, taskCounts, verdictText, type Hint, type ReadState, type Tab } from "./tui-model.ts";
+import { agentLabel, agentRows, canToggleFullscreen, capList, chipLabels, clampCursor, continuationLine, fitHints, fitParts, jobRows, jobsWaitLine, money, noRunnableNote, plain, progress, tabs, taskCounts, verdictText, type Hint, type JobRead, type JobRow, type ReadState, type Tab } from "./tui-model.ts";
 
 type Check = Snapshot["evidence"]["entries"][number];
 type Props = {
   panel: PanelInput;
   glyphs: Glyphs;
   current: Accessor<ReadState<Snapshot> | undefined>;
+  /** The session's jobs, or undefined when the host has no job API. */
+  jobs: Accessor<JobRead | undefined>;
   tab: Accessor<Tab>;
   select: (tab: Tab) => void;
   refresh: () => void;
@@ -119,6 +121,14 @@ export function OmcaPanel(props: Props): JSX.Element {
   const checks = () => value()?.evidence.entries.toReversed() ?? [];
   const errors = () => value()?.health.filter((item) => item.state === "error") ?? [];
 
+  function openJob(job: JobRow) {
+    showDetail(`Job: ${job.kind}`, [flat(job.title), `Running for ${job.elapsed}`, job.holds ? "This job holds the run's continuation." : ""].filter(Boolean));
+  }
+  const jobRowsView = createMemo((): JobRow[] => {
+    const read = props.jobs();
+    return read ? jobRows(read.jobs, props.panel.sessionID, read.now) : [];
+  });
+
   const tasksView = createMemo(() => {
     const run = value()?.run;
     if (!run) return undefined;
@@ -152,16 +162,23 @@ export function OmcaPanel(props: Props): JSX.Element {
       }
       return { title: group.name, detail: String(group.tasks.length), items: capped(group.tasks, taskItem(group.name), `${group.name} tasks`, choice(group.name)) };
     });
+    const running = jobRowsView();
+    if (running.length > 0) {
+      const jobItem = (job: JobRow): Item => ({ text: flat(job.title), marker: g.running, markerColor: theme().text.action.primary.base, meta: [job.kind, job.elapsed], open: () => openJob(job) });
+      const jobChoice = (job: JobRow): Choice => ({ title: flat(job.title), category: job.kind, footer: job.elapsed, open: () => openJob(job) });
+      sections.push({ title: "Jobs", detail: String(running.length), items: capped(running, jobItem, "Background jobs", jobChoice) });
+    }
     const all = checks();
     if (all.length > 0) sections.push({ title: "Recent checks", detail: all.length > RECENT_CHECKS ? `${RECENT_CHECKS} of ${all.length}` : String(all.length), items: all.slice(0, RECENT_CHECKS).map(checkItem) });
     const items = sections.flatMap((section) => section.items);
     const continuation = continuationLine(value()?.continuation ?? { state: "off", reason: "" }, run.tasks);
+    const jobsWait = jobsWaitLine(value()?.continuation ?? { state: "off", reason: "" }, running);
     const next = runState(run.tasks)?.next;
-    // Progress, continuation, the Next callout, the sections, the health errors and the bottom padding.
-    const lines = 1 + (continuation ? wrapText(continuation.text, room()).length : 0) + (next ? 1 : wrapText(noRunnableNote(run.tasks), room() - 1).length)
+    // Progress, continuation, the jobs line, the Next callout, the sections, the health errors and the bottom padding.
+    const lines = 1 + (continuation ? wrapText(continuation.text, room()).length : 0) + (jobsWait ? wrapText(jobsWait, room()).length : 0) + (next ? 1 : wrapText(noRunnableNote(run.tasks), room() - 1).length)
       + sections.reduce((sum, section) => sum + (section.title ? 1 : 0) + section.items.length, 0)
       + errors().reduce((sum, item) => sum + wrapText(`${item.name}: ${item.detail}`, room()).length, 0) + 1;
-    return { run, sections, items, lines, gaps: 1 + sections.length + (errors().length > 0 ? 1 : 0) };
+    return { run, sections, items, lines, jobsWait, gaps: 1 + sections.length + (errors().length > 0 ? 1 : 0) };
   });
 
   const family = createMemo(() => {
@@ -395,6 +412,7 @@ export function OmcaPanel(props: Props): JSX.Element {
               <Show when={tasksView()} fallback={<Empty title="No run" message="Plan work with /omca-plan, then start it with /omca-start-work. Opening this panel never starts execution." />}>{(view: Accessor<NonNullable<ReturnType<typeof tasksView>>>) => <>
                 <Line><span style={{ fg: theme().text.base }}>{progress(view().run.tasks).done}</span><Show when={progress(view().run.tasks).blocked}><span style={{ fg: theme().text.feedback.warning.base }}>{` · ${progress(view().run.tasks).blocked}`}</span></Show></Line>
                 <Show when={continuationLine(data().continuation, view().run.tasks)}>{(line: Accessor<{ text: string; warning: boolean }>) => <Prose text={line().text} fg={line().warning ? theme().text.feedback.warning.base : theme().text.muted} />}</Show>
+                <Show when={view().jobsWait}>{(text: Accessor<string>) => <Prose text={text()} />}</Show>
                 <Gap />
                 <box border={["left"]} borderColor={theme().border.base} paddingLeft={1} marginLeft={1} flexShrink={0}>
                   <Show when={runState(view().run.tasks)?.next} fallback={<For each={wrapText(noRunnableNote(view().run.tasks), room() - 1)}>{(line) => <text fg={theme().text.muted} wrapMode="none">{line}</text>}</For>}>{(next: Accessor<NativeTask>) =>

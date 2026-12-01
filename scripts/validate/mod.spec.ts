@@ -37,6 +37,13 @@ describe("registrations", () => {
       ["ui.render", '{component:"ToolUse",props:{tool:"Agent"}}', 'on("ui.render", {component:"ToolUse",props:{tool:"Agent"}})'],
     ]);
   });
+
+  test("reads a matcher nested two levels deep", () => {
+    const text = 'on("ui.render", { component: "UserMessage", props: { origin: { kind: /^(?:coordinator|task-notification)$/ } } }, hook);';
+    expect(registrations(register(text)).map((r) => [r.event, r.matcher])).toEqual([
+      ["ui.render", '{component:"UserMessage",props:{origin:{kind:/^(?:coordinator|task-notification)$/}}}'],
+    ]);
+  });
 });
 
 describe("mod guarded events", () => {
@@ -166,11 +173,11 @@ describe("the real tree", () => {
       'on("ui.render", {component:"AbovePrompt"})',
       'on("ui.render", {component:"Pane"})',
       'on("ui.render", {component:"TurnDuration"})',
-      'on("ui.render", {component:"UserMessage"})',
+      'on("ui.render", {component:"UserMessage",props:{origin:{kind:/^(?:coordinator|task-notification)$/}}})',
       'on("ui.render", {component:"ToolUse",props:{tool:"Agent"}})',
       'on("ui.render", {component:"ToolResult",props:{tool:/^(?:Bash|PowerShell|Monitor|TaskUpdate|Write|Edit)$/}})',
       'on("ui.render", {component:"ToolGroup"})',
-      'on("ui.render", {component:"Placed",props:{plugin:"oh-my-claudeagent"}})',
+      'on("ui.render", {plugin:"oh-my-claudeagent",component:"taskrow"})',
       'on("ui.render", {component:"StatusLine"})',
     ]);
   });

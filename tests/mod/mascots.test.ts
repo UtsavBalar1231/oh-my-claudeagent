@@ -344,3 +344,52 @@ test("with prefersReducedMotion false or absent, the timer runs", async ($, on) 
   expect(w.blits.length).toBeGreaterThan(0);
   await ui.unmount();
 });
+
+test("an idle session stops the blits, and busy starts them again", async ($, on) => {
+  on("session.state", (_$, e) => ({ status: e.status }));
+  const { w, ui } = await running($, on, ["executor"]);
+  await w.clock.advance(FRAME_MS * 2);
+  expect(w.blits.length).toBeGreaterThan(0);
+
+  await $.session.state({ status: "idle" });
+  await w.clock.advance(FRAME_MS);
+  const idle = w.blits.length;
+  await w.clock.advance(5000);
+  expect(w.blits).toHaveLength(idle);
+
+  await $.session.state({ status: "busy" });
+  await w.clock.advance(2000 + FRAME_MS * 3);
+  expect(w.blits.length).toBeGreaterThan(idle);
+  await ui.unmount();
+});
+
+test("a pane opened while the session is idle blits nothing", async ($, on) => {
+  on("session.info", () => ({ value: { transcriptPath: "", state: { status: "idle" } } as never }));
+  const { w, ui } = await running($, on, ["executor"]);
+
+  await w.clock.advance(5000);
+
+  expect(w.blits).toEqual([]);
+  await ui.unmount();
+});
+
+test("a pane opened while the window is blurred blits nothing", async ($, on) => {
+  on("state.get", { plugin: "engine", key: "focus" } as never, () => ({ value: { value: "blurred", version: 1 } as never }));
+  const { w, ui } = await running($, on, ["executor"]);
+
+  await w.clock.advance(5000);
+
+  expect(w.blits).toEqual([]);
+  await ui.unmount();
+});
+
+test("an unknown window focus and a session with no state keep the blits", async ($, on) => {
+  on("state.get", { plugin: "engine", key: "focus" } as never, () => ({ value: { value: "unknown", version: 1 } as never }));
+  on("session.info", () => ({ value: { transcriptPath: "" } as never }));
+  const { w, ui } = await running($, on, ["executor"]);
+
+  await w.clock.advance(FRAME_MS * 3);
+
+  expect(w.blits.length).toBeGreaterThan(0);
+  await ui.unmount();
+});

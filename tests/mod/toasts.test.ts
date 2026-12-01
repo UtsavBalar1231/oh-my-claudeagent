@@ -59,11 +59,18 @@ test("a nonzero verification toasts once, and one from before the session toasts
   write(w, STATUS, status(2000, 1));
   await mainTurn($);
   await mainTurn($);
-  expect(w.toasts).toEqual(["Verification failed: bun test (exit 1)"]);
+  expect(w.toasts).toEqual(["OMCA: Verification failed: bun test (exit 1)"]);
+
+  expect(w.toastOptions).toEqual([{ timeoutMs: 6000, place: "bar", key: "verification-failed", priority: undefined }]);
 
   write(w, STATUS, status(3000, 0));
   await mainTurn($);
   expect(w.toasts).toHaveLength(1);
+
+  write(w, STATUS, status(4000, 2));
+  await mainTurn($);
+  expect(w.toasts).toHaveLength(2);
+  expect(w.toastOptions[1]?.key).toBe("verification-failed");
 });
 
 test("a subagent's turn reads no file while the status file keeps its stamp, and still toasts a failed verification", async ($, on) => {
@@ -77,5 +84,5 @@ test("a subagent's turn reads no file while the status file keeps its stamp, and
 
   write(w, STATUS, status(2000, 1));
   await finish($, "quiet-2");
-  expect(w.toasts).toEqual(["Verification failed: bun test (exit 1)"]);
+  expect(w.toasts).toEqual(["OMCA: Verification failed: bun test (exit 1)"]);
 });

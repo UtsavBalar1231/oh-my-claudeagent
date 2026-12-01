@@ -443,16 +443,26 @@ describe("the specialists' contract", () => {
   const specialists = new Set(["omca-explorer", "omca-executor"])
   const denied = (reason: string) => ({ deny: true, reason })
 
-  test("a read-only specialist cannot edit, run a shell or use OpenCode's own mutators", () => {
-    for (const tool of ["write", "edit", "patch", "shell", "opencode_worktree_create", "opencode_session_move"]) {
+  test("a read-only specialist cannot edit, run a shell, generate media or use OpenCode's own mutators", () => {
+    for (const tool of ["write", "edit", "patch", "shell", "opencode_worktree_create", "opencode_session_move", "opencode_session_interrupt", "generate_image", "generate_video"]) {
       expect(checkAgentTool("omca-explorer", tool, "", specialists)).toEqual(denied(`omca-explorer is read-only, so it cannot run ${tool}`))
     }
     for (const tool of ["read", "grep", "omca_evidence_read", "webfetch", "opencode_worktree_list", "opencode_models", "opencode_read_mcp_resource"]) expect(checkAgentTool("omca-explorer", tool, "", specialists)).toEqual({ deny: false })
   })
 
   test("an executing specialist edits and runs a shell but does not delegate", () => {
-    for (const tool of ["write", "shell", "opencode_worktree_create"]) expect(checkAgentTool("omca-executor", tool, "", specialists)).toEqual({ deny: false })
+    for (const tool of ["write", "shell", "opencode_worktree_create", "generate_image"]) expect(checkAgentTool("omca-executor", tool, "", specialists)).toEqual({ deny: false })
     expect(checkAgentTool("omca-executor", "subagent", "omca-explorer", specialists)).toEqual(denied("omca-executor is a specialist and does not delegate"))
+  })
+
+  test("only the coordinator schedules automations", () => {
+    for (const agent of ["omca-explorer", "omca-executor"]) {
+      for (const tool of ["automation_create", "automation_pause", "automation_resume", "automation_delete"]) {
+        expect(checkAgentTool(agent, tool, "", specialists)).toEqual(denied(`${agent} is a specialist, so it cannot schedule automations`))
+      }
+      expect(checkAgentTool(agent, "automation_list", "", specialists)).toEqual({ deny: false })
+    }
+    expect(checkAgentTool("omca", "automation_create", "", specialists)).toEqual({ deny: false })
   })
 
   test("the coordinator delegates to specialists and not to the built-in workers", () => {
