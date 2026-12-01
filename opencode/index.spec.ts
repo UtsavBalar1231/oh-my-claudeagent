@@ -252,7 +252,7 @@ test.each(["2.4.2", "2.3.2"])("setup refuses OpenCode %s before registering anyt
   expect(fake.skills).toEqual([])
 })
 
-test.each(["2.4.3", "2.5.0", "0.0.0-dev-1381"])("setup loads on OpenCode %s", async (version) => {
+test.each(["2.4.3", "2.5.0", "0.0.0-dev-1381", "local"])("setup loads on OpenCode %s", async (version) => {
   const fake = withVersion(version)
   await plugin.setup(fake.ctx)
   expect(fake.agents.get("omca")?.mode).toBe("primary")

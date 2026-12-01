@@ -33,6 +33,13 @@ async function warn(host: Host, message: string): Promise<void> {
   host.ui.status(bun ? "server not connected, stop gates are off. Run /mcp" : "bun is not on PATH, so the server and stop gates are off");
 }
 
+// A connected answer names the server as /mcp lists it, and clears a pinned warning.
+function connected(host: Host, name: string): void {
+  omcaName = name;
+  if (isPinned) host.ui.status(undefined);
+  isPinned = false;
+}
+
 // A hanging server holds this ask for its whole connect timeout with the prompt usable, so it counts
 // as the one ask a turn's start must not add to: both would answer together and warn twice.
 async function announceMissingServer(host: Host): Promise<undefined> {
@@ -61,9 +68,7 @@ function ask(host: Host): void {
     try {
       const server = await host.mcp.connect(SERVER);
       if (server.isConnected) {
-        omcaName = server.server;
-        if (isPinned) host.ui.status(undefined);
-        isPinned = false;
+        connected(host, server.server);
       } else if (!isPinned) {
         await warn(host, server.message);
       }
@@ -85,11 +90,7 @@ async function learnName(host: Host): Promise<undefined> {
   isAsking = true;
   try {
     const server = await host.mcp.connect(SERVER);
-    if (server.isConnected) {
-      omcaName = server.server;
-      isPinned = false;
-      host.ui.status(undefined);
-    }
+    if (server.isConnected) connected(host, server.server);
   } finally {
     isAsking = false;
   }
