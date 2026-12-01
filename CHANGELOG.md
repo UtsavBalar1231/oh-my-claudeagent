@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.6.0] - 2026-12-01
+
 ### Added
 
 - **Prompt cache on the mod's status line:** the status line OMCA's mod draws now shows the
@@ -3754,6 +3756,7 @@ for multi-agent orchestration.
 - Shellcheck fixes applied across all hook scripts
 - Ruff fixes applied to Python MCP servers
 
+[4.6.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.5.0...v4.6.0
 [4.5.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.4.0...v4.5.0
 [4.4.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.2.2...v4.3.0
