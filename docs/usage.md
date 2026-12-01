@@ -427,7 +427,7 @@ initial. A wide terminal gives the docked pane up to 120 columns while the trans
 
 The pane opens only when you ask for it; the transcript reports each agent as it finishes.
 
-A toast appears when a verification fails and when a run completes. The verification-failed toast
+A toast appears when a verification fails. The verification-failed toast
 sits on the notification bar under the key `verification-failed`, prefixed `OMCA: `, and a newer
 failure replaces the older one.
 
