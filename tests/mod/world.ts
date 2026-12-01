@@ -83,7 +83,7 @@ export type World = {
   surfaces: RenderSurface[];
   invalidations: number;
   toasts: string[];
-  toastOptions: { timeoutMs?: number; place?: string; key?: string; priority?: string }[];
+  toastOptions: { timeoutMs?: number | undefined; place?: string | undefined; key?: string | undefined; priority?: string | undefined }[];
   /** Why `ui.blit` refuses, as the engine says it for an Image that draws its alt, for every source or by source; undefined takes every blit. */
   blitDeny: string | ((source: unknown) => string | undefined) | undefined;
   /** The stable code a refused blit carries beside its `deny`, as `tmux-passthrough` for tmux holding pictures back. */
