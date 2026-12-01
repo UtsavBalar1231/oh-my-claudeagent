@@ -19,7 +19,7 @@ const OFF = "its tools, guidance and stop gates are off for this session";
 // server is still off until a later ask finds it connected.
 let isPinned = false;
 let isAsking = false;
-// The name /mcp lists the omca server under, as the launch connect reported it.
+// The name /mcp lists the omca server under, as the latest connected answer reported it.
 let omcaName: string | undefined;
 
 async function warn(host: Host, message: string): Promise<void> {
@@ -61,6 +61,7 @@ function ask(host: Host): void {
     try {
       const server = await host.mcp.connect(SERVER);
       if (server.isConnected) {
+        omcaName = server.server;
         if (isPinned) host.ui.status(undefined);
         isPinned = false;
       } else if (!isPinned) {
@@ -76,12 +77,32 @@ function ask(host: Host): void {
 
 type ServersSet = { value: EngineServers };
 
+// A failed launch connect carries no name, so a session that runs the server under another name
+// leaves a pinned warning with no entry to match. One `mcp.connect`, which never dials, answers with
+// the name the session runs it under, and a connected answer clears the warning.
+async function learnName(host: Host): Promise<undefined> {
+  if (!isPinned || isAsking) return undefined;
+  isAsking = true;
+  try {
+    const server = await host.mcp.connect(SERVER);
+    if (server.isConnected) {
+      omcaName = server.server;
+      isPinned = false;
+      host.ui.status(undefined);
+    }
+  } finally {
+    isAsking = false;
+  }
+  return undefined;
+}
+
 // The `state.set` hook hears the server transitions the engine reports. A failed one is explained
 // from one `mcp.connect`, which never dials it; it shares `isAsking` with the asks above, so one
 // answer warns.
 export async function followServers(host: Host, e: ServersSet): Promise<undefined> {
   const entry = e.value?.find((candidate) => candidate.name === (omcaName ?? `plugin:${host.plugin.name}:omca`));
-  if (entry === undefined || entry.state === "pending") return undefined;
+  if (entry === undefined) return learnName(host);
+  if (entry.state === "pending") return undefined;
   if (entry.state === "connected") {
     if (isPinned) host.ui.status(undefined);
     isPinned = false;
@@ -91,7 +112,8 @@ export async function followServers(host: Host, e: ServersSet): Promise<undefine
   isAsking = true;
   try {
     const server = await host.mcp.connect(SERVER);
-    if (!server.isConnected) await warn(host, server.message);
+    if (server.isConnected) omcaName = server.server;
+    else await warn(host, server.message);
   } finally {
     isAsking = false;
   }

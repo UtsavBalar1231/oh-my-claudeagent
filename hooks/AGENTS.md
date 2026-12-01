@@ -181,10 +181,12 @@ stops marking it. A rejected `$.prompt.paint` leaves the draft as it stands.
 `server-check` also keeps a `$.ui.status` line while the `omca` server is not connected, which the
 engine draws under the prompt as `⚠ oh-my-claudeagent: ...`. It follows the engine's `servers` value
 through a `state.set` hook on `{ plugin: "engine", key: "servers" }` that passes the write on
-unchanged. OMCA's entry is the one named by the `server` field of the `session.start` connect result,
-else `plugin:<plugin name>:omca`, never a suffix match. `connected` clears a pinned line; `failed`,
-`needs-auth` and `disabled` warn once, with the message from one `mcp.connect`, which never dials a
-failed server; `pending` or no entry does nothing. Each main `turn.start` reads the value through
+unchanged. OMCA's entry is the one named by the `server` field of the latest connected `mcp.connect`
+answer, else `plugin:<plugin name>:omca`, never a suffix match. While a warning is pinned and no ask
+runs, a change that lists no such entry asks one `mcp.connect` for the name the session runs the
+server under; a connected answer records it and clears the line. `connected` clears a pinned line;
+`failed`, `needs-auth` and `disabled` warn once, with the message from one `mcp.connect`, which never
+dials a failed server; `pending`, or no entry while nothing is pinned, does nothing. Each main `turn.start` reads the value through
 `host.engine.servers` and asks the engine again only when it is `undefined`, where the host serves
 none. It asks from a `$.clock.after` timer and one ask at a time, so a server that hangs while it
 connects holds up no turn. The answer is the session's state, and a failed server stays failed until

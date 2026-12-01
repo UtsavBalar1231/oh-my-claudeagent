@@ -249,9 +249,10 @@ const listed = (name: string, state: Entry["state"]): { value: Entry[] } => ({
 });
 const OMCA = "plugin:oh-my-claudeagent:omca";
 
-// A pinned line left by an earlier test is cleared by a connected entry, as a reconnect would.
+// A pinned line or a learned name left by an earlier test is cleared by a connected launch connect.
 async function reset(): Promise<void> {
-  await followServers(standIn(refused("x")).host, listed(OMCA, "connected"));
+  const fake = standIn({ isConnected: true, server: OMCA });
+  await serverCheck["session.start"]?.post?.(fake.host, { cwd: ROOT } as never, { cwd: ROOT } as never);
 }
 
 test("a connected entry clears a pinned status and asks nothing", async () => {
@@ -297,4 +298,39 @@ test("the entry is the name the launch connect reported, else the plugin's own, 
   const refusal = standIn(refused("exit 1"));
   await followServers(refusal.host, listed("plugin:renamed:omca", "failed"));
   expect(refusal.said).toHaveLength(1);
+});
+
+test("a pinned warning learns the server's name from one connect, clears, and a later change matches that name", async () => {
+  await reset();
+  const other = "plugin:other-name:omca";
+  const pinning = standIn(refused("exit 1"));
+  await followServers(pinning.host, listed(OMCA, "failed"));
+  expect(pinning.statuses).toEqual(["server not connected, stop gates are off. Run /mcp"]);
+
+  const learning = standIn({ isConnected: true, server: other });
+  await followServers(learning.host, listed(other, "connected"));
+  expect(learning.connects).toEqual(["omca"]);
+  expect(learning.statuses).toEqual([undefined]);
+
+  const later = standIn(refused("Connection closed"));
+  await followServers(later.host, listed(other, "failed"));
+  expect(later.connects).toEqual(["omca"]);
+  expect(later.said).toEqual([`the omca server is not connected (Connection closed), so ${OFF}. Run /mcp to see why.`]);
+});
+
+test("a pinned warning stays pinned when the connect still reports the server not connected", async () => {
+  await reset();
+  await followServers(standIn(refused("exit 1")).host, listed(OMCA, "failed"));
+  const fake = standIn(refused("exit 1"));
+  await followServers(fake.host, listed("plugin:other-name:omca", "connected"));
+  expect(fake.connects).toEqual(["omca"]);
+  expect(fake.statuses).toEqual([]);
+  expect(fake.said).toEqual([]);
+});
+
+test("no connect is asked for an unmatched entry while nothing is pinned", async () => {
+  await reset();
+  const fake = standIn({ isConnected: true, server: "plugin:other-name:omca" });
+  await followServers(fake.host, listed("plugin:other-name:omca", "failed"));
+  expect(fake.connects).toEqual([]);
 });
