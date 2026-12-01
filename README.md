@@ -7,8 +7,7 @@
 [![CI](https://github.com/UtsavBalar1231/oh-my-claudeagent/actions/workflows/ci.yml/badge.svg)](https://github.com/UtsavBalar1231/oh-my-claudeagent/actions/workflows/ci.yml)
 
 oh-my-claudeagent (OMCA) runs planned work in Claude Code and OpenCode. A planner turns a task into
-a run of steps, specialist agents carry them out, and the checks behind each step are logged. The
-run's last task cannot complete until a passing verification names it.
+a run of steps, specialist agents carry them out, and the checks behind each step are logged.
 
 <img src=".github/assets/omca-loop.webp" width="800" alt="OMCA demo">
 
@@ -54,36 +53,36 @@ For OpenCode 2.4.3 or later, see [OpenCode setup](docs/usage.md#use-it-from-open
 The run lives on the task list, so a new session in the same checkout picks it up with
 `/oh-my-claudeagent:start-work`.
 
-## A look at it
+## Screenshots
 
-<table>
-<tr>
-<td width="50%"><img src=".github/assets/transcript.png" alt="Transcript"></td>
-<td width="50%"><img src=".github/assets/band.png" alt="Run band"></td>
-</tr>
-<tr>
-<td width="50%"><img src=".github/assets/agents.png" alt="Agents tab"></td>
-<td width="50%"><img src=".github/assets/evidence.png" alt="Evidence tab"></td>
-</tr>
-<tr>
-<td width="50%"><img src=".github/assets/doctor.png" alt="Doctor"></td>
-<td width="50%"><img src=".github/assets/statusline.png" alt="Status line"></td>
-</tr>
-<tr>
-<td width="50%"><img src=".github/assets/mascots.png" alt="Mascots"></td>
-<td></td>
-</tr>
-</table>
+<details>
+<summary>The transcript, the band, the OMCA pane and the status line</summary>
+
+<img src=".github/assets/transcript.png" width="900" alt="Transcript">
+
+<img src=".github/assets/band.png" width="680" alt="Run band">
+
+<img src=".github/assets/agents.png" width="680" alt="Agents tab">
+
+<img src=".github/assets/evidence.png" width="680" alt="Evidence tab">
+
+<img src=".github/assets/doctor.png" width="680" alt="Doctor">
+
+<img src=".github/assets/statusline.png" width="900" alt="Status line">
+
+<img src=".github/assets/mascots.png" width="680" alt="Mascots">
+
+</details>
 
 ## What runs on your machine
 
-- The `omca` MCP server and the status line run on bun, and OMCA's mod runs inside Claude Code.
-  None of them makes a network call.
+- The `omca` MCP server runs on bun, OMCA's mod runs inside Claude Code, and after setup the
+  status line runs on bun too. None of them makes a network call.
 - OMCA keeps its state in `.omca/` in your project.
 - Setup changes your Claude Code settings only after it shows a diff and you confirm, and it keeps
   a backup.
 
-The [reference](docs/references.md) lists every hook, MCP tool, state file and switch, and
+The [reference](docs/references.md) lists the hooks, MCP tools, state files and switches, and
 [PRIVACY.md](PRIVACY.md) is the privacy policy.
 
 ## Documentation

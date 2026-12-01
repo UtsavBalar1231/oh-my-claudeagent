@@ -186,11 +186,11 @@ answer, else `plugin:<plugin name>:omca`, never a suffix match. While a warning 
 runs, a change that lists no such entry asks one `mcp.connect` for the name the session runs the
 server under; a connected answer records it and clears the line. `connected` clears a pinned line;
 `failed`, `needs-auth` and `disabled` warn once, with the message from one `mcp.connect`, which never
-dials a failed server; `pending`, or no entry while nothing is pinned, does nothing. Each main `turn.start` reads the value through
-`host.engine.servers` and asks the engine again only when it is `undefined`, where the host serves
-none. It asks from a `$.clock.after` timer and one ask at a time, so a server that hangs while it
-connects holds up no turn. The answer is the session's state, and a failed server stays failed until
-`/mcp` reconnects it.
+dials a failed server; `pending`, or no entry while nothing is pinned, does nothing. Each main
+`turn.start` reads the value through `host.engine.servers` and asks the engine again only when it is
+`undefined`, where the host serves none. It asks from a `$.clock.after` timer and one ask at a time,
+so a server that hangs while it connects holds up no turn. The answer is the session's state, and a
+failed server stays failed until `/mcp` reconnects it.
 
 `agents-tracker` also owns the agent page that `tabs/agent-page.ts` draws on the Agents tab: a
 Button keyed `open-<agent id>` on each lane opens it, and `b`, `c`, `r` and `v` go back, copy the

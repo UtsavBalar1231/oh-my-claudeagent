@@ -166,6 +166,18 @@ server's `omca_hook` tool, which dispatches through `servers/hooks/registry.ts`.
 | `agent.spawn`, `turn.step` | The Agents tab, delegation records, and the agent and effort a brief row names. `agent.spawn` also adds the agent to the wave whose last `turn.complete` sends the "Agents done" notification |
 | `tool.call` | A subagent's tool calls, kept for its page on the Agents tab; only a subagent's call reaches that hook, and a main-loop call skips it. Main's `SendMessage` is the one main-loop call the mod notes, for the brief rows |
 | `ui.render`, `ui.focus`, `ui.scroll`, `ui.close`, `prompt.edit`, `prompt.change`, `command.run` | The turn line, an agent's launch and finish rows, the receipts and picture previews under tool groups in the transcript, OMCA's rows for the refusals and held completions it issues in place of the engine's error text, the brief and follow-up messages main sends a subagent in the agent view, the band, the pane and the commands, and the underline on a keyword trigger in the prompt |
+| `agent.report` | Appends an `[OMCA receipt]` line to a subagent's report with the files it edited and the last check it ran, and advice when a completed report is empty |
+| `prompt.autocomplete` | Completes `/omca` subcommands |
+| `session.state` | Pauses the OMCA pane's 1 s refresh and the mascot animation while the session is idle |
+| `state.set` | Follows the `omca` server's connection from Claude Code's `servers` value, pauses the pane and the mascots while the terminal is unfocused, and drops a kept agent value restored from the transcript that does not have its shape |
+
+The mod reads these environment variables: `CLAUDE_AFK_TIMEOUT_MS`,
+`CLAUDE_CODE_DISABLE_ADVISOR_TOOL`, `CLAUDE_CODE_DISABLE_FEATURE_FLAGS`,
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `CLAUDE_CODE_EFFORT_LEVEL`, `CLAUDE_CODE_ENABLE_TASKS`,
+`CLAUDE_CODE_ENABLE_TODO_TOOLS`, `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, `CLAUDE_CODE_TASK_LIST_ID`,
+`CLAUDE_CONFIG_DIR`, `DISABLE_GROWTHBOOK`, `DISABLE_TELEMETRY`, `DO_NOT_TRACK`, `HOME`, `HOMEDRIVE`,
+`HOMEPATH`, `OMCA_DISABLED_HOOKS`, `OMCA_GLYPHS` and `USERPROFILE`. At `session.start` it sets
+`CLAUDE_CODE_ENABLE_TODO_TOOLS` and `CLAUDE_CODE_TASK_LIST_ID` when nothing has set them.
 
 An observed user submission cancels a follow-up before it is queued. If user input races a
 follow-up already queued, neither competing turn qualifies for another automatic recovery.

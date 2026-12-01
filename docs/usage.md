@@ -11,6 +11,9 @@ Install the plugin with the command in the [README](../README.md#install). OMCA 
 Code 2.1.333 or later and bun 1.4.2 or later. `ast-grep` (or `sg`) is optional: without it the
 `ast_*` tools return an error and everything else works.
 
+Inside a session, run `/plugin marketplace add UtsavBalar1231/oh-my-claudeagent`, then
+`/plugin install oh-my-claudeagent@omca`. The marketplace is named `omca`.
+
 ### Run setup
 
 Run `/oh-my-claudeagent:omca-setup` once after installing. It checks the Claude Code and bun
@@ -427,8 +430,7 @@ initial. A wide terminal gives the docked pane up to 120 columns while the trans
 
 The pane opens only when you ask for it; the transcript reports each agent as it finishes.
 
-A toast appears when a verification fails. The verification-failed toast
-sits on the notification bar under the key `verification-failed`, prefixed `OMCA: `, and a newer
+A toast appears when a verification fails. It sits on the notification bar under the key `verification-failed`, prefixed `OMCA: `, and a newer
 failure replaces the older one.
 
 OMCA's finished-agent rows, the Agents tab's lanes and agent pages come back after `--resume`,

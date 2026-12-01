@@ -15,7 +15,7 @@ Run `just build-opencode` after UI or RPC changes. Do not edit the artifact by
 hand or bundle host packages into it; CI checks its source freshness.
 
 `setup` throws before registering anything when OpenCode is older than 2.4.3, the floor in
-`index.ts`; a `0.0.0-*` development build or a version that does not parse is not checked.
+`index.ts`; a major-0 development build or a version that does not parse is not checked.
 
 Use the public OpenCode V2 APIs and the installed SDK types. Do not import private
 OpenCode services, local credential files, or its SQLite database.
