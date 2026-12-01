@@ -16,7 +16,7 @@
   `just test` selects explicit roots; bare `bun test` also collects mod tests that need
   `just test-mod` (`claude plugin test .`). OpenCode specs run separately with `just test-opencode`.
 - Full checks need `ast-grep` (or `sg`) and Claude Code (CI pins 2.1.333).
-  OpenCode integration specs skip without `opencode` on PATH; CI installs 2.3.2.
+  OpenCode integration specs skip without `opencode` on PATH; CI installs 2.4.3.
   `just smoke` uses a mock model; `tests/plugin-evals/` calls a real model and is manual.
 
 ## Runtime boundaries

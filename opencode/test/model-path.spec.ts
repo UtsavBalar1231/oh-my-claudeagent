@@ -77,8 +77,8 @@ async function collect(proc: Bun.Subprocess<"ignore", "pipe", "pipe">): Promise<
 
 async function opencode(args: string[], timeoutMs: number): Promise<string> {
   const { ws, server } = need()
-  // `opencode run` reads a piped stdin to EOF, so an inherited open pipe would hang it; it takes its directory from PWD, which `cwd` leaves alone.
-  const proc = Bun.spawn([opencodeBin ?? "opencode", ...args], { cwd: ws, env: { ...server.env, PWD: ws }, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+  // `opencode run` reads a piped stdin to EOF, so an inherited open pipe would hang it.
+  const proc = Bun.spawn([opencodeBin ?? "opencode", ...args], { cwd: ws, env: server.env, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
   const timer = setTimeout(() => proc.kill(), timeoutMs)
   try {
     return await collect(proc)

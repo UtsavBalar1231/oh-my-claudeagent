@@ -47,7 +47,7 @@ agent, so the orchestrator comes from an `agent` key setup adds to your own sett
 
 ### OpenCode V2
 
-The OpenCode adapter requires OpenCode 2.3.2 or later in the 2.x release line.
+The OpenCode adapter requires OpenCode 2.4.3 or later in the 2.x release line.
 It adds a selectable `omca` coordinator, native specialist tools, and a terminal
 panel opened with `/omca`. Build and Plan remain available. See
 [OpenCode setup](docs/usage.md#use-it-from-opencode) for installation and limits.

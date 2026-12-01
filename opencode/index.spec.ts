@@ -66,7 +66,7 @@ function fakeContext(options: Rec = {}, agentThrows = false) {
   })
   const ctx = {
     location: { directory },
-    app: { version: "2.3.2" },
+    app: { version: "2.4.3" },
     options,
     agent: {
       transform: async (callback: (editor: { update(id: string, fn: (agent: Rec) => void): void }) => void) => {

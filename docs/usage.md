@@ -74,7 +74,7 @@ keeps its `.omca/` directory until you delete it.
 
 ### Use it from OpenCode
 
-The adapter supports OpenCode 2.3.2 or later in the 2.x release line. Add the package to
+The adapter supports OpenCode 2.4.3 or later in the 2.x release line. Add the package to
 `plugins` in `~/.config/opencode/opencode.json(c)`:
 
 ```jsonc
