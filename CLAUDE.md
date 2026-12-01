@@ -4,21 +4,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 @AGENTS.md
 
-The import above carries the commands, runtime boundaries, prompt rules and packaging rules.
 Claude Code stops loading `AGENTS.md` on its own once a project `CLAUDE.md` exists, so keep the
-import. `scripts/package.ts` excludes this file, so it never ships.
+import above. `scripts/package.ts` excludes this file, so it never ships.
 
 Directories with their own `AGENTS.md` (`hooks/`, `servers/`, `skills/`, `opencode/`, `scripts/`,
-`statusline/`, `templates/`, `tests/`) document their internals there. Read that file before
-changing the directory, and update it in the same change when the directory's structure changes.
-`docs/references.md` lists every agent, skill, MCP tool, hook, kill switch and state file.
+`statusline/`, `templates/`, `tests/`) document their internals there; read it before changing the
+directory. `docs/references.md` lists the agents, skills, MCP tools, hooks, kill switches and state
+files.
 
 ## Commands beyond AGENTS.md
 
 - `bun test --timeout=30000 servers` (or `src`, `statusline`, `scripts`): one area's specs. The
   server specs need ast-grep.
 - `bun scripts/package.ts --dry-run`: the file list that ships on the `plugin` branch.
-- `jq -r '.hooks | keys[]' hooks/hooks.json`: the registered settings-hook events.
 - `just visual <view>`: tmux captures of a `tests/mod/visual/` view at 80, 120 and 200 columns.
 - `just qa`: the manual pre-release harness against the mock model. CI does not run it.
 - In a `claude --plugin-dir .` session, a saved mod file reloads the mod by itself;
@@ -39,22 +37,23 @@ it. These runtimes share the pure library in `src/core/`:
 | Mod | `hooks/register.ts` | Claude Code's engine | `tsconfig.json`, against `.claude-plugin/types/` |
 | MCP server `omca` | `servers/omca.ts` | bun over stdio, launched from `.mcp.json` | `tsconfig.runtime.json` |
 | Status line | `statusline/main.ts` | bun, as a `statusLine` command | `tsconfig.runtime.json` |
-| OpenCode adapter | `opencode/index.ts`, `opencode/tui.tsx` | the OpenCode server | `opencode/tsconfig.json` |
+| OpenCode adapter | `opencode/index.ts` (server plugin), `opencode/tui.tsx` (optional TUI) | the OpenCode server; the TUI runs in the terminal client and reads the server through `opencode/rpc.ts` | `opencode/tsconfig.json` |
 
-### Two homes for hooks
+### Where hooks live
 
-- **Settings hooks.** Each entry in `hooks/hooks.json` is `type: mcp_tool` and calls `omca_hook`
-  on the `omca` server. `servers/tools/hook.ts` hands the payload to `dispatch` in
+- Settings hooks: each entry in `hooks/hooks.json` is `type: mcp_tool` and calls `omca_hook` on
+  the `omca` server. `servers/tools/hook.ts` hands the payload to `dispatch` in
   `servers/hooks/registry.ts`, whose `REGISTRY` maps each event to handlers in `servers/hooks/`,
   run in order. A new handler needs a `REGISTRY` entry and its event in `hooks/hooks.json`.
-- **Mod events.** `hooks/register.ts` binds the engine's `$` into a `Host` (`hooks/host.ts`) and
-  gives each event one dispatcher from `hooks/dispatch.ts`, which runs that event's features in a
-  fixed order, each in its own try/catch. The mod's atoms are typed as `PluginState` in
-  `types/index.d.ts`. The destructive-command guard is a mod feature on `tool.check`
-  (`hooks/bash-guard.ts`, with patterns in `src/core/destructive.ts`), not a settings hook.
-- `OMCA_DISABLED_HOOKS` takes handler and feature names (`isHookDisabled` in
-  `src/core/kill-switch.ts`). Neither dispatcher filters by it: each handler and feature checks
-  its own name, so a new one calls `isHookDisabled` to be switchable.
+- Mod events: `hooks/register.ts` binds the engine's `$` into a `Host` (`hooks/host.ts`) and hands
+  each registration to `dispatch` or `dispatchStream` in `hooks/dispatch.ts`, which runs that
+  registration's features in a fixed order, each in its own try/catch. The `state.set` check on
+  the kept atoms (`agents`, `lanes`, `notices`, `pages`) is the exception: its body is in
+  `register.ts`. The mod's atoms are typed as `PluginState` in `types/index.d.ts`.
+- `OMCA_DISABLED_HOOKS` takes the names in the kill-switch table of `docs/references.md`
+  (`isHookDisabled` in `src/core/kill-switch.ts`). Neither dispatcher filters by it: a handler or
+  feature is switchable only where its own code calls `isHookDisabled`, and some names are gates
+  inside a handler (`task-continuation`, `drift-guard`, `final-verification`).
 
 ### How a run flows
 
@@ -70,15 +69,14 @@ it. These runtimes share the pure library in `src/core/`:
 - The `task-completed` handler refuses to complete the final task until the ledger holds a passing
   `final_verification` naming that task's id. The `stop-gates` handler keeps a session that touched
   the run working while it has open tasks, then runs the drift guard.
-- The OpenCode adapter starts no server. It registers the same tools from `opencode/tools.ts`,
+- The OpenCode adapter starts no server. It registers the same tools from `opencode/tools.ts` and
   keeps the run in `.omca/state/tasks/<id>.json` in Claude Code's file shape
-  (`src/core/native-tasks.ts` reads both), and continues a run on session idle in
-  `opencode/continuation.ts`.
+  (`src/core/native-tasks.ts` reads both).
 
 ### Where model-facing text comes from
 
 - `agents/*.md` and `skills/*/SKILL.md` load through Claude Code. `opencode/lib.ts` projects the
-  same files into OpenCode definitions, so both adapters read one roster.
+  same files into OpenCode definitions, so both hosts read one roster.
 - `output-styles/omca-default.md` is the always-on output style.
 - `templates/claudemd.md` is injected by `servers/hooks/guidance.ts` on a session's first prompt
   and by `servers/hooks/session-start.ts` after compaction. Keep anything that varies per session
@@ -94,28 +92,9 @@ it. These runtimes share the pure library in `src/core/`:
   `tests/fixtures/mcp/expected-tools.json` that `servers/omca.spec.ts` checks, and in every
   `mcp__plugin_oh-my-claudeagent_omca__<tool>` reference in agents, skills and templates. Only
   `evidence_log` and `notepad_write` load without tool search.
-- Keyword triggers live in `src/core/keywords.ts`, read by the server's `keyword-detector` and by
-  the mod's `keyword-paint`.
+- Keyword triggers live in `src/core/keywords.ts`, read by the server's `keyword-detector` and
+  `slash-mode-detector` and by the mod's `keyword-paint`.
 - `src/core/status-line.ts` renders for both `statusline/main.ts` and the mod's
   `hooks/status-line.ts`.
 - `refusalOf` in `src/core/refusals.ts` parses OMCA's own refusal reasons back for the mod's
   transcript rows. A reworded refusal must still parse.
-
-## Writing rules (from CONTRIBUTING.md)
-
-No hook, linter or test enforces most of these; review does.
-
-- Prose has no em or en dashes and enumerates rather than counts. Model-facing files (`agents/`,
-  `skills/`, `templates/`, `output-styles/`, every `AGENTS.md`) state current behavior only, never
-  history or version changes.
-- Agent and skill prompts state the behavioral rule and leave out the mechanism: no hook handler
-  names, no hook event names as mechanisms, no `.omca/state/*.json` paths and no
-  `OMCA_DISABLED_HOOKS`. `omca-setup` is the one exception.
-- A prose pass leaves byte-identical: frontmatter, headings that specs grep (such as
-  `### Completion Signaling` in `agents/planner.md`), code blocks, tool names, file paths and
-  bracketed tokens such as `[VERIFICATION]`. Grep before renaming a heading.
-- TypeScript gets no comment by default. A comment holds a non-obvious why, an invariant or a
-  constant's derivation, and never names a plan, task or phase.
-- A skill's `description` plus `when_to_use` stays within 1,536 characters
-  (`just validate --check claims`), and an MCP tool description under 2,048.
-- No tracked file is a bash, sh or python script (`just validate --check tree`).
