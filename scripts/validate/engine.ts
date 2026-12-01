@@ -78,7 +78,7 @@ type Runs = { manifest: Run; marketplace: Run };
 
 const runs = new WeakMap<Context, Runs>();
 
-// The checkout holds an untracked CLAUDE.md the validator warns on, so the runs read a packaged
+// The checkout holds a CLAUDE.md the validator warns on, so the runs read a packaged
 // copy, which is also what an install reads. The manifest path validates the plugin alone; the
 // plugin root validates the marketplace and the plugin it lists.
 function validated(ctx: Context): Runs {

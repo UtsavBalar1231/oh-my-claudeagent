@@ -230,7 +230,7 @@ A prose pass leaves these alone, because each is read by the platform or by CI:
 
 - YAML frontmatter in `agents/*.md` and `skills/*/SKILL.md`. A skill `description` is
   trigger-matched and character-capped.
-- Headings other code greps for, such as `### Completion Signaling` in `agents/planner.md`,
+- Headings other code greps for, such as `## Memory Guidance` in `agents/architect.md`,
   which `scripts/validate/agent-prompts.spec.ts` asserts. Grep before renaming a heading.
 - Code blocks and output-format templates.
 - Tool names, file paths and bracketed tokens such as `[VERIFICATION]`.

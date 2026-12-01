@@ -13,9 +13,9 @@ event is unregistered on purpose; `docs/references.md` carries the per-event rea
 
 ## The mod
 
-`register.ts` is the only file that calls `on()`. It gives each event one dispatcher from
-`dispatch.ts`, which runs the features that share the event in a fixed order, each in its own
-try/catch. `host.ts` defines the `Host` closures a feature receives in place of `$`, so a
+`register.ts` is the only file that calls `on()`. It hands each registration to a dispatcher from
+`dispatch.ts`, which runs that registration's features in a fixed order, each in its own
+try/catch; the `state.set` check on the kept atoms is the one registration with its own body. `host.ts` defines the `Host` closures a feature receives in place of `$`, so a
 feature module takes `host` and never `$`. The features are `bash-guard`, `server-check`,
 `mod-marker`, `agents-tracker`, `agent-rows`, `metrics`, `band`, `pane` with its `tabs/`, `footer`,
 `group-rows`, `blocker-rows`, `brief-rows`, `notify`, `report-receipts`, `keyword-paint`, `completion`, `refusal-recovery`, `omca-router`, `task-tools`,
