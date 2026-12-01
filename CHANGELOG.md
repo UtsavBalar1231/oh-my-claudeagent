@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Prompt cache on the mod's status line:** the status line OMCA's mod draws now shows the
+  prompt cache.
+- **The `omca` server check follows Claude Code's server state:** a server that dies or recovers
+  is reported when it happens.
+- **Agent rows and task rows survive a session change:** OMCA's finished-agent rows, the Agents
+  tab's lanes and agent pages, and the per-turn task rows come back after `--resume`, fork, rewind
+  and compaction. An agent that was still running at exit reads as gone. The task rows are now
+  named transcript rows.
+- **Run hint in the empty prompt:** with a run open, the empty prompt shows
+  `/oh-my-claudeagent:start-work continues <run> (<open> open)`.
+  `OMCA_DISABLED_HOOKS=run-hint` turns it off.
+- **Verification-failed toast on the notification bar:** the toast is keyed on the notification
+  bar and prefixed `OMCA: `, and a newer failure replaces the older one.
+- **Running background jobs in OpenCode:** the Tasks tab of the `/omca` panel lists the session's
+  running background jobs and says when the continuation waits on them.
+
+### Changed
+
+- **Claude Code 2.1.333 or later:** OMCA now needs Claude Code 2.1.333, up from 2.1.332, and both
+  manifests say so in `engines`. A client from 2.1.323 to 2.1.332 refuses the install, and keeps
+  the OMCA it has on `claude plugin update`. CI and the install check test with 2.1.333, and the
+  engine types come from it.
+- **OpenCode 2.4.3 or later:** OMCA now needs OpenCode 2.4.3, up from 2.3.2, and CI installs
+  2.4.3.
+- **Safer writes in the mod:** the marker and metrics are written to a temp file and renamed into
+  place, with a plain write where the system refuses the move. The Doctor's settings fixes back up
+  with a copy, and write only if the file is unchanged since the check.
+- **Fewer hooks run per keystroke and row:** OMCA's prompt autocomplete and message-row hooks match
+  only `/omca` drafts and coordinator or task-notification rows, so other keystrokes and rows skip
+  them.
+- **Idle and unfocused sessions stay quiet:** the Agents pane's 1 s refresh and the mascot
+  animation pause while the session is idle or the terminal is unfocused. An open pane refreshes
+  as soon as it resumes.
+- **OpenCode keeps its model prompt for `omca`:** the `omca` coordinator keeps OpenCode's own
+  model-specific system prompt and gets its rules through agent instructions, so switching to or
+  from it keeps the prompt cache.
+- **A stopped OpenCode tool call stops waiting:** it no longer waits on its session reads. A
+  pending permission prompt still waits, since OpenCode 2.4.3's `permission.assert` takes no abort
+  signal.
+- **OpenCode install docs pin a range:** they use `#semver:^4.5.0`, which OpenCode 2.4.0 or later
+  checks every 24 hours within the range.
+
 ### Fixed
 
 - **OpenCode specialists cannot schedule automations:** the guard named OpenCode's automation
@@ -18,6 +62,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Read-only OpenCode specialists stay read-only:** they are also refused
   `opencode_session_interrupt`, `generate_image` and `generate_video`, and OMCA's own
   `omca_ast_replace` with `dry_run: false` and `omca_notepad_compact`, which write files.
+- **Runs on Claude Code 2.1.333:** the mod type-checks against its engine types. The register test
+  expects the engine's new `hosts` and `registers` report fields, and `$.process` calls name only
+  the options OMCA passes, so `claude plugin validate` reports no terminal or sandbox use.
 
 ## [4.5.0] - 2026-11-26
 
