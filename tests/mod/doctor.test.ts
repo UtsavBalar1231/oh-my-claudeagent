@@ -1,7 +1,7 @@
 import type { On, RenderElement } from "claude-code";
 import { expect, test } from "claude-code/testing";
 import { RENAMES } from "../../src/core/agent-names.ts";
-import { joinPath } from "../../src/core/path.ts";
+import { joinPath, normalizePath } from "../../src/core/path.ts";
 import { displayWidth, usableColumns } from "../../src/core/ui-kit.ts";
 import {
   bodyColumns,
@@ -10,6 +10,7 @@ import {
   isAscii,
   isNode,
   LAYOUTS,
+  linkAt,
   nodeByKey,
   pane,
   POSIX,
@@ -21,6 +22,7 @@ import {
   type Size,
   SIZES,
   topRows,
+  withoutVersion,
   world,
   type World,
   write,
@@ -36,16 +38,16 @@ const USER_TEXT = `${JSON.stringify(USER, null, 2)}\n`;
 const WIDE = { columns: 200, rows: 50, placement: "dock" } as const;
 const PAD = " ".repeat(23);
 
-type Engine = World & { writes: string[]; release: () => void; started: Promise<void> };
+type Engine = World & { writes: string[]; conditional: string[]; release: () => void; started: Promise<void> };
 
 // The calls world.ts leaves out: a held `bun --version`, ast-grep found only as sg, the engine
 // version, and writes recorded in order, refused for any path in `refuse`.
-function engine(on: On, w: World, options: { hold?: boolean; refuse?: readonly string[] } = {}): Engine {
-  w.version = "2.1.332";
+function engine(on: On, w: World, options: { hold?: boolean; refuse?: readonly string[]; miss?: boolean; refuseConditionOnLink?: boolean } = {}): Engine {
+  w.version = "2.1.333";
   let release = () => {};
   let started = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  const e: Engine = Object.assign(w, { writes: [], release, started: new Promise<void>((resolve) => (started = resolve)) });
+  const e: Engine = Object.assign(w, { writes: [], conditional: [], release, started: new Promise<void>((resolve) => (started = resolve)) });
   const output = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: "", isStdoutTruncated: false, isStderrTruncated: false } });
   on("process.run", async (_$, call) => {
     if (call.argv[0] === "bun") {
@@ -59,7 +61,26 @@ function engine(on: On, w: World, options: { hold?: boolean; refuse?: readonly s
     const path = w.spelled(call.path);
     e.writes.push(path);
     if (options.refuse?.includes(path) === true) return { deny: "EACCES: permission denied" };
+    if (call.ifVersion === undefined) {
+      write(w, path, call.text);
+      return { value: undefined };
+    }
+    e.conditional.push(path);
+    if (options.refuseConditionOnLink === true && w.links.has(normalizePath(w.layout.platform, path))) {
+      return { deny: "refused: a condition takes a file, not a link or a directory" };
+    }
+    const held = w.files.get(path)?.mtimeMs ?? 0;
+    if (options.miss === true || held !== call.ifVersion) return { value: { isSet: false, version: held } };
     write(w, path, call.text);
+    return { value: { isSet: true, version: held + 1 } };
+  });
+  on("fs.copy", (_$, call) => {
+    const path = w.spelled(call.to);
+    e.writes.push(path);
+    if (options.refuse?.includes(path) === true) return { deny: "EACCES: permission denied" };
+    const from = w.files.get(w.spelled(call.from));
+    if (from === undefined) return { deny: `ENOENT: no such file, ${w.spelled(call.from)}` };
+    write(w, path, from.text);
     return { value: undefined };
   });
   return e;
@@ -84,7 +105,7 @@ function body(tree: RenderElement): string[] {
 }
 
 const CHECKS = [
-  " ✓ OK    Claude Code   2.1.332 meets the 2.1.332 floor",
+  " ✓ OK    Claude Code   2.1.333 meets the 2.1.333 floor",
   " ✓ OK    bun           bun 1.4.2 is on PATH",
   " ✓ OK    omca server   Last hook call 2 min ago",
   " ✓ OK    ast-grep      sg 0.39.0 is on PATH",
@@ -214,6 +235,53 @@ for (const layout of LAYOUTS) {
     await ui.unmount();
   });
 
+  test(`a conditional write that misses leaves the backup and reports the change${suffix}`, async ($, on) => {
+    const w = engine(on, world(on, FILES, structuredClone(USER), {}, layout), { miss: true });
+    await $.command.run(run("doctor", 120));
+    const ui = await $.ui.mount(pane("terminal", WIDE));
+
+    await ui.press({ key: "i" });
+
+    expect(w.writes).toEqual([`${SETTINGS}.omca-bak`, SETTINGS]);
+    expect(w.files.get(SETTINGS)?.text).toBe(USER_TEXT);
+    expect(w.files.get(`${SETTINGS}.omca-bak`)?.text).toBe(USER_TEXT);
+    expect(body(await ui.drawn())[1]).toBe(
+      "✗ ~/.claude/settings.json changed since the check, so it was left alone; press r to check again",
+    );
+    await ui.unmount();
+  });
+
+  test(`a settings.json that is a link takes the plain write, which a conditional write refuses${suffix}`, async ($, on) => {
+    const w = engine(on, world(on, FILES, structuredClone(USER), {}, layout), { refuseConditionOnLink: true });
+    linkAt(w, SETTINGS);
+    await $.command.run(run("doctor", 120));
+    const ui = await $.ui.mount(pane("terminal", WIDE));
+
+    await ui.press({ key: "i" });
+
+    const after = USER_TEXT.replace('"command": "omca-statusline"\n', '"command": "omca-statusline",\n    "refreshInterval": 5\n');
+    expect(w.writes).toEqual([`${SETTINGS}.omca-bak`, SETTINGS]);
+    expect(w.conditional).toEqual([]);
+    expect(w.files.get(SETTINGS)?.text).toBe(after);
+    expect(body(await ui.drawn())[1]).toBe("✓ Added refreshInterval 5 to statusLine in ~/.claude/settings.json");
+    await ui.unmount();
+  });
+
+  test(`a stat with no version takes the plain write${suffix}`, async ($, on) => {
+    const w = engine(on, world(on, FILES, structuredClone(USER), {}, layout));
+    withoutVersion(w, SETTINGS);
+    await $.command.run(run("doctor", 120));
+    const ui = await $.ui.mount(pane("terminal", WIDE));
+
+    await ui.press({ key: "i" });
+
+    const after = USER_TEXT.replace('"command": "omca-statusline"\n', '"command": "omca-statusline",\n    "refreshInterval": 5\n');
+    expect(w.conditional).toEqual([]);
+    expect(w.files.get(SETTINGS)?.text).toBe(after);
+    expect(body(await ui.drawn())[1]).toBe("✓ Added refreshInterval 5 to statusLine in ~/.claude/settings.json");
+    await ui.unmount();
+  });
+
   test(`a failed backup aborts the fix before the file is touched${suffix}`, async ($, on) => {
     const w = engine(on, world(on, FILES, structuredClone(USER), {}, layout), { refuse: [`${SETTINGS}.omca-bak`] });
     await $.command.run(run("doctor", 120));
@@ -286,7 +354,7 @@ for (const layout of LAYOUTS) {
     w.version = undefined;
     await ui.press({ key: "r" });
     expect(rows(await ui.drawn()).slice(-2)).toEqual(["✗ The checks failed: version unavailable", "r: Run again"]);
-    w.version = "2.1.332";
+    w.version = "2.1.333";
     await ui.press({ key: "r" });
     expect(rows(await ui.drawn()).find((row) => row.startsWith(" ! WARN  Status line"))).toBe(
       " ! WARN  Status line  No refreshInterval, so it redraws on events only  and goes stale while agents run  i: Add refreshInterval 5",
@@ -382,7 +450,7 @@ for (const layout of LAYOUTS) {
     expect(drawn[3]).toBe("o: Show passing   + 13 ok - Claude Code, bun, omca server, ast-grep, O...");
     await ui.press({ key: "o" });
     const opened = body(await ui.drawn());
-    expect(opened).toContain("[+ OK]   Claude Code   2.1.332 meets the 2.1.332 floor");
+    expect(opened).toContain("[+ OK]   Claude Code   2.1.333 meets the 2.1.333 floor");
     expect(opened.at(-2)).toBe("  v 11 more - ^v scroll");
       expect(rows(await ui.drawn()).filter((row) => !isAscii(row))).toEqual([]);
     await ui.unmount();
@@ -632,7 +700,7 @@ test("a row is a chip with the level's glyph and word on its tone, the label bol
         piece({ color: "inverseText", backgroundColor: "success", weight: "semibold" }, " ✓ OK "),
         piece({}, "   "),
         piece({ weight: "semibold" }, "Claude Code   "),
-        piece({}, "2.1.332 meets the 2.1.332 floor"),
+        piece({}, "2.1.333 meets the 2.1.333 floor"),
       ),
     ],
   });
@@ -647,12 +715,12 @@ test("a row is a chip with the level's glyph and word on its tone, the label bol
   await ui.unmount();
 });
 
-test("an engine older than 2.1.332 fails the Claude Code check", async ($, on) => {
+test("an engine older than 2.1.333 fails the Claude Code check", async ($, on) => {
   const w = engine(on, world(on, {}, {}));
-  w.version = "2.1.331";
+  w.version = "2.1.332";
   await $.command.run(run("doctor", 120));
   const ui = await $.ui.mount(pane("terminal", WIDE));
-  expect(rows(await ui.drawn())).toContainEqual(expect.stringContaining("Claude Code   2.1.331 is older than 2.1.332, which the OMCA mod needs"));
+  expect(rows(await ui.drawn())).toContainEqual(expect.stringContaining("Claude Code   2.1.332 is older than 2.1.333, which the OMCA mod needs"));
   await ui.unmount();
 });
 

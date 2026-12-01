@@ -71,8 +71,10 @@ function toastChanges(host: Host, { verification, exitCode }: Snapshot): void {
   const verifiedAt = verification?.at ?? 0;
   if (!isBaseline && verification !== null && verifiedAt > toastedVerificationAt && exitCode !== null && exitCode !== 0) {
     const { ellipsis } = glyphs(glyphTier);
-    host.ui.toast(`Verification failed: ${fitEnd(oneLine(verification.command), COMMAND_CELLS, ellipsis)} (exit ${exitCode})`, {
+    host.ui.toast(`OMCA: Verification failed: ${fitEnd(oneLine(verification.command), COMMAND_CELLS, ellipsis)} (exit ${exitCode})`, {
       timeoutMs: TOAST_MS,
+      place: "bar",
+      key: "verification-failed",
     });
   }
   toastedVerificationAt = Math.max(toastedVerificationAt, verifiedAt);

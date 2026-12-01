@@ -86,10 +86,10 @@ test("a session that never took the run on is left idle", async () => {
   expect(await f.continuation.status("ses")).toEqual({ state: "off", reason: "" })
 })
 
-test("the session waits on its own subagent, image, script or check, but not on another shell or another session's work", async () => {
+test("the session waits on its own subagent, image, video, script or check, but not on another shell or another session's work", async () => {
   const f = fake()
   await f.continuation.touch("ses", ROOT)
-  for (const kind of ["subagent", "image", "codemode"]) await f.idle([{ kind, sessionID: "ses" }])
+  for (const kind of ["subagent", "image", "video", "codemode"]) await f.idle([{ kind, sessionID: "ses" }])
   await f.idle([{ kind: "shell", sessionID: "ses", command: "cd web && bun test" }])
   expect(f.state.admitted).toEqual([])
   await f.idle([{ kind: "shell", sessionID: "ses", command: "bun run dev" }, { kind: "shell", sessionID: "child", command: "just ci" }, { kind: "subagent", sessionID: "child" }])

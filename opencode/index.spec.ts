@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os"
 import { isAbsolute, join } from "node:path"
 import plugin from "./index.ts"
+import { COORDINATOR } from "./workflows.ts"
 
 type Rec = Record<string, unknown>
 type Hook = (event: Rec) => Promise<void>
@@ -66,7 +67,7 @@ function fakeContext(options: Rec = {}, agentThrows = false) {
   })
   const ctx = {
     location: { directory },
-    app: { version: "2.3.2" },
+    app: { version: "2.4.3" },
     options,
     agent: {
       transform: async (callback: (editor: { update(id: string, fn: (agent: Rec) => void): void }) => void) => {
@@ -175,6 +176,16 @@ test("a valid sonnet model ref sets the agent model, with no variant stamped on 
   expect(errorSpy).not.toHaveBeenCalled()
 })
 
+test("every specialist is denied automations natively, and read-only ones host mutators and media too", async () => {
+  const fake = fakeContext()
+  await plugin.setup(fake.ctx)
+  const denied = (id: string) => ((fake.agents.get(id)?.permissions ?? []) as Rec[]).filter((p) => p.effect === "deny").map((p) => p.action)
+  const automations = ["automation_create", "automation_pause", "automation_resume", "automation_delete"]
+  expect(denied("omca-executor")).toEqual(expect.arrayContaining(automations))
+  expect(denied("omca-executor")).not.toContain("generate_image")
+  expect(denied("omca-explorer")).toEqual(expect.arrayContaining([...automations, "opencode_session_interrupt", "generate_image", "generate_video"]))
+})
+
 const variants = (providerID: string, id: string, names: string[]) => ({ providerID, id, variants: names.map((name) => ({ id: name })) })
 
 async function resolved(fake: ReturnType<typeof fakeContext>, agent: string, model: Rec) {
@@ -226,6 +237,25 @@ test("an invalid model ref fails plugin setup explicitly", async () => {
   const fake = fakeContext({ models: { sonnet: "bad" } })
   await expect(plugin.setup(fake.ctx)).rejects.toThrow("models.sonnet")
   expect(fake.agents.get("omca-explorer")).toBeUndefined()
+})
+
+const withVersion = (version: string) => {
+  const fake = fakeContext()
+  ;(fake.ctx.app as { version: string }).version = version
+  return fake
+}
+
+test.each(["2.4.2", "2.3.2"])("setup refuses OpenCode %s before registering anything", async (version) => {
+  const fake = withVersion(version)
+  await expect(plugin.setup(fake.ctx)).rejects.toThrow(`OMCA needs OpenCode 2.4.3 or later; this is ${version}.`)
+  expect(fake.agents.size).toBe(0)
+  expect(fake.skills).toEqual([])
+})
+
+test.each(["2.4.3", "2.5.0", "0.0.0-dev-1381", "local"])("setup loads on OpenCode %s", async (version) => {
+  const fake = withVersion(version)
+  await plugin.setup(fake.ctx)
+  expect(fake.agents.get("omca")?.mode).toBe("primary")
 })
 
 test("skills carry an absolute path and no relPath", async () => {
@@ -389,6 +419,21 @@ test("registers a visible coordinator without a duplicate MCP transport", async 
   expect(fake.agents.get("omca")).toMatchObject({ mode: "primary", hidden: false })
   expect(fake.mcp.size).toBe(0)
   expect(fake.tools.has("omca_evidence_log")).toBe(true)
+})
+
+test("the coordinator gets its rules as instructions and the output style from the context hook only", async () => {
+  const fake = fakeContext()
+  await plugin.setup(fake.ctx)
+  const omca = fake.agents.get("omca") as { system?: unknown; instructions: { selected: string; unselected: string } }
+  expect(omca.system).toBeUndefined()
+  expect(Object.keys(omca.instructions)).toEqual(["selected", "unselected"])
+  expect(omca.instructions.selected.startsWith("OMCA coordinator rules:\n")).toBe(true)
+  expect(omca.instructions.selected).toContain(COORDINATOR.split("\n")[0] as string)
+  const { system } = await fireContext(fake, "omca")
+  expect(system).toHaveLength(1)
+  const style = String(system[0]?.text)
+  expect(omca.instructions.selected).not.toContain(style)
+  expect(omca.instructions.unselected).toBe("The OMCA coordinator rules no longer apply.")
 })
 
 test("only the coordinator denies built-in workers and preserves other permissions", async () => {

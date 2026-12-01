@@ -1,6 +1,10 @@
 import { Rpc } from "@opencode/plugin/rpc";
+import { isVerificationCommand } from "../src/core/verification.ts";
 
 export type { Snapshot } from "./state.ts";
+
+/** Whether a background job keeps a run's continuation waiting: every job but a shell that is not a test, build or lint command. */
+export const holds = (job: { readonly kind: string; readonly command?: string | undefined }): boolean => job.kind !== "shell" || isVerificationCommand(job.command ?? "");
 
 const session = {
   type: "object",

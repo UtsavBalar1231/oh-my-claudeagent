@@ -199,6 +199,8 @@ export async function registerTools(ctx: Plugin.Context, changed: (sessionID: st
       const args: Record<string, unknown> = { ...input, working_directory: scope.root };
       const write = tool.name === "evidence_log" || tool.name === "notepad_write" || tool.name === "notepad_compact" || (tool.name === "ast_replace" && input.dry_run === false);
       if (write && context.agent === "plan") throw new Error("OMCA writes are unavailable to the plan agent");
+      const rewrites = tool.name === "notepad_compact" || (tool.name === "ast_replace" && input.dry_run === false);
+      if (rewrites && READ_ONLY_AGENTS.has(context.agent)) throw new Error(`${context.agent} is read-only, so it cannot run omca_${tool.name}`);
       let pending = Promise.resolve();
       let progressError: unknown;
       const shared: SharedContext = {

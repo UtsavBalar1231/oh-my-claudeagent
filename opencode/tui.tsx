@@ -6,7 +6,7 @@ import type { JSX } from "@opentui/solid";
 import { Show, createEffect, createSignal, onCleanup, type Accessor } from "solid-js";
 import { glyphTier, glyphs } from "../src/core/ui-kit.ts";
 import { Omca, type Snapshot } from "./rpc.ts";
-import { PANEL, commandTab, footerStatus, snapshotReader, targetKey, type ReadState, type Tab, type Target } from "./tui-model.ts";
+import { PANEL, commandTab, footerStatus, readJobs, snapshotReader, targetKey, type ReadState, type Tab, type Target } from "./tui-model.ts";
 import { OmcaPanel } from "./tui-panel.tsx";
 
 export default Plugin.define({
@@ -16,6 +16,8 @@ export default Plugin.define({
     const [snapshot, setSnapshot] = createSignal<ReadState<Snapshot>>();
     const rpc = ctx.client.rpc(Omca);
     const g = glyphs(glyphTier(process.env.OMCA_GLYPHS));
+    // Bumped when a job changes and on the panel's timer, so the panel re-reads the jobs and the clock.
+    const [jobTick, setJobTick] = createSignal(0);
     let refresh = (_byUser?: boolean) => {};
     let live: PanelInput | undefined;
 
@@ -27,6 +29,11 @@ export default Plugin.define({
       if (!session) return undefined;
       const location = session.location;
       return { sessionID, location };
+    }
+
+    function jobs(sessionID: string) {
+      jobTick();
+      return readJobs(ctx.data, sessionID);
     }
 
     function state(sessionID: string) {
@@ -64,11 +71,15 @@ export default Plugin.define({
       };
       subscribe();
       const stopConnected = ctx.data.on("server.connected", subscribe);
+      const stopJobs = ctx.data.on("experimental.job.updated", () => setJobTick((tick) => tick + 1));
       const timer = setInterval(() => {
-        if (ctx.ui.panel.current()?.name === PANEL) reader.refresh();
+        if (ctx.ui.panel.current()?.name !== PANEL) return;
+        reader.refresh();
+        setJobTick((tick) => tick + 1);
       }, 5_000);
       onCleanup(() => {
         clearInterval(timer);
+        stopJobs();
         unsubscribe();
         stopConnected();
         reader.dispose();
@@ -145,6 +156,7 @@ export default Plugin.define({
         panel={props.panel}
         glyphs={g}
         current={() => state(props.panel.sessionID)}
+        jobs={() => jobs(props.panel.sessionID)}
         tab={() => tabOf(props.panel.sessionID)}
         select={(tab) => selectTab(props.panel.sessionID, tab)}
         refresh={() => refresh(true)}

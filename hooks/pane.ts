@@ -82,6 +82,10 @@ function viewOf(tab: Tab): TabView {
 }
 
 let timer: Timer | undefined;
+let isOpen = false;
+// The 1 s tick and the mascots rest while the session is idle or the terminal window is blurred.
+let isIdle = false;
+let isBlurred = false;
 let isTicking = false;
 let ticks = 0;
 let now = 0;
@@ -141,7 +145,36 @@ async function tick(host: Host): Promise<void> {
   if ((await host.session.surfaces()).includes("terminal")) host.ui.invalidate();
 }
 
+export const isPaused = (): boolean => isIdle || isBlurred;
+
+// A plugin load starts idle without an event, so the values are read where the pane can first be drawn.
+async function readPause(host: Host): Promise<void> {
+  try {
+    isIdle = (await host.session.info()).state?.status === "idle";
+  } catch (error) {
+    host.log(`omca pane could not read the session state: ${reason(error)}`);
+  }
+  try {
+    isBlurred = (await host.engine.focus()).value === "blurred";
+  } catch (error) {
+    host.log(`omca pane could not read the window focus: ${reason(error)}`);
+  }
+}
+
+async function follow(host: Host, change: () => void): Promise<void> {
+  const wasPaused = isPaused();
+  change();
+  if (!isOpen || isPaused() === wasPaused) return;
+  if (isPaused()) {
+    stop();
+    return;
+  }
+  await refresh(host);
+  await start(host);
+}
+
 async function start(host: Host): Promise<void> {
+  if (isPaused()) return;
   timer ??= host.clock.every(TICK_MS, async () => {
     if (isTicking) return;
     isTicking = true;
@@ -172,10 +205,12 @@ export async function open(host: Host, e: Input<"command.run">, tab: Tab): Promi
   await sessionOf(host);
   now = await host.clock.now();
   await refresh(host, tab);
+  await readPause(host);
   const columns = dockColumns(e.presentation.columns);
   // The first drawing must already know whether the person prefers reduced motion.
   await mascots.ensure(host);
   const opened = await host.ui.open({ id: PANE, title: "OMCA", focus: true, closeOnEscape: true, backgroundColor: "transparent", rows: INLINE_ROWS, columns });
+  isOpen = true;
   await start(host);
   if (opened.isPlaced) return {};
   if (opened.reason.startsWith("no-surface")) {
@@ -444,13 +479,33 @@ export const pane: Features = {
         immediate: true,
       });
       await sessionOf(host);
-      if ((await host.ui.panes()).some((open) => open.id === PANE)) await start(host);
+      await readPause(host);
+      if ((await host.ui.panes()).some((open) => open.id === PANE)) {
+        isOpen = true;
+        await start(host);
+      }
+      return undefined;
+    },
+  },
+  "session.state": {
+    async post(host, e) {
+      await follow(host, () => {
+        isIdle = e.status === "idle";
+      });
+      return undefined;
+    },
+  },
+  "state.set engine.focus": {
+    async post(host, e) {
+      await follow(host, () => {
+        isBlurred = e.value === "blurred";
+      });
       return undefined;
     },
   },
   "turn.complete": {
     async post(host) {
-      if (timer === undefined) return undefined;
+      if (!isOpen) return undefined;
       await refresh(host);
       if ((await host.state.pane.get()).value?.tab === "stats") await stats.load(host);
       return undefined;
@@ -458,7 +513,10 @@ export const pane: Features = {
   },
   "ui.close": {
     pre(_host, e) {
-      if (e.id === PANE) stop();
+      if (e.id === PANE) {
+        isOpen = false;
+        stop();
+      }
       return undefined;
     },
   },

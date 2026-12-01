@@ -94,6 +94,15 @@ describe("start-up work", () => {
     expect(existsSync(join(root, ".omca", "state", "sample.json.lock.d"))).toBe(true);
   });
 
+  test("temp files a mod write left under metrics go after 24 hours and the records stay", async () => {
+    const root = project();
+    put(root, ".omca/metrics/s-1/a-1.json.1790942400000-1.tmp", "{", 25 * HOUR_MS);
+    put(root, ".omca/metrics/s-1/a-2.json.1790942400000-2.tmp", "{", 23 * HOUR_MS);
+    put(root, ".omca/metrics/s-1/a-1.json", "{}", 25 * HOUR_MS);
+    await startWork(root, NOW);
+    expect(files(root, ".omca/metrics")).toEqual(["s-1/a-1.json", "s-1/a-2.json.1790942400000-2.tmp"]);
+  });
+
   test("a file that cannot be removed is logged and the entries after it are still pruned", async () => {
     const root = project();
     for (const name of ["a", "b", "c"]) put(root, `.omca/state/mod/${name}.json`, "{}", 25 * HOUR_MS);

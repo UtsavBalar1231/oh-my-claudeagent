@@ -2,7 +2,7 @@ import { isHookDisabled } from "../src/core/kill-switch.ts"
 import { type NativeTask, runState } from "../src/core/native-tasks.ts"
 import { isPauseRequest } from "../src/core/stop-ledger.ts"
 import { isRecord } from "../src/core/tool-input.ts"
-import { isVerificationCommand } from "../src/core/verification.ts"
+import { holds } from "./rpc.ts"
 
 export const CONTINUATION_SOURCE = "omca.continuation"
 // Marks the prompts OMCA's commands send, which quote the user's plan and so are not the user speaking.
@@ -41,7 +41,6 @@ const switchedOff = () => {
 }
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 200)
 const usedTool = (message: Message) => message.type === "assistant" && (message.content ?? []).some((part) => part.type === "tool")
-const holds = (job: Job) => job.kind !== "shell" || isVerificationCommand(job.command ?? "")
 const isArmed = (value: unknown): value is Armed =>
   isRecord(value) && typeof value.root === "string" && typeof value.rounds === "number" && typeof value.stalls === "number" &&
   typeof value.signature === "string" && typeof value.paused === "boolean" && typeof value.heard === "boolean" &&

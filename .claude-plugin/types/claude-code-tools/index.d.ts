@@ -362,6 +362,7 @@ declare module 'claude-code' {
       /** The taskId from the result that moved the command to the background */
       taskId: string
     }
+    GitStatusCheck: {}
     ListAgents: {
       /** Not available in this build; leave unset. */
       channel?: string
@@ -590,6 +591,14 @@ declare module 'claude-code' {
       pages?: string
       /** Set to true to read a text file, or a line range of one, that is over the usual size limits, up to what still fits in your context. Only use this when you genuinely need all of it or the user asked for the whole file; otherwise read it in parts with offset and limit, or search it. */
       allow_large?: boolean
+    }
+    ReadCloudSession: {
+      /** The cloud session's id alone (session_… or cse_…), or its name to look the id up */
+      session_id: string
+      /** The value a result gave for reading older messages */
+      before?: string
+      /** Show only messages that hold this text, in any letter case */
+      find?: string
     }
     ReadMcpResourceDirTool: {
       /** The MCP server name */
@@ -927,6 +936,8 @@ declare module 'claude-code' {
       harnessNoteCount?: number
       /** @internal Count of trailing harness-authored content blocks (hand-back provenance bookkeeping; not a stable consumer field) */
       harnessTailCount?: number
+      /** @internal The note that ends a web fetch agent's content when it saved no file, written for the model. A client may leave out a last block that equals it */
+      savedFilesNote?: string
       /** @internal Fingerprint binding the harness section counts to the exact content they were computed against; a hook rewrite invalidates the counts rather than misplacing rewritten bytes */
       harnessSectionHash?: string
       agentType?: string
@@ -1024,6 +1035,8 @@ declare module 'claude-code' {
       waitsAtPermissionPrompt?: boolean
       /** @internal True when this unisolated write-capable agent was launched into a working directory where another one is already running and a worktree could have been made here (drives a model-facing note; not a stable consumer field) */
       sharesCwd?: boolean
+      /** @internal Set when the call ran the built-in fork, and not a listed agent that is named 'fork' (forkLaunchRow reads it; not a stable consumer field) */
+      builtInFork?: true
     } | {
       status: "remote_launched"
       /** The ID of the remote agent task */
@@ -1099,6 +1112,7 @@ declare module 'claude-code' {
       instructions_clipped?: boolean
       instructions_unavailable?: string
       viewer_note?: string
+      start_note?: string
       init_references?: {
         docs: {
           path: string
@@ -1292,6 +1306,7 @@ declare module 'claude-code' {
         creatable?: boolean
       }
       read_of_type_link?: true
+      instance_listing?: true
       type_file?: {
         path: string
         content?: string
@@ -1874,6 +1889,7 @@ declare module 'claude-code' {
         url: string
         deleted: true
         already_gone?: boolean
+        erasing?: boolean
       }
     } | {
       pin: {
@@ -1990,6 +2006,7 @@ declare module 'claude-code' {
       instructions_clipped?: boolean
       instructions_unavailable?: string
       viewer_note?: string
+      start_note?: string
       init_references?: {
         docs: {
           path: string
@@ -2183,6 +2200,7 @@ declare module 'claude-code' {
         creatable?: boolean
       }
       read_of_type_link?: true
+      instance_listing?: true
       type_file?: {
         path: string
         content?: string
@@ -2765,6 +2783,7 @@ declare module 'claude-code' {
         url: string
         deleted: true
         already_gone?: boolean
+        erasing?: boolean
       }
     } | {
       pin: {
@@ -2881,6 +2900,7 @@ declare module 'claude-code' {
       instructions_clipped?: boolean
       instructions_unavailable?: string
       viewer_note?: string
+      start_note?: string
       init_references?: {
         docs: {
           path: string
@@ -3074,6 +3094,7 @@ declare module 'claude-code' {
         creatable?: boolean
       }
       read_of_type_link?: true
+      instance_listing?: true
       type_file?: {
         path: string
         content?: string
@@ -3656,6 +3677,7 @@ declare module 'claude-code' {
         url: string
         deleted: true
         already_gone?: boolean
+        erasing?: boolean
       }
     } | {
       pin: {
@@ -3772,6 +3794,7 @@ declare module 'claude-code' {
       instructions_clipped?: boolean
       instructions_unavailable?: string
       viewer_note?: string
+      start_note?: string
       init_references?: {
         docs: {
           path: string
@@ -3965,6 +3988,7 @@ declare module 'claude-code' {
         creatable?: boolean
       }
       read_of_type_link?: true
+      instance_listing?: true
       type_file?: {
         path: string
         content?: string
@@ -4547,6 +4571,7 @@ declare module 'claude-code' {
         url: string
         deleted: true
         already_gone?: boolean
+        erasing?: boolean
       }
     } | {
       pin: {
@@ -4690,6 +4715,8 @@ declare module 'claude-code' {
       backgroundedByUser?: boolean
       /** @internal True if a plugin's turn abort moved the running command to the background */
       backgroundedByTurnAbort?: boolean
+      /** @internal True if a plugin moved the running command to the background and the turn went on */
+      backgroundedByPlugin?: true
       /** @internal True if the command was moved to the background so a message queued for the model could reach it */
       backgroundedToDeliverMessage?: boolean
       /** @internal True if that message was a subagent's message or report, and the command had run for a minute, or was a person's, and the command waited by sleeping */
@@ -4744,6 +4771,8 @@ declare module 'claude-code' {
           number: number
           url?: string
           action: "created" | "edited" | "merged" | "commented" | "closed" | "reopened" | "ready" | "draft" | "auto-merge-enabled" | "auto-merge-disabled"
+          /** false when gh answered that it had nothing to do (the PR already was merged, queued, closed, open, ready or draft), so the command did not perform the action; absent otherwise */
+          changed?: boolean
         }
       }
       /** @internal Per-file diff of the working-tree changes this command made, for rendering and for PostToolUse Bash hooks (changedFiles: absolute paths of every changed file known, shown or not, at most 200; cut when shorter than files.length + moreFiles); not surfaced to the model. */
@@ -5029,6 +5058,44 @@ declare module 'claude-code' {
       lastUpdatedAt: string
       status: "cancelled"
     }
+    GitStatusCheck: {
+      cwd: string | null
+      root: string | null
+      branch: string | null
+      default_branch: string | null
+      status: {
+        clean: boolean
+        counts: {
+          staged: number
+          modified: number
+          untracked: number | null
+          untracked_normal: number | null
+        } | null
+        porcelain: string | null
+        truncated: boolean
+      } | null
+      visibility: {
+        origin: {
+          host: string
+          remote: string
+          visibility: "public" | "private" | "unknown"
+        } | null
+        push_remote: string | null
+        remotes: Array<{
+          name: string
+          host: string
+          remote: string
+          visibility: "public" | "private" | "unknown"
+        }>
+        visibility_cache: Array<{
+          host: string
+          remote: string
+          visibility: "public" | "private" | "unknown"
+        }>
+      } | null
+      error?: "timeout" | "not_a_repo" | "error" | "pending"
+      truncated?: boolean
+    }
     ListAgents: {
       /** Formatted list of reachable agents */
       listing: string
@@ -5237,7 +5304,6 @@ declare module 'claude-code' {
     Projects: {
       method: "project_info"
       notice?: string
-      local_file?: string
       name: string
       description: string
       instructions: string
@@ -5429,6 +5495,10 @@ declare module 'claude-code' {
         text?: string
       }>
     }
+    ReadCloudSession: {
+      ok: boolean
+      text: string
+    }
     ReadMcpResourceDirTool: {
       /** Direct children of the directory resource. Subdirectories appear with mimeType "inode/directory". */
       resources: Array<{
@@ -5575,6 +5645,7 @@ declare module 'claude-code' {
       success: boolean
       message: string
       msg_id?: string
+      delivery?: "unconfirmed"
       /** Per-file transfer outcome */
       files: {
         path: string
@@ -5621,6 +5692,7 @@ declare module 'claude-code' {
         size: number
         isImage: boolean
         file_uuid?: string
+        content_sha256?: string
         media_type?: string
         pathValidated?: boolean
         upload_error?: string
@@ -5636,6 +5708,8 @@ declare module 'claude-code' {
           width: number
           height: number
         }
+        image_width?: number
+        image_height?: number
         project_path?: string
         partial_error?: string
         opens_by_path?: boolean
@@ -5651,6 +5725,7 @@ declare module 'claude-code' {
         size: number
         isImage: boolean
         file_uuid?: string
+        content_sha256?: string
         media_type?: string
         pathValidated?: boolean
         upload_error?: string
@@ -5666,6 +5741,8 @@ declare module 'claude-code' {
           width: number
           height: number
         }
+        image_width?: number
+        image_height?: number
       }[]
       /** ISO timestamp captured at tool execution on the emitting process. Optional — resumed sessions replay pre-sentAt outputs verbatim. */
       sentAt?: string
