@@ -179,6 +179,7 @@ describe("the real tree", () => {
       'on("ui.render", {component:"ToolGroup"})',
       'on("ui.render", {plugin:"oh-my-claudeagent",component:"taskrow"})',
       'on("ui.render", {component:"StatusLine"})',
+      'on("ui.render", {component:"Placeholder"})',
     ]);
   });
 });
