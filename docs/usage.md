@@ -8,7 +8,7 @@ file is listed in the [reference](references.md).
 ### Install
 
 Install the plugin with the command in the [README](../README.md#install). OMCA needs Claude
-Code 2.1.332 or later and bun 1.4.2 or later. `ast-grep` (or `sg`) is optional: without it the
+Code 2.1.333 or later and bun 1.4.2 or later. `ast-grep` (or `sg`) is optional: without it the
 `ast_*` tools return an error and everything else works.
 
 ### Run setup
@@ -590,7 +590,7 @@ server's whole normalized name followed by `__*`. A shorter prefix such as
 
 `/omca doctor` opens the Doctor page and runs its checks:
 
-- the OMCA version that is loaded, and whether Claude Code meets the 2.1.332 floor;
+- the OMCA version that is loaded, and whether Claude Code meets the 2.1.333 floor;
 - whether bun 1.4.2 or later is on the session's `PATH`;
 - when a hook last reached the `omca` server;
 - whether `ast-grep` or `sg` is on `PATH`;
@@ -665,8 +665,8 @@ missing. Make bun reachable from the app's `PATH`, for example
 by linking it into a directory the app searches, and restart the app.
 
 The Code tab in Desktop runs its own bundled copy of Claude Code, and OMCA loads there only when
-that copy is 2.1.332 or later; `/status` in a Code-tab session shows its version. A copy from
-2.1.323 to 2.1.331 lists OMCA as not loaded. An older copy loads the agents, skills, MCP tools and
+that copy is 2.1.333 or later; `/status` in a Code-tab session shows its version. A copy from
+2.1.323 to 2.1.332 lists OMCA as not loaded. An older copy loads the agents, skills, MCP tools and
 stop gates without the mod (the guard, transcript rows, band, pane and toasts). Desktop for Linux is a beta for
 Debian and Ubuntu that updates through the package manager, so a newer bundled copy arrives with
 the app's own update. When `/plugin` in a Desktop session does not list OMCA, name the plugin's
@@ -716,7 +716,7 @@ the tool again; do not skip the evidence.
 **The band, the pane and the guard are gone.** The mod is not running. On the first prompt of a
 session the `omca` server shows a message once when that happens, saying the Bash guard, band and
 pane are off. Run `/plugin` and check that OMCA is listed under mods active. A Claude Code older
-than 2.1.323 loads OMCA without its mod; from 2.1.323 to 2.1.331 it does not load OMCA at all.
+than 2.1.323 loads OMCA without its mod; from 2.1.323 to 2.1.332 it does not load OMCA at all.
 Mods are off when `disableAllHooks` is set in any settings file, when
 Claude Code starts with `--safe-mode` or `--bare`, when your organization sets
 `allowManagedModsOnly` or `allowManagedHooksOnly`, when Anthropic turns them off remotely, or
