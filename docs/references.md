@@ -221,6 +221,7 @@ session. `all` or `*` turns off every one. Set it in the environment Claude Code
 | `notify` | The one notification OMCA sends when the last background agent of a wave finishes |
 | `report-receipts` | The receipt line under a subagent's report: the files its tool calls edited, its last check and whether evidence was logged after it |
 | `refusal-recovery` | The follow-up prompt after a `reasoning_extraction` refusal |
+| `run-hint` | The run's `/oh-my-claudeagent:start-work` example in the empty prompt; the engine's example shows instead |
 | `status-line` | The status line the mod draws when your settings name no `statusLine` command |
 | `stop-gates` | Every stop gate, and the OpenCode adapter's continuation of a run |
 | `task-continuation`, `drift-guard` | One stop gate. `task-continuation` also turns off the OpenCode adapter's continuation of a run when its session would go idle |

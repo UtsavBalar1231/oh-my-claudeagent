@@ -81,7 +81,7 @@ The adapter supports OpenCode 2.4.3 or later in the 2.x release line. Add the pa
 {
   "plugins": [
     {
-      "package": "oh-my-claudeagent@git+https://github.com/UtsavBalar1231/oh-my-claudeagent.git",
+      "package": "oh-my-claudeagent@git+https://github.com/UtsavBalar1231/oh-my-claudeagent.git#semver:^4.5.0",
       "options": {
         "models": {
           "opus": "openai/gpt-6.1-sol",
@@ -93,6 +93,9 @@ The adapter supports OpenCode 2.4.3 or later in the 2.x release line. Add the pa
   ]
 }
 ```
+
+OpenCode 2.4.0 or later checks the `#semver:^4.5.0` ref every 24 hours and installs a newer
+match within the range.
 
 For a local checkout, use its `opencode/` directory as the plugin path. Published
 packages load their server and `./tui` exports together; do not add a second copy
@@ -126,12 +129,16 @@ Commands:
 | `/omca-start-work [plan or instructions]` | Coordinate the open run, or turn the plan into tasks and run them. Typing it is the approval, so no permission prompt follows |
 | `/omca-analyzer`, `/omca-reviewer`, `/omca-build-fixer` | Ask the primary agent to launch the specialist |
 
+The `omca` agent keeps OpenCode's own system prompt and gets its rules through agent
+instructions.
+
 Use Build or OMCA before starting work. A plan is the conversation or a document in
 any format, since nothing parses it. The coordinator turns it into tasks on the
 checkout's task list, in `.omca/state/tasks/`, with the same run, final-task and
 blocked-task rules as Claude Code's list. Every session in a checkout shares that
 list, so a new session picks up an open run. Stopping is OpenCode's own interrupt;
-the tasks stay. Each worktree has its own list. Only the OMCA coordinator changes the
+the tasks stay. The `/omca` panel's Tasks tab lists the session's running background jobs and says
+when the continuation waits on them. Each worktree has its own list. Only the OMCA coordinator changes the
 list: Build, Plan and child agents can read it. As on Claude Code, the coordinator cannot
 complete a task while its own last test, build or lint command has no `omca_evidence_log`
 after it; `OMCA_DISABLED_HOOKS=task-completed` turns that check off. OMCA's workers are told
@@ -167,12 +174,16 @@ work on it.
 **Continuation:** OpenCode has no Stop veto, so OMCA continues the session instead. Once the
 `omca` session creates a task or starts or completes one, each time it would go idle with tasks
 of that run still open, OMCA adds a message that names the next task and the session keeps
-working. It waits while the session's own subagents, or a test, build or lint command it moved
+working. It waits while the session's own subagents, image, video or script jobs, or a test, build or lint command it moved
 to the background, are still running, holds when your last message asks to
 pause ("ok, stop here"), and stops after 3 continuations in a row get no tool call or 10 pass
 with no task changing; your next message resumes it. Press Esc to interrupt as usual. OMCA keeps
 this state in OpenCode's plugin storage, so a plugin reload or a restart picks it up.
 `OMCA_DISABLED_HOOKS=task-continuation` turns it off.
+
+In a background session whose folder is not yet trusted, `task-tools`' `env.set` fails and is
+logged, the guard's git reads fail closed, and the mod's marker and metrics writes fall back to
+plain writes.
 
 **Limits:** A run's final task does refuse to complete until a passing verdict names it, and refuses
 to be deleted or closed as blocked until a verdict of any outcome names it. Completed
@@ -359,7 +370,9 @@ state shows in the turn line, not in the band.
 
 Below the line, a Task list button opens the task list while a run is open. Press its digit in an
 empty prompt, or click it, to fill the prompt with `/tasklist`; nothing runs until you send it. Typing anything else clears the buttons, and
-so does filling the prompt from history, an undo or another plugin. The buttons are held while an
+so does filling the prompt from history, an undo or another plugin. While a run has open tasks, the
+empty prompt's dim example line reads `/oh-my-claudeagent:start-work continues <run> (<open> open)`;
+`OMCA_DISABLED_HOOKS=run-hint` turns it off. The buttons are held while an
 agent's transcript is in the main view and return with the main conversation.
 
 Claude Code has one band for every mod, and a band another mod draws stays beneath OMCA's rows.
@@ -419,7 +432,13 @@ initial. A wide terminal gives the docked pane up to 120 columns while the trans
 
 The pane opens only when you ask for it; the transcript reports each agent as it finishes.
 
-A toast appears when a verification fails and when a run completes.
+A toast appears when a verification fails and when a run completes. The verification-failed toast
+sits on the notification bar under the key `verification-failed`, prefixed `OMCA: `, and a newer
+failure replaces the older one.
+
+OMCA's finished-agent rows, the Agents tab's lanes and agent pages, and the per-turn task rows come
+back after `--resume`, a fork, a rewind and compaction. An agent still running when the session
+exited reads as gone after a resume.
 
 #### Mascots
 
@@ -621,9 +640,10 @@ agent row and `s` on the status line row for `/oh-my-claudeagent:omca-setup`, an
 ## The status line
 
 In a terminal, OMCA's mod draws the status line under the prompt whenever your settings name no
-`statusLine` command, so it needs no setup. `/oh-my-claudeagent:omca-setup` can point the setting
-at OMCA's renderer instead, which also shows what the mod cannot read: the vim mode, the worktree,
-the pull request, lines changed, extra directories and the prompt cache. Another `statusLine`
+`statusLine` command, so it needs no setup, and it shows the prompt cache from Claude Code's own
+figures. `/oh-my-claudeagent:omca-setup` can point the setting at OMCA's renderer instead, which
+also shows what the mod cannot read: the vim mode, the worktree, the pull request, lines changed
+and extra directories. Another `statusLine`
 command, or one your organization manages, takes the line over, and the `statuslineMode` option
 set to `off` stops both. Either way the status line shows three rows, each on its own line: the
 session (model and effort, vim mode and the active agent), the workspace (a context bar, git state, the project, the worktree and pull request, lines

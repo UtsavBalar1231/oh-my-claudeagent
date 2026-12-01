@@ -59,7 +59,7 @@ OpenCode has no Stop veto. Its `experimental.idle` session hook runs before a se
 idle, and a `session.synthetic` message admitted there runs in the same execution. A session
 takes a run on when it creates a task or starts or completes one; while that run has open
 tasks, `continuation.ts` admits a continuation for the session if it is a top-level `omca`
-session with none of its own subagent, image or script work, or test, build or lint command,
+session with none of its own subagent, image, video or script work, or test, build or lint command,
 running in the background (`holds` in `rpc.ts`). Other background shells do not hold it, since a dev server never
 ends. It holds on a pause request in the last user message, and stops after 3 continuations in
 a row get no tool call or 10 pass with no task changing, until the next user message. The
