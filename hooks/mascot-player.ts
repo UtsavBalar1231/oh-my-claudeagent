@@ -3,7 +3,7 @@ import { lookOf } from "../src/core/agent-type.ts";
 import type { Lane } from "../src/core/mission.ts";
 import { FRAME_MS, framesOf, GRID, type MascotName, type MascotSize, type MascotState, mascotOf, rasterCells } from "../src/core/mascots.ts";
 import { type Host, reason } from "./host.ts";
-import { PANE } from "./pane.ts";
+import { isPaused, PANE } from "./pane.ts";
 
 let timer: Timer | undefined;
 let isBlitting = false;
@@ -67,7 +67,7 @@ export async function ensure(host: Host): Promise<void> {
     host.log(`omca mascots could not read prefersReducedMotion: ${reason(error)}`);
   }
   if (isStill !== wasStill) host.ui.invalidate();
-  if (isStill) {
+  if (isStill || isPaused()) {
     stop();
     return;
   }

@@ -581,6 +581,125 @@ test("the timer reads the surfaces again on each tick", async ($, on) => {
   await ui.unmount();
 });
 
+const ledgerReads = (w: World) => w.contentReads.filter((path) => path === LEDGER).length;
+const MORE = ledger([...ENTRIES, ["test", "just test", 0, "2026-10-02T12:00:00Z"]]);
+
+// The test engine cannot raise the engine's own `state.set`, so the focus hook is covered through the value read at open.
+const sessionStates = (on: On) => on("session.state", (_$, e) => ({ status: e.status }));
+const reportsState = (on: On, status: "busy" | "waiting" | "idle" | undefined) =>
+  on("session.info", () => ({ value: { transcriptPath: "", ...(status === undefined ? {} : { state: { status } }) } as never }));
+const reportsFocus = (on: On, focus: () => "focused" | "blurred" | "unknown") =>
+  on("state.get", { plugin: "engine", key: "focus" } as never, () => ({ value: { value: focus(), version: 1 } as never }));
+
+test("an idle session stops the pane's redraws, and busy brings them back after one read at once", async ($, on) => {
+  sessionStates(on);
+  const w = await runningAgent($, on, ["terminal"]);
+  const ui = await $.ui.mount(pane("terminal"));
+  await w.clock.advance(2000);
+
+  await $.session.state({ status: "idle" });
+  const idle = w.invalidations;
+  await w.clock.advance(5000);
+  expect(w.invalidations).toBe(idle);
+
+  const before = ledgerReads(w);
+  write(w, LEDGER, MORE);
+  await $.session.state({ status: "busy" });
+  expect(ledgerReads(w)).toBeGreaterThan(before);
+  const resumed = w.invalidations;
+  await w.clock.advance(3000);
+  expect(w.invalidations - resumed).toBe(3);
+  await ui.unmount();
+});
+
+test("a session waiting on the person keeps the pane's redraws", async ($, on) => {
+  sessionStates(on);
+  const w = await runningAgent($, on, ["terminal"]);
+  const ui = await $.ui.mount(pane("terminal"));
+
+  await $.session.state({ status: "waiting", waitingFor: "permission prompt" });
+  const before = w.invalidations;
+  await w.clock.advance(3000);
+  expect(w.invalidations - before).toBe(3);
+  await ui.unmount();
+});
+
+test("a pane opened while the session is idle starts no timer until the session is busy", async ($, on) => {
+  sessionStates(on);
+  reportsState(on, "idle");
+  const w = await runningAgent($, on, ["terminal"]);
+  const ui = await $.ui.mount(pane("terminal"));
+  const before = w.invalidations;
+  await w.clock.advance(5000);
+  expect(w.invalidations).toBe(before);
+
+  await $.session.state({ status: "busy" });
+  const resumed = w.invalidations;
+  await w.clock.advance(3000);
+  expect(w.invalidations - resumed).toBe(3);
+  await ui.unmount();
+});
+
+test("a pane opened while the window is blurred starts no timer until a session starts with it focused", async ($, on) => {
+  let focus: "focused" | "blurred" | "unknown" = "blurred";
+  reportsFocus(on, () => focus);
+  on("session.start", (_$, e) => ({ cwd: e.cwd }));
+  on("command.register", (_$, e) => ({ value: { command: e.name } }));
+  const w = await runningAgent($, on, ["terminal"]);
+  const ui = await $.ui.mount(pane("terminal"));
+  const before = w.invalidations;
+  await w.clock.advance(5000);
+  expect(w.invalidations).toBe(before);
+
+  focus = "focused";
+  w.panes = [{ id: "omca", title: "OMCA", isShown: true, isFocused: false, isPlaced: true }];
+  await $.session.start({ cwd: ROOT, surface: "terminal", isInteractive: true });
+  const resumed = w.invalidations;
+  await w.clock.advance(3000);
+  expect(w.invalidations - resumed).toBe(3);
+  await ui.unmount();
+});
+
+for (const focus of ["focused", "unknown"] as const) {
+  test(`a window whose focus is ${focus}, and a session that reports no state, keep the pane's redraws`, async ($, on) => {
+    reportsFocus(on, () => focus);
+    reportsState(on, undefined);
+    const w = await runningAgent($, on, ["terminal"]);
+    const ui = await $.ui.mount(pane("terminal"));
+    const before = w.invalidations;
+    await w.clock.advance(3000);
+    expect(w.invalidations - before).toBe(3);
+    await ui.unmount();
+  });
+}
+
+test("a turn's end still refreshes an open pane while it is paused", async ($, on) => {
+  sessionStates(on);
+  const w = world(on, FILES);
+  agentEngine(on);
+  await $.command.run(run(""));
+  await $.session.state({ status: "idle" });
+
+  const before = ledgerReads(w);
+  write(w, LEDGER, MORE);
+  await $.turn.complete({ answer: "done", durationMs: 4, isAborted: false, turnId: "t-1", reason: "answer" });
+  expect(ledgerReads(w)).toBeGreaterThan(before);
+});
+
+test("a paused pane that is closed stays closed when the session turns busy", { plugins: [CLOSER] }, async ($, on) => {
+  sessionStates(on);
+  const w = world(on, FILES);
+  await $.command.run(run(""));
+  await $.session.state({ status: "idle" });
+  await $.command.run(closeRun);
+
+  const before = ledgerReads(w);
+  write(w, LEDGER, MORE);
+  await $.session.state({ status: "busy" });
+  await w.clock.advance(6000);
+  expect(ledgerReads(w)).toBe(before);
+});
+
 test("a subagent spawn opens no pane: the transcript reports agents, and /omca opens the pane focused", async ($, on) => {
   const w = world(on, FILES);
   agentEngine(on);

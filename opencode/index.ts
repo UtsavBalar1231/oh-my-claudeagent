@@ -4,6 +4,7 @@ import { realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { isOlder, parseVersion } from "../src/core/doctor-checks.ts"
 import { LEDGER } from "../src/core/omca-paths.ts"
 import { runState } from "../src/core/native-tasks.ts"
 import { NOTEPAD_SECTIONS, toPlanName } from "../src/core/notepad.ts"
@@ -21,6 +22,7 @@ import { BUILT_IN_WORKERS, COORDINATOR, EXECUTION, PLANNING, READ_ONLY_AGENTS } 
 type Context = Plugin.Context
 type ModelRef = NonNullable<Agent.Info["model"]>
 
+const OPENCODE_FLOOR = "2.4.3"
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const TIERS = ["opus", "sonnet", "fable"]
 const TASK_WRITERS = ["omca_task_create", "omca_task_update"]
@@ -71,6 +73,10 @@ function validModels(raw: unknown): Record<string, ModelRef> {
 }
 
 async function setup(ctx: Context) {
+  const host = parseVersion(ctx.app.version)
+  if (host !== undefined && host[0] > 0 && isOlder(host, OPENCODE_FLOOR)) {
+    throw new Error(`OMCA needs OpenCode ${OPENCODE_FLOOR} or later; this is ${ctx.app.version}.`)
+  }
   const data = generate(root)
   const models = validModels(ctx.options.models)
 
@@ -110,7 +116,7 @@ async function setup(ctx: Context) {
         agent.mode = "primary"
         agent.hidden = false
         agent.description = "Coordinate specialist agents with a checkout's task list and verification evidence"
-        agent.system = `${data.outputStyle}\n${COORDINATOR}`
+        agent.instructions = { selected: `OMCA coordinator rules:\n${COORDINATOR}`, unselected: "The OMCA coordinator rules no longer apply." }
         agent.color = "#f97316"
         agent.permissions = [...agent.permissions, ...BUILT_IN_WORKERS.map((resource) => ({ action: "subagent", resource, effect: "deny" as const }))]
         if (!agent.model && models.opus) agent.model = models.opus
@@ -125,7 +131,7 @@ async function setup(ctx: Context) {
     })
   }
 
-  const sessionAt = (sessionID: string) => ctx.session.get({ sessionID })
+  const sessionAt = (sessionID: string, signal?: AbortSignal) => ctx.session.get({ sessionID }, signal ? { signal } : undefined)
   const continuation = createContinuation({
     session: sessionAt,
     messages: (sessionID) => ctx.session.context({ sessionID }),
@@ -149,7 +155,7 @@ async function setup(ctx: Context) {
     return note
   }
   const snapshotFor = async (sessionID: string, signal: AbortSignal) => {
-    const session = await sessionAt(sessionID)
+    const session = await sessionAt(sessionID, signal)
     const scope = await operationScope(ctx, { sessionID, ...(session.agent ? { agent: session.agent } : {}), signal })
     const { directory, root: owner } = scope
     if (realpathSync(owner) !== realpathSync(projectRoot(ctx.location.directory))) throw new Error("omca: session moved to another checkout; reopen OMCA at its current location")
@@ -237,7 +243,7 @@ async function setup(ctx: Context) {
       }
       return
     }
-    if (!event.agent || event.agent === "omca") return
+    if (!event.agent) return
     let primary = getsOutputStyle.get(event.agent)
     if (primary === undefined) {
       const agent = await ctx.agent.get({ agentID: event.agent })

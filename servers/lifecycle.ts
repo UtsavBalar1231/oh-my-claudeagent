@@ -46,9 +46,10 @@ export async function startWork(root: string, now = Date.now()): Promise<void> {
     ["delegation record prune", () => prune(join(omca, "metrics"), ".json", now - RECORD_MAX_AGE_MS, true)],
     ["mod marker prune", () => prune(join(omca, "state", "mod"), ".json", now - MARKER_MAX_AGE_MS, true)],
     ["session status prune", () => prune(join(omca, "state", "session"), ".json", now - MARKER_MAX_AGE_MS, true)],
-    // A crash between a temp file's create and its rename leaves the temp file behind. A lock
-    // directory may be empty while held, so this sweep removes no directories.
-    ...["state", "evidence", "notepads"].map((dir): [string, () => unknown] => [
+    // A crash between a temp file's create and its rename leaves the temp file behind, as does a
+    // mod write whose move and removal were both refused. A lock directory may be empty while held,
+    // so this sweep removes no directories.
+    ...["state", "evidence", "notepads", "metrics"].map((dir): [string, () => unknown] => [
       `${dir} temp file sweep`,
       () => prune(join(omca, dir), ".tmp", now - TEMP_MAX_AGE_MS, false),
     ]),

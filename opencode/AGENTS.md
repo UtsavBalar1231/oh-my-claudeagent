@@ -14,6 +14,9 @@ Package installs load `tui.generated.js`, compiled from the same TypeScript UI.
 Run `just build-opencode` after UI or RPC changes. Do not edit the artifact by
 hand or bundle host packages into it; CI checks its source freshness.
 
+`setup` throws before registering anything when OpenCode is older than 2.4.3, the floor in
+`index.ts`; a major-0 development build or a version that does not parse is not checked.
+
 Use the public OpenCode V2 APIs and the installed SDK types. Do not import private
 OpenCode services, local credential files, or its SQLite database.
 
@@ -24,6 +27,10 @@ change process cwd or environment to supply per-session context.
 The TUI reads server snapshots over RPC. It never reads server paths on the client
 machine. Viewing a panel must not change the task list, run a model, or create state files.
 Use additive native slots and semantic theme tokens; preserve native navigation.
+While a run is open, the Tasks tab also lists the session's running background jobs from the
+experimental `ctx.data.job`, re-read on `experimental.job.updated` and on the panel's timer, and
+says the continuation waits on them while the continuation is on and a job holds the run. A host
+without `ctx.data.job` draws no Jobs section.
 
 A run lives in `.omca/state/tasks/<id>.json`, in the file shape Claude Code uses for
 its own list, so `src/core/native-tasks.ts` reads both. OpenCode's `todowrite` cannot
@@ -54,8 +61,8 @@ OpenCode has no Stop veto. Its `experimental.idle` session hook runs before a se
 idle, and a `session.synthetic` message admitted there runs in the same execution. A session
 takes a run on when it creates a task or starts or completes one; while that run has open
 tasks, `continuation.ts` admits a continuation for the session if it is a top-level `omca`
-session with none of its own subagent, image or script work, or test, build or lint command,
-running in the background. Other background shells do not hold it, since a dev server never
+session with none of its own subagent, image, video or script work, or test, build or lint command,
+running in the background (`holds`, in `rpc.ts` so the panel and `continuation.ts` share it). Other background shells do not hold it, since a dev server never
 ends. It holds on a pause request in the last user message, and stops after 3 continuations in
 a row get no tool call or 10 pass with no task changing, until the next user message. The
 `prompt` hook records each user message too, because compaction can fold it out of the
@@ -71,6 +78,10 @@ refuses a completion while it is unlogged, as Claude Code's `task-completed` gat
 record is in memory, so a reload clears it and the check fails open. The `context` hook gives
 each `omca-*` worker the open run's name once per session, with the notepad call for workers
 that can write and a report-it line for the read-only ones.
+
+The `omca` coordinator's rules reach it through the agent's `instructions`, not `system`, so it
+keeps OpenCode's own model-specific prompt. Every primary agent, `omca` included, gets the output
+style from the `context` hook only.
 
 Historical evidence, completed tasks, and current-checkout verification are different states.
 

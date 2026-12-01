@@ -1,6 +1,6 @@
-import type { EngineInterface, EventResult, PluginOptions, Register } from "claude-code";
+import type { EngineInterface, EventResult, PluginOptions, ProcessRunInit, Register } from "claude-code";
 import { agentRows } from "./agent-rows.ts";
-import { agentsTracker } from "./agents-tracker.ts";
+import { agentsTracker, isKeptShape, settle } from "./agents-tracker.ts";
 import { band } from "./band.ts";
 import { bashGuard } from "./bash-guard.ts";
 import { blockerRows } from "./blocker-rows.ts";
@@ -9,7 +9,7 @@ import { completion } from "./completion.ts";
 import { dispatch, dispatchStream, featuresFor } from "./dispatch.ts";
 import { footer } from "./footer.ts";
 import { keywordPaint } from "./keyword-paint.ts";
-import type { Host, Options } from "./host.ts";
+import { type Host, type Options, reason } from "./host.ts";
 import { metrics } from "./metrics.ts";
 import { modMarker } from "./mod-marker.ts";
 import { notify } from "./notify.ts";
@@ -26,6 +26,10 @@ import { taskRows } from "./task-rows.ts";
 import { taskTools } from "./task-tools.ts";
 
 function bindHost($: EngineInterface, options: Options): Host {
+  // Named keys: `claude plugin validate` reports "may use terminal/sandbox on $.process" for a passed-through or spread init,
+  // and the engine reads a key whose value is `undefined` as absent.
+  const run: Host["process"]["run"] = (argv, init) =>
+    $.process.run(argv, { cwd: init?.cwd, env: init?.env, timeoutMs: init?.timeoutMs } as ProcessRunInit);
   return {
     options,
     plugin: { name: $.plugin.name, root: $.plugin.root },
@@ -54,11 +58,15 @@ function bindHost($: EngineInterface, options: Options): Host {
     fs: {
       read: (path) => $.fs.read(path),
       write: (path, text) => $.fs.write(path, text),
+      writeIf: (path, text, ifVersion) => $.fs.write(path, text, { ifVersion }),
+      rename: (from, to) => $.fs.rename(from, to),
+      copy: (from, to) => $.fs.copy(from, to),
+      remove: (path) => $.fs.remove(path),
       stat: (path, options) => $.fs.stat(path, options),
       list: (path) => $.fs.list(path),
       exists: (path) => $.fs.exists(path),
     },
-    process: { run: (argv, init) => $.process.run(argv, init) },
+    process: { run },
     mcp: { connect: (server) => $.mcp.connect(server) },
     ui: {
       say: (text) => $.ui.log(text),
@@ -74,12 +82,13 @@ function bindHost($: EngineInterface, options: Options): Host {
       blit: (args) => $.ui.blit(args),
       view: (args) => $.ui.view(args),
       status: (text) => $.ui.status(text),
-      place: (args) => $.ui.place(args),
     },
     session: {
+      appendTaskRow: (text, data) =>
+        $.session.append({ message: { type: "system", name: "oh-my-claudeagent.taskrow", content: [{ type: "text", text }], data } }),
       id: () => $.session.id(),
       // The omca server names its root by `git rev-parse --show-toplevel`; a launch from a subdirectory must find the same `.omca/`.
-      root: () => $.session.root().then((started) => projectRoot(started, (argv, init) => $.process.run(argv, init))),
+      root: () => $.session.root().then((started) => projectRoot(started, run)),
       cwd: () => $.session.cwd(),
       model: () => $.session.model(),
       info: () => $.session.info(),
@@ -108,11 +117,13 @@ function bindHost($: EngineInterface, options: Options): Host {
     state: {
       agents: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "agents" }),
-        set: (value, setOptions) => $.state.set({ plugin: "oh-my-claudeagent", key: "agents" }, value, setOptions),
+        set: (value, setOptions) =>
+          $.state.set({ plugin: "oh-my-claudeagent", key: "agents" }, value, { ...setOptions, lasts: "transcript" }),
       },
       lanes: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "lanes" }),
-        set: (value, setOptions) => $.state.set({ plugin: "oh-my-claudeagent", key: "lanes" }, value, setOptions),
+        set: (value, setOptions) =>
+          $.state.set({ plugin: "oh-my-claudeagent", key: "lanes" }, value, { ...setOptions, lasts: "transcript" }),
       },
       nextActions: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "nextActions" }),
@@ -131,10 +142,6 @@ function bindHost($: EngineInterface, options: Options): Host {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "tasks" }),
         set: (value, setOptions) => $.state.set({ plugin: "oh-my-claudeagent", key: "tasks" }, value, setOptions),
       },
-      placedRows: {
-        get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "placedRows" }),
-        set: (value, setOptions) => $.state.set({ plugin: "oh-my-claudeagent", key: "placedRows" }, value, setOptions),
-      },
       ledger: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "ledger" }),
         set: (value, setOptions) => $.state.set({ plugin: "oh-my-claudeagent", key: "ledger" }, value, setOptions),
@@ -150,7 +157,8 @@ function bindHost($: EngineInterface, options: Options): Host {
       },
       notices: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "notices" }),
-        set: (value, setOptions) => $.state.set({ plugin: "oh-my-claudeagent", key: "notices" }, value, setOptions),
+        set: (value, setOptions) =>
+          $.state.set({ plugin: "oh-my-claudeagent", key: "notices" }, value, { ...setOptions, lasts: "transcript" }),
       },
       turns: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "turns" }),
@@ -166,8 +174,13 @@ function bindHost($: EngineInterface, options: Options): Host {
       },
       pages: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "pages" }),
-        set: (value, setOptions) => $.state.set({ plugin: "oh-my-claudeagent", key: "pages" }, value, setOptions),
+        set: (value, setOptions) =>
+          $.state.set({ plugin: "oh-my-claudeagent", key: "pages" }, value, { ...setOptions, lasts: "transcript" }),
       },
+    },
+    engine: {
+      servers: () => $.state.get({ plugin: "engine", key: "servers" }),
+      focus: () => $.state.get({ plugin: "engine", key: "focus" }),
     },
   };
 }
@@ -192,9 +205,10 @@ export const register: Register = (on, pluginOptions) => {
   const agentReport = featuresFor("agent.report", { reportReceipts });
   const taskCall = featuresFor("tool.call", { taskList });
   const sendCall = featuresFor("tool.call", { briefRows });
-  const sessionStart = featuresFor("session.start", { taskTools, refusalRecovery, pane, modMarker, band, serverCheck, keywordPaint, taskList, statusLine });
+  const sessionStart = featuresFor("session.start", { taskTools, refusalRecovery, pane, modMarker, band, serverCheck, keywordPaint, taskList, statusLine, agentsTracker });
   const promptSubmit = featuresFor("prompt.submit", { refusalRecovery, keywordPaint });
   const turnStart = featuresFor("turn.start", { refusalRecovery, footer, modMarker, serverCheck, taskRows });
+  const engineServers = featuresFor("state.set engine.servers", { serverCheck });
   const turnStep = featuresFor("turn.step", { metrics, agentsTracker, briefRows, statusLine });
   const turnComplete = featuresFor("turn.complete", { agentsTracker, agentRows, metrics, pane, footer, refusalRecovery, taskList, band, taskRows, notify, statusLine });
   const agentSpawn = featuresFor("agent.spawn", { agentsTracker, metrics, briefRows, notify });
@@ -213,8 +227,10 @@ export const register: Register = (on, pluginOptions) => {
   const launchRender = featuresFor("ui.render ToolUse", { agentRows });
   const resultRender = featuresFor("ui.render ToolResult", { blockerRows });
   const groupRender = featuresFor("ui.render ToolGroup", { groupRows });
-  const placedRender = featuresFor("ui.render Placed", { taskRows });
+  const taskRowRender = featuresFor("ui.render taskrow", { taskRows });
   const statusLineRender = featuresFor("ui.render StatusLine", { statusLine });
+  const sessionState = featuresFor("session.state", { pane });
+  const focusSet = featuresFor("state.set engine.focus", { pane });
 
   on("tool.check", { tool: /^(?:Bash|PowerShell|Monitor)$/ }, ($, e, next) =>
     dispatch(bindHost($, options), "tool.check", bash, e, next, guardFailed),
@@ -225,6 +241,9 @@ export const register: Register = (on, pluginOptions) => {
   on("session.start", ($, e, next) => dispatch(bindHost($, options), "session.start", sessionStart, e, next));
   on("prompt.submit", ($, e, next) => dispatch(bindHost($, options), "prompt.submit", promptSubmit, e, next));
   on("turn.start", ($, e, next) => dispatch(bindHost($, options), "turn.start", turnStart, e, next));
+  on("state.set", { plugin: "engine", key: "servers" }, ($, e, next) =>
+    dispatch(bindHost($, options), "state.set engine.servers", engineServers, e, next),
+  ).catch((_$, e, next) => next(e));
   on("turn.step", async function* ($, e, next) {
     return yield* dispatchStream(bindHost($, options), "turn.step", turnStep, e, next);
   });
@@ -233,7 +252,7 @@ export const register: Register = (on, pluginOptions) => {
   on("agent.report", ($, e, next) => dispatch(bindHost($, options), "agent.report", agentReport, e, next));
   on("prompt.edit", ($, e, next) => dispatch(bindHost($, options), "prompt.edit", promptEdit, e, next));
   on("prompt.change", ($, e, next) => dispatch(bindHost($, options), "prompt.change", promptChange, e, next));
-  on("prompt.autocomplete", ($, e, next) => dispatch(bindHost($, options), "prompt.autocomplete", promptAutocomplete, e, next));
+  on("prompt.autocomplete", { text: /^\s*\/omca\s/ }, ($, e, next) => dispatch(bindHost($, options), "prompt.autocomplete", promptAutocomplete, e, next));
   on("ui.close", ($, e, next) => dispatch(bindHost($, options), "ui.close", paneClose, e, next)).catch((_$, e, next) => next(e));
   on("ui.focus", ($, e, next) => dispatch(bindHost($, options), "ui.focus", paneFocus, e, next)).catch((_$, e, next) => next(e));
   on("ui.scroll", { component: "Pane" }, ($, e, next) =>
@@ -254,7 +273,7 @@ export const register: Register = (on, pluginOptions) => {
   on("ui.render", { component: "TurnDuration" }, ($, e, next) =>
     dispatch(bindHost($, options), "ui.render TurnDuration", turnRender, e, next),
   );
-  on("ui.render", { component: "UserMessage" }, ($, e, next) =>
+  on("ui.render", { component: "UserMessage", props: { origin: { kind: /^(?:coordinator|task-notification)$/ } } }, ($, e, next) =>
     dispatch(bindHost($, options), "ui.render UserMessage", noticeRender, e, next),
   );
   on("ui.render", { component: "ToolUse", props: { tool: "Agent" } }, ($, e, next) =>
@@ -266,10 +285,26 @@ export const register: Register = (on, pluginOptions) => {
   on("ui.render", { component: "ToolGroup" }, ($, e, next) =>
     dispatch(bindHost($, options), "ui.render ToolGroup", groupRender, e, next),
   );
-  on("ui.render", { component: "Placed", props: { plugin: "oh-my-claudeagent" } }, ($, e, next) =>
-    dispatch(bindHost($, options), "ui.render Placed", placedRender, e, next),
+  on("ui.render", { plugin: "oh-my-claudeagent", component: "taskrow" }, ($, e, next) =>
+    dispatch(bindHost($, options), "ui.render taskrow", taskRowRender, e, next),
   );
   on("ui.render", { component: "StatusLine" }, ($, e, next) =>
     dispatch(bindHost($, options), "ui.render StatusLine", statusLineRender, e, next),
   );
+  on("session.state", ($, e, next) => dispatch(bindHost($, options), "session.state", sessionState, e, next));
+  on("state.set", { plugin: "engine", key: "focus" }, ($, e, next) =>
+    dispatch(bindHost($, options), "state.set engine.focus", focusSet, e, next),
+  ).catch((_$, e, next) => next(e));
+  // A kept value comes back from the transcript file, which anyone can edit, ahead of `session.start`:
+  // no kill switch or resolved session guards this check.
+  on("state.set", { plugin: "oh-my-claudeagent", key: /^(?:notices|pages|agents|lanes)$/ }, async ($, e, next) => {
+    if (next.origin.plugin === $.plugin.name) return next(e);
+    if (!isKeptShape(e.key, e.value)) return { deny: `OMCA dropped a kept ${e.key} value that does not have its shape` };
+    const written = await next(e);
+    if (e.key === "agents") {
+      const host = bindHost($, options);
+      await settle(host).catch((error: unknown) => host.log(`agentsTracker settle failed: ${reason(error)}`));
+    }
+    return written;
+  }).catch((_$, e, next) => (next.called ? next(e) : { deny: `OMCA dropped a kept ${e.key} value after its check failed` }));
 };

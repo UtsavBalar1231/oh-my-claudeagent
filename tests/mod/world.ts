@@ -61,6 +61,15 @@ export type World = {
   dirs: Map<string, number>;
   /** Paths whose `fs.exists` is refused, as a permission rule refuses it. */
   refused: Set<string>;
+  /** Paths whose `fs.stat` reports `isLink`, set by `linkAt`. */
+  links: Set<string>;
+  /** Paths whose `fs.stat` carries no `version`, set by `withoutVersion`. */
+  unversioned: Set<string>;
+  /** Called with the path as given and the text of each file `fs.rename` moves into place. */
+  onMove: ((to: string, text: string) => void) | undefined;
+  /** Set to make `fs.rename` or `fs.remove` refuse with this reason, as an untrusted folder does. */
+  moveDeny: string | undefined;
+  removeDeny: string | undefined;
   settings: Record<string, unknown>;
   /** One source's settings, answered for `settings.read({ source })`; a source left out answers `settings`. */
   sources: Partial<Record<SettingsSource, Record<string, unknown>>>;
@@ -78,6 +87,7 @@ export type World = {
   surfaces: RenderSurface[];
   invalidations: number;
   toasts: string[];
+  toastOptions: { timeoutMs?: number | undefined; place?: string | undefined; key?: string | undefined; priority?: string | undefined }[];
   /** Why `ui.blit` refuses, as the engine says it for an Image that draws its alt, for every source or by source; undefined takes every blit. */
   blitDeny: string | ((source: unknown) => string | undefined) | undefined;
   /** The stable code a refused blit carries beside its `deny`, as `tmux-passthrough` for tmux holding pictures back. */
@@ -134,6 +144,11 @@ export function world(
     files: new Map(Object.entries(files).map(([path, text], index) => [key(path), { text, mtimeMs: 1_000 + index }])),
     dirs: new Map(),
     refused: new Set(),
+    links: new Set(),
+    unversioned: new Set(),
+    onMove: undefined,
+    moveDeny: undefined,
+    removeDeny: undefined,
     settings,
     sources: {},
     agents: [],
@@ -149,6 +164,7 @@ export function world(
     tools: ["Bash", "TaskCreate", "TaskUpdate"],
     invalidations: 0,
     toasts: [],
+    toastOptions: [],
     blitDeny: undefined,
     blitFix: undefined,
     blits: [],
@@ -197,7 +213,22 @@ export function world(
       if (isDir) return { value: { kind: "dir", size: 0, mtimeMs: w.dirs.get(key(e.path)) ?? 0, isLink: false } };
       return { deny: `ENOENT: no such file, ${spelled(e.path)}` };
     }
-    return { value: { kind: "file", size: file.text.length, mtimeMs: file.mtimeMs, isLink: false } };
+    const stat = { kind: "file" as const, size: file.text.length, mtimeMs: file.mtimeMs, isLink: w.links.has(key(e.path)) };
+    return { value: w.unversioned.has(key(e.path)) ? stat : { ...stat, version: file.mtimeMs } };
+  });
+  on("fs.rename", (_$, e) => {
+    const file = w.files.get(key(e.from));
+    if (w.moveDeny !== undefined) return { deny: w.moveDeny };
+    if (file === undefined) return { deny: `ENOENT: no such file, ${spelled(e.from)}` };
+    w.onMove?.(e.to, file.text);
+    w.files.delete(key(e.from));
+    w.files.set(key(e.to), file);
+    return { value: undefined };
+  });
+  on("fs.remove", (_$, e) => {
+    if (w.removeDeny !== undefined) return { deny: w.removeDeny };
+    if (!w.files.delete(key(e.path))) return { deny: `ENOENT: no such file, ${spelled(e.path)}` };
+    return { value: undefined };
   });
   on("fs.list", (_$, e) => {
     w.reads.push(spelled(e.path));
@@ -231,7 +262,7 @@ export function world(
     w.invalidations += 1;
     return next(e);
   });
-  on("ui.toast", (_$, e) => (w.toasts.push(e.text), { value: undefined }));
+  on("ui.toast", (_$, e) => (w.toasts.push(e.text), w.toastOptions.push({ timeoutMs: e.timeoutMs, place: e.place, key: e.key, priority: e.priority }), { value: undefined }));
   on("ui.blit", (_$, e) => {
     const raster = "cells" in e ? e : undefined;
     w.blits.push({ requestId: e.requestId, key: e.key, cells: raster?.cells, columns: raster?.columns, rows: raster?.rows });
@@ -275,6 +306,16 @@ export function resettableState(on: On): { reset: (key: string) => void } {
 export function write(w: World, path: string, text: string): void {
   const key = normalizePath(w.layout.platform, w.spelled(path));
   w.files.set(key, { text, mtimeMs: (w.files.get(key)?.mtimeMs ?? 1_000) + 1 });
+}
+
+/** Makes `fs.stat` report the file at `path` as a symbolic link. */
+export function linkAt(w: World, path: string): void {
+  w.links.add(normalizePath(w.layout.platform, w.spelled(path)));
+}
+
+/** Makes `fs.stat` answer the file at `path` with no `version`, as a stat a hook served does. */
+export function withoutVersion(w: World, path: string): void {
+  w.unversioned.add(normalizePath(w.layout.platform, w.spelled(path)));
 }
 
 /** Sets the mtime `fs.stat` reports for a directory, as a real one moves when an entry is added or removed. */

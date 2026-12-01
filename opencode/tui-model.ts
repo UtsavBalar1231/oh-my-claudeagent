@@ -1,5 +1,6 @@
 import { isOpen, type NativeTask } from "../src/core/native-tasks.ts";
-import { arrange, displayWidth, type Glyphs } from "../src/core/ui-kit.ts";
+import { arrange, displayWidth, formatDuration, type Glyphs } from "../src/core/ui-kit.ts";
+import { holds } from "./rpc.ts";
 
 export const PANEL = "omca.overview";
 export const tabs = ["Tasks", "Agents", "Evidence", "Notepad", "Doctor"] as const;
@@ -54,6 +55,44 @@ export function continuationLine(continuation: Continuation, tasks: readonly Nat
       return { text: `${reason === "" ? "Stopped" : `Stopped: ${reason}`}. Send a message to resume.`, warning: true };
     }
   }
+}
+
+/** The fields of the host's `JobInfo` that the panel reads. */
+export interface JobInput {
+  id: string;
+  kind: string;
+  sessionID: string;
+  status: string;
+  title?: string | undefined;
+  time: { started: number };
+  command?: string | undefined;
+  description?: string | undefined;
+}
+export type JobRow = { id: string; kind: string; title: string; elapsed: string; holds: boolean };
+export type JobRead = { jobs: readonly JobInput[]; now: number };
+
+/** The session's jobs, or undefined when the host has no job API (it is experimental) or the read throws. */
+export function readJobs(data: { job?: { list(sessionID: string): readonly JobInput[] } }, sessionID: string, now = Date.now()): JobRead | undefined {
+  try {
+    return data.job ? { jobs: data.job.list(sessionID), now } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A session's running jobs, oldest first. Only the session's own jobs hold its run; the host also lists those of sessions below it. */
+export function jobRows(jobs: readonly JobInput[], sessionID: string, now: number): JobRow[] {
+  return jobs
+    .filter((job) => job.status === "running")
+    .toSorted((a, b) => a.time.started - b.time.started)
+    .map((job) => ({ id: job.id, kind: job.kind, title: job.title ?? job.command ?? job.description ?? job.kind, elapsed: formatDuration(now - job.time.started), holds: job.sessionID === sessionID && holds(job) }));
+}
+
+/** The one line the Tasks tab adds while the continuation is on and background jobs hold the run. */
+export function jobsWaitLine(continuation: Continuation, rows: readonly JobRow[]): string | undefined {
+  const held = rows.filter((row) => row.holds).length;
+  if (continuation.state !== "on" || held === 0) return undefined;
+  return `The continuation waits on ${held} background ${held === 1 ? "job" : "jobs"} to finish`;
 }
 
 export function footerStatus(tasks: readonly NativeTask[], continuation: Continuation, g: Glyphs): { count: string; blocked: string; hold: string } {

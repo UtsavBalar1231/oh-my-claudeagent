@@ -31,6 +31,15 @@ tasks, with a status file error and nothing else: it carries no verification row
 writes one transcript row per main turn that changed a run, since Claude Code draws nothing for the task
 tools' calls. The spinner carries no task facts.
 
+`mod-marker` and `metrics` write through `writeAtomic` in `host.ts`: a `.tmp` file beside the target,
+moved over it with `fs.rename`. Where the move is refused (a background session whose folder is not
+yet trusted, or a Windows file the server holds open) the temp file is removed, best effort, and the
+text is written in place; a temp file that stays is swept by the server's start-up. The doctor's fix
+stats the settings file for its `version` before reading, backs it up with `fs.copy`, and writes with
+`fs.write` `ifVersion`; a write that is not set reports the file as changed since the check and keeps
+the backup. A path that is a link, or a stat with no `version`, takes a plain `fs.write`, since a
+conditional write follows no link and needs a version to hold.
+
 `task-tools` turns the task tools on and names the checkout's list at `session.start`, each only
 where nothing has set its variable, and the marker reports the list id as `task_list`.
 
@@ -62,9 +71,10 @@ atoms written once per turn or per finished agent, since a row subscribes to eve
 - `agent-rows` redraws the `ToolUse` row of a single Agent call from its own input (registered
   with `props: { tool: "Agent" }`, so no other tool row reaches the mod); several agents
   launched together are one engine block no hook reaches. It also keeps a finished subagent's
-  type, task, status, duration, call count, tokens and the first line of its reply in the
-  `notices` atom at the agent's `turn.complete`, after `agents-tracker` has closed its row, and
-  redraws the `UserMessage` row of origin `task-notification` whose `task.id` it holds.
+  type, task (cut at 200 cells), status, duration, call count, tokens and the first line of its
+  reply in the `notices` atom at the agent's `turn.complete`, after `agents-tracker` has closed its
+  row, for the newest 50 agents, and redraws the `UserMessage` row of origin `task-notification`
+  whose `task.id` it holds. The atom lasts with the transcript, so the rows redraw after `--resume`.
   `isExpanded` (ctrl+o) keeps the engine's rows.
 - `group-rows` appends rows under a folded `ToolGroup`, read from its calls' own output: one per
   verification call (`isVerificationCommand`), and for a Read that returned a PNG a name row and
@@ -112,11 +122,14 @@ is not managed, has a row to spare (`maxRows` above 0), the merged settings name
 `statuslineMode` option is not `off` and `OMCA_DISABLED_HOOKS` does not name `status-line`. It builds
 the payload from engine calls (`$.session.model`, its id spelled as the settings payload names it,
 `usage`, `cwd`, `info`, the `agent` setting when `info` names no agent type, the latest main-loop
-`turn.step` effort) in place of the stdin payload, so the prompt cache, vim mode, pull request, lines
+`turn.step` effort, the prompt cache from `usage`) in place of the stdin payload, so vim mode, pull request, lines
 changed, worktree and added directories stay absent, and passes `maxRows` as the line cap and
 `COLUMNS` and `OMCA_GLYPHS` as the environment. Git comes from `git status --porcelain=v2 --branch -u`
 and `git remote get-url origin` through `host.process.run`, kept for 5 seconds as the settings
-command's cache is, and any failure draws without the git segments. A main-loop `turn.complete`
+command's cache is, and any failure draws without the git segments. The engine reports no miss
+time: a main-loop `turn.step` whose usage read no cache tokens and wrote some, while `usage`
+holds `lastMissCauses`, records the time as a module value, never for a session's first step, and
+`session.start` clears it. A main-loop `turn.complete`
 invalidates `ui.render`, and so does a main-loop `turn.step` at most once in 5 seconds, since the
 redraw runs every OMCA site on screen again.
 
@@ -148,12 +161,15 @@ through Bash and calls before a mod reload, which is why the line says what OMCA
 `OMCA_DISABLED_HOOKS=report-receipts` drops the receipt and `empty-task-response` drops the advice,
 which on the server also covers the refusal of a subagent's first empty hand-back.
 
-`task-rows` places one row with `$.ui.place` under the turn line of a main turn that changed a run's
-tasks, found by comparing the `tasks` atom at that turn's `turn.start` with the atom at its
-`turn.complete`, after `task-list` has read the list. A subagent's turn places none. The row's facts are
-fixed when it is placed and held in the `placedRows` atom, which survives a module reload and is written only
-when a row is placed, so rows do not redraw on the `tasks` atom's 2 s writes. A row that does not stand drops
-its facts.
+`task-rows` appends one `system` row named `oh-my-claudeagent.taskrow` with `$.session.append` at the
+`turn.complete` of a main turn that changed a run's tasks, found by comparing the `tasks` atom at that
+turn's `turn.start` with the atom at its `turn.complete`, after `task-list` has read the list. A subagent's
+turn appends none. The model never reads a `system` row. Its text is the plain form of the change line and
+its `data` is `{ summary, changes }`, so the transcript file keeps the row and a resumed session draws it
+again. The terminal draws it at `ui.render` for `{ plugin: "oh-my-claudeagent", component: "taskrow" }`,
+directly under the turn line, from `data` alone, with no atom read. The draw checks the shape of `data`
+first, since the transcript is editable, and passes on a bad shape. A remote surface and a bad shape keep
+the engine's dim text line.
 
 `keyword-paint` underlines what the server's `keyword-detector` would match in the draft, from the
 same `keywordSpans` reader in `src/core/keywords.ts`, only with `enableKeywordTriggers` on and that
@@ -163,10 +179,18 @@ or an undo. It notes a mode at `prompt.submit` as the detector announces it, onc
 stops marking it. A rejected `$.prompt.paint` leaves the draft as it stands.
 
 `server-check` also keeps a `$.ui.status` line while the `omca` server is not connected, which the
-engine draws under the prompt as `⚠ oh-my-claudeagent: ...`. Each main `turn.start` asks the engine
-again, since a server can die after it connected and no event says so. It asks from a `$.clock.after`
-timer and one ask at a time, so a server that hangs while it connects holds up no turn. The answer
-is the session's state, and a failed server stays failed until `/mcp` reconnects it.
+engine draws under the prompt as `⚠ oh-my-claudeagent: ...`. It follows the engine's `servers` value
+through a `state.set` hook on `{ plugin: "engine", key: "servers" }` that passes the write on
+unchanged. OMCA's entry is the one named by the `server` field of the latest connected `mcp.connect`
+answer, else `plugin:<plugin name>:omca`, never a suffix match. While a warning is pinned and no ask
+runs, a change that lists no such entry asks one `mcp.connect` for the name the session runs the
+server under; a connected answer records it and clears the line. `connected` clears a pinned line;
+`failed`, `needs-auth` and `disabled` warn once, with the message from one `mcp.connect`, which never
+dials a failed server; `pending`, or no entry while nothing is pinned, does nothing. Each main
+`turn.start` reads the value through `host.engine.servers` and asks the engine again only when it is
+`undefined`, where the host serves none. It asks from a `$.clock.after` timer and one ask at a time,
+so a server that hangs while it connects holds up no turn. The answer is the session's state, and a
+failed server stays failed until `/mcp` reconnects it.
 
 `agents-tracker` also owns the agent page that `tabs/agent-page.ts` draws on the Agents tab: a
 Button keyed `open-<agent id>` on each lane opens it, and `b`, `c`, `r` and `v` go back, copy the
@@ -175,8 +199,19 @@ agent is in view). Its one `tool.call` registration matches `{ agentId: /./ }`, 
 call reaches the mod and a main-loop call never does. It appends the call and its outcome to a
 module-level map, with no state write. The `pages` atom is written only when a page is opened, on
 `r` and at the agent's `turn.complete`, from `$.session.messages({ agentId })` and that map; a
-denied read keeps the stored prompt. A page holds at most 8 KiB of brief, 120 calls and 4 KiB of
-reply, for the newest 20 agents.
+denied read keeps the page already stored, or else the stored prompt, and the map's calls or else
+the stored ones. A page holds at most 8 KiB of brief, 120 calls and 4 KiB of reply, and records when it
+was written. The atom keeps the 20 most recently written pages, and the least recently written go
+until its JSON is at most 90,000 characters; a page too large alone drops its oldest calls.
+
+The `agents`, `lanes`, `pages` and `notices` atoms last with the transcript (`lasts: "transcript"`
+on every write), so `--resume` brings them back. When an agent spawns or finishes, `agents` and
+`lanes` keep every open row and the newest finished rows that fit 80,000 characters in each, and
+drop the same agent ids from both. A kept value comes back as an engine `state.set` before
+`session.start`; the mod's `state.set` hook on the four keys denies one that lacks its atom's shape
+(`isKeptShape`), so it reads as `undefined`, and passes OMCA's own writes unchecked. No kill switch
+or resolved session guards that check. After a kept `agents` value lands, and at each
+`session.start`, `reconcile` marks `gone` a row whose agent the engine does not list.
 An `agent.spawn` carrying `resume` whose agent already has a row reopens that row and lane instead
 of building new ones: the row goes back to running with no end time and keeps its start, tokens and
 cost, the lane keeps its prompt and call count and clears its tool, output and result, and a
@@ -195,7 +230,14 @@ and its open paths call `ensure`, which starts one `$.clock.every(FRAME_MS)` tim
 agent works. Each tick advances a module-level frame counter and awaits a `$.ui.blit` of each shown
 working mascot, and a denied blit is a mascot that is not mounted. The render hooks pass `frame()` to
 `kit.mascot`, so a redraw lands on the frame the blits are at. The timer ends when no shown agent
-works, the pane closes or the surfaces lose `terminal`; a stop from the timer's own tick redraws the
+works, the pane closes or the surfaces lose `terminal`; it also stops while the pane is paused, with
+the pane's 1 s tick: `pane.ts` keeps `isIdle` (`session.state` status `idle`; a session that reports
+no state is not idle) and `isBlurred` (the engine's `focus` is `blurred`; `unknown` is not), read at
+`session.start` and when the pane opens and followed by the `session.state` and engine `focus`
+`state.set` hooks. Either one cancels both timers and `start` and `ensure` do not restart them; the
+2 s task-list read and the `turn.complete` refresh keep running, and the pane's `isOpen` flag says
+whether it is open. When both clear on an open pane, one refresh runs at once and then the tick
+starts again, and the mascots with it once a drawing has laid them out. A stop from the timer's own tick redraws the
 pane once, so a blit in flight never outlasts the still frame. It writes no atom and a `ui.render` hook
 never starts it. No timer runs on a remote surface: Desktop draws a still Svg, since it rebuilds
 every site on each state write and would restart an animation, and the other remote surfaces
@@ -237,7 +279,9 @@ overflowing region, a row, a page (`bodyRows`) or an end (`contentRows`) at a ti
 - `UserPromptSubmit` and `UserPromptExpansion` route to the server's `keyword-detector` and
   `slash-mode-detector` handlers, and both to its `guidance` handler, which injects the
   guidance template, the session id and the open run's context on a session's first prompt.
-- The mod and the server each report when the other is missing. At `session.start` and each main `turn.start`
+- The mod and the server each report when the other is missing. At `session.start`, on a change of
+  the engine's `servers` value that shows OMCA's entry `failed`, `needs-auth` or `disabled` while no warning is
+  pinned, and at a main `turn.start` where that value is `undefined`,
   the mod's `server-check.ts` asks the engine to connect the `omca` server and, when it finds it not connected, writes one line
   to the transcript: that bun is not on PATH, or the engine's reason with a pointer to `/mcp`.
   On the launch session's first prompt, the server's `mod-notice` handler answers with a

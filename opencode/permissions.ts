@@ -60,7 +60,7 @@ type OperationContext = {
 
 export async function operationScope(ctx: Plugin.Context, context: OperationContext, input: Record<string, unknown> = {}, nativeAction?: string) {
   context.signal.throwIfAborted();
-  const sessionAt = async () => ctx.session.get({ sessionID: context.sessionID });
+  const sessionAt = async () => ctx.session.get({ sessionID: context.sessionID }, { signal: context.signal });
   const directory = (await sessionAt()).location.directory;
   const active = realpathSync.native(directory);
   const root = realpathSync.native(projectRoot(directory));

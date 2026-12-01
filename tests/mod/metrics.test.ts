@@ -30,11 +30,9 @@ function engine(on: On, files: Readonly<Record<string, string>> = {}): { w: Worl
   const writes: [string, unknown][] = [];
   const tool = { isError: false };
   on("tool.call", () => ({ result: {}, text: tool.isError ? "refused" : "logged", ...(tool.isError && { isError: true }) }) as never);
-  on("fs.write", (_$, e) => {
-    writes.push([w.spelled(e.path), JSON.parse(e.text)]);
-    write(w, e.path, e.text);
-    return { value: undefined };
-  });
+  // A record lands when its temp file is moved into place.
+  on("fs.write", (_$, e) => (write(w, e.path, e.text), { value: undefined }));
+  w.onMove = (to, text) => writes.push([w.spelled(to), JSON.parse(text)]);
   const models: Record<string, readonly [string, string]> = {
     "oh-my-claudeagent:executor": ["claude-sonnet-5-5", "a-1"],
     "oh-my-claudeagent:explorer": ["claude-haiku-4-5", "a-2"],

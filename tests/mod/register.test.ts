@@ -14,11 +14,12 @@ const ATOMS = [
   "notices",
   "pages",
   "pane",
-  "placedRows",
   "stats",
   "tasks",
   "turns",
 ].map((key) => ({ plugin: PLUGIN, key }));
+const ENGINE_SERVERS = { plugin: "engine", key: "servers" };
+const ENGINE_FOCUS = { plugin: "engine", key: "focus" };
 
 test("the module registers exactly the dispatchers, env reads and atoms of the contract", async ($, on) => {
   const uses: unknown[] = [];
@@ -38,6 +39,7 @@ test("the module registers exactly the dispatchers, env reads and atoms of the c
         "session.start",
         "prompt.submit",
         "turn.start",
+        "state.set",
         "turn.step",
         "turn.complete",
         "agent.spawn",
@@ -50,6 +52,7 @@ test("the module registers exactly the dispatchers, env reads and atoms of the c
         "ui.scroll",
         "command.run",
         "ui.render",
+        "session.state",
       ],
       calls: [
         "agent.list",
@@ -59,9 +62,12 @@ test("the module registers exactly the dispatchers, env reads and atoms of the c
         "command.register",
         "env.get",
         "env.set",
+        "fs.copy",
         "fs.exists",
         "fs.list",
         "fs.read",
+        "fs.remove",
+        "fs.rename",
         "fs.stat",
         "fs.write",
         "mcp.connect",
@@ -70,6 +76,7 @@ test("the module registers exactly the dispatchers, env reads and atoms of the c
         "prompt.paint",
         "prompt.read",
         "prompt.submit",
+        "session.append",
         "session.cwd",
         "session.id",
         "session.info",
@@ -92,7 +99,6 @@ test("the module registers exactly the dispatchers, env reads and atoms of the c
         "ui.notify",
         "ui.open",
         "ui.panes",
-        "ui.place",
         "ui.resolve",
         "ui.status",
         "ui.toast",
@@ -122,7 +128,9 @@ test("the module registers exactly the dispatchers, env reads and atoms of the c
         ],
         writes: ["CLAUDE_CODE_ENABLE_TODO_TOOLS", "CLAUDE_CODE_TASK_LIST_ID"],
       },
-      state: { reads: ATOMS, writes: ATOMS },
+      state: { reads: [ENGINE_FOCUS, ENGINE_SERVERS, ...ATOMS], writes: ATOMS, kept: ["agents", "lanes", "notices", "pages"].map((key) => ({ plugin: PLUGIN, key })) },
+      hosts: { named: [], unread: ["ui.toast"] },
+      registers: { command: [], tool: [], agent: [], unread: ["command.register"] },
     },
   ]);
 });
