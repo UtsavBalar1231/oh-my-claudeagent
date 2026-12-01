@@ -29,7 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the OMCA it has on `claude plugin update`. CI and the install check test with 2.1.333, and the
   engine types come from it.
 - **OpenCode 2.4.3 or later:** OMCA now needs OpenCode 2.4.3, up from 2.3.2, and CI installs
-  2.4.3.
+  2.4.3. The plugin refuses to load on an older OpenCode, and an auto-updating install there keeps
+  the version it had.
 - **Safer writes in the mod:** the marker and metrics are written to a temp file and renamed into
   place, with a plain write where the system refuses the move. The Doctor's settings fixes back up
   with a copy, and write only if the file is unchanged since the check.

@@ -4,6 +4,7 @@ import { realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { isOlder, parseVersion } from "../src/core/doctor-checks.ts"
 import { LEDGER } from "../src/core/omca-paths.ts"
 import { runState } from "../src/core/native-tasks.ts"
 import { NOTEPAD_SECTIONS, toPlanName } from "../src/core/notepad.ts"
@@ -21,6 +22,7 @@ import { BUILT_IN_WORKERS, COORDINATOR, EXECUTION, PLANNING, READ_ONLY_AGENTS } 
 type Context = Plugin.Context
 type ModelRef = NonNullable<Agent.Info["model"]>
 
+const OPENCODE_FLOOR = "2.4.3"
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const TIERS = ["opus", "sonnet", "fable"]
 const TASK_WRITERS = ["omca_task_create", "omca_task_update"]
@@ -71,6 +73,10 @@ function validModels(raw: unknown): Record<string, ModelRef> {
 }
 
 async function setup(ctx: Context) {
+  const host = parseVersion(ctx.app.version)
+  if (host !== undefined && host[0] > 0 && isOlder(host, OPENCODE_FLOOR)) {
+    throw new Error(`OMCA needs OpenCode ${OPENCODE_FLOOR} or later; this is ${ctx.app.version}.`)
+  }
   const data = generate(root)
   const models = validModels(ctx.options.models)
 

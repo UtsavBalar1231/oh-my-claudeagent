@@ -239,6 +239,25 @@ test("an invalid model ref fails plugin setup explicitly", async () => {
   expect(fake.agents.get("omca-explorer")).toBeUndefined()
 })
 
+const withVersion = (version: string) => {
+  const fake = fakeContext()
+  ;(fake.ctx.app as { version: string }).version = version
+  return fake
+}
+
+test.each(["2.4.2", "2.3.2"])("setup refuses OpenCode %s before registering anything", async (version) => {
+  const fake = withVersion(version)
+  await expect(plugin.setup(fake.ctx)).rejects.toThrow(`OMCA needs OpenCode 2.4.3 or later; this is ${version}.`)
+  expect(fake.agents.size).toBe(0)
+  expect(fake.skills).toEqual([])
+})
+
+test.each(["2.4.3", "2.5.0", "0.0.0-dev-1381"])("setup loads on OpenCode %s", async (version) => {
+  const fake = withVersion(version)
+  await plugin.setup(fake.ctx)
+  expect(fake.agents.get("omca")?.mode).toBe("primary")
+})
+
 test("skills carry an absolute path and no relPath", async () => {
   const fake = fakeContext()
   await plugin.setup(fake.ctx)
