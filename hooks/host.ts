@@ -1,4 +1,4 @@
-import type { EngineInterface, PluginState, SessionMessage, Settings, SettingsReadArgs, StateRead, StateSetOptions, StateSetResult } from "claude-code";
+import type { EngineInterface, PluginState, ProcessRunInit, ProcessRunResult, SessionMessage, Settings, SettingsReadArgs, StateRead, StateSetOptions, StateSetResult } from "claude-code";
 import { configDir, type Env as PathEnv, homeDir, inferPlatform, type Platform } from "../src/core/path.ts";
 import { type GlyphTier, glyphTier } from "../src/core/ui-kit.ts";
 
@@ -50,7 +50,7 @@ export type Host = {
     list: Engine["fs"]["list"];
     exists: Engine["fs"]["exists"];
   };
-  process: { run: Engine["process"]["run"] };
+  process: { run: (argv: readonly string[], init?: Pick<ProcessRunInit, "cwd" | "env" | "timeoutMs">) => Promise<ProcessRunResult> };
   mcp: { connect: Engine["mcp"]["connect"] };
   ui: {
     say: (text: string) => void;

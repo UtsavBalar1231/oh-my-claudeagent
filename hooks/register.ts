@@ -1,4 +1,4 @@
-import type { EngineInterface, EventResult, PluginOptions, Register } from "claude-code";
+import type { EngineInterface, EventResult, PluginOptions, ProcessRunInit, Register } from "claude-code";
 import { agentRows } from "./agent-rows.ts";
 import { agentsTracker } from "./agents-tracker.ts";
 import { band } from "./band.ts";
@@ -26,6 +26,9 @@ import { taskRows } from "./task-rows.ts";
 import { taskTools } from "./task-tools.ts";
 
 function bindHost($: EngineInterface, options: Options): Host {
+  // Named keys: `claude plugin validate` reports "may use terminal/sandbox on $.process" for a passed-through or spread init.
+  const run: Host["process"]["run"] = (argv, init) =>
+    $.process.run(argv, { cwd: init?.cwd, env: init?.env, timeoutMs: init?.timeoutMs } as ProcessRunInit);
   return {
     options,
     plugin: { name: $.plugin.name, root: $.plugin.root },
@@ -58,7 +61,7 @@ function bindHost($: EngineInterface, options: Options): Host {
       list: (path) => $.fs.list(path),
       exists: (path) => $.fs.exists(path),
     },
-    process: { run: (argv, init) => $.process.run(argv, init) },
+    process: { run },
     mcp: { connect: (server) => $.mcp.connect(server) },
     ui: {
       say: (text) => $.ui.log(text),
@@ -79,7 +82,7 @@ function bindHost($: EngineInterface, options: Options): Host {
     session: {
       id: () => $.session.id(),
       // The omca server names its root by `git rev-parse --show-toplevel`; a launch from a subdirectory must find the same `.omca/`.
-      root: () => $.session.root().then((started) => projectRoot(started, (argv, init) => $.process.run(argv, init))),
+      root: () => $.session.root().then((started) => projectRoot(started, run)),
       cwd: () => $.session.cwd(),
       model: () => $.session.model(),
       info: () => $.session.info(),
