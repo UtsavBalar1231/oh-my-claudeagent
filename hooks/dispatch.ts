@@ -43,7 +43,6 @@ type Sites = {
   "ui.render ToolGroup": [RenderInput<"ToolGroup">, RenderElement];
   "ui.render taskrow": [Extract<PluginRenderInput, { component: "taskrow" }>, RenderElement];
   "ui.render StatusLine": [RenderInput<"StatusLine">, RenderElement];
-  "ui.render Placeholder": [RenderInput<"Placeholder">, RenderElement];
   "session.state": [Args<"session.state">, EventResult<"session.state">];
   "state.set focus": [EngineFocusSet, EventResult<"state.set">];
 };

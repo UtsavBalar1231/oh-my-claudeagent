@@ -19,7 +19,7 @@ try/catch. `host.ts` defines the `Host` closures a feature receives in place of 
 feature module takes `host` and never `$`. The features are `bash-guard`, `server-check`,
 `mod-marker`, `agents-tracker`, `agent-rows`, `metrics`, `band`, `pane` with its `tabs/`, `footer`,
 `group-rows`, `blocker-rows`, `brief-rows`, `notify`, `report-receipts`, `keyword-paint`, `completion`, `refusal-recovery`, `omca-router`, `task-tools`,
-`task-list`, `task-rows`, `run-hint` and `status-line`. `doctor.ts` runs the Doctor page's checks and fixes for `tabs/doctor.ts`; it registers
+`task-list`, `task-rows` and `status-line`. `doctor.ts` runs the Doctor page's checks and fixes for `tabs/doctor.ts`; it registers
 no event. `project-root.ts` gives `host.session.root()` the repository top level of the engine's
 root, as the `omca` server names its root, so a launch from a subdirectory reads and writes the same
 `.omca/`. Pure logic lives in `src/core/`.
@@ -169,14 +169,6 @@ again. The terminal draws it at `ui.render` for `{ plugin: "oh-my-claudeagent", 
 directly under the turn line, from `data` alone, with no atom read. The draw checks the shape of `data`
 first, since the transcript is editable, and passes on a bad shape. A remote surface and a bad shape keep
 the engine's dim text line.
-
-`run-hint` fills the empty prompt's example (the `Placeholder` site, terminal only) with
-`/oh-my-claudeagent:start-work continues <run> (<open> open)` while the `tasks` atom holds a run with
-open tasks (`runSummary`), the run name cut to 40 characters with the glyph tier's ellipsis. It sets
-`props.text` and calls `next`, never a tree. The site is asked before `session.start`, when
-`resolvedSession()` reports every hook disabled, so the hook reads the atom first, which subscribes
-the site to it, and checks `OMCA_DISABLED_HOOKS=run-hint` after. No value, an error, a finished run
-or the switch leave the engine's example.
 
 `keyword-paint` underlines what the server's `keyword-detector` would match in the draft, from the
 same `keywordSpans` reader in `src/core/keywords.ts`, only with `enableKeywordTriggers` on and that

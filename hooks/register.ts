@@ -16,7 +16,6 @@ import { notify } from "./notify.ts";
 import { router } from "./omca-router.ts";
 import { refusalRecovery } from "./refusal-recovery.ts";
 import { reportReceipts } from "./report-receipts.ts";
-import { runHint } from "./run-hint.ts";
 import { pane } from "./pane.ts";
 import { projectRoot } from "./project-root.ts";
 import { groupRows } from "./group-rows.ts";
@@ -227,7 +226,6 @@ export const register: Register = (on, pluginOptions) => {
   const groupRender = featuresFor("ui.render ToolGroup", { groupRows });
   const taskRowRender = featuresFor("ui.render taskrow", { taskRows });
   const statusLineRender = featuresFor("ui.render StatusLine", { statusLine });
-  const placeholderRender = featuresFor("ui.render Placeholder", { runHint });
   const sessionState = featuresFor("session.state", { pane });
   const focusSet = featuresFor("state.set focus", { pane });
 
@@ -289,9 +287,6 @@ export const register: Register = (on, pluginOptions) => {
   );
   on("ui.render", { component: "StatusLine" }, ($, e, next) =>
     dispatch(bindHost($, options), "ui.render StatusLine", statusLineRender, e, next),
-  );
-  on("ui.render", { component: "Placeholder" }, ($, e, next) =>
-    dispatch(bindHost($, options), "ui.render Placeholder", placeholderRender, e, next),
   );
   on("session.state", ($, e, next) => dispatch(bindHost($, options), "session.state", sessionState, e, next));
   on("state.set", { plugin: "engine", key: "focus" }, ($, e, next) => dispatch(bindHost($, options), "state.set", focusSet, e, next));

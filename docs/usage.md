@@ -370,9 +370,7 @@ state shows in the turn line, not in the band.
 
 Below the line, a Task list button opens the task list while a run is open. Press its digit in an
 empty prompt, or click it, to fill the prompt with `/tasklist`; nothing runs until you send it. Typing anything else clears the buttons, and
-so does filling the prompt from history, an undo or another plugin. While a run has open tasks, the
-empty prompt's dim example line reads `/oh-my-claudeagent:start-work continues <run> (<open> open)`;
-`OMCA_DISABLED_HOOKS=run-hint` turns it off. The buttons are held while an
+so does filling the prompt from history, an undo or another plugin. The buttons are held while an
 agent's transcript is in the main view and return with the main conversation.
 
 Claude Code has one band for every mod, and a band another mod draws stays beneath OMCA's rows.

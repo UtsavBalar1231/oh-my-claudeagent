@@ -17,9 +17,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tab's lanes and agent pages, and the per-turn task rows come back after `--resume`, fork, rewind
   and compaction. An agent that was still running at exit reads as gone. The task rows are now
   named transcript rows.
-- **Run hint in the empty prompt:** with a run open, the empty prompt shows
-  `/oh-my-claudeagent:start-work continues <run> (<open> open)`.
-  `OMCA_DISABLED_HOOKS=run-hint` turns it off.
 - **Verification-failed toast on the notification bar:** the toast is keyed on the notification
   bar and prefixed `OMCA: `, and a newer failure replaces the older one.
 - **Running background jobs in OpenCode:** the Tasks tab of the `/omca` panel lists the session's
