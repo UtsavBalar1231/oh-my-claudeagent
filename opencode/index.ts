@@ -125,7 +125,7 @@ async function setup(ctx: Context) {
     })
   }
 
-  const sessionAt = (sessionID: string) => ctx.session.get({ sessionID })
+  const sessionAt = (sessionID: string, signal?: AbortSignal) => ctx.session.get({ sessionID }, signal ? { signal } : undefined)
   const continuation = createContinuation({
     session: sessionAt,
     messages: (sessionID) => ctx.session.context({ sessionID }),
@@ -149,7 +149,7 @@ async function setup(ctx: Context) {
     return note
   }
   const snapshotFor = async (sessionID: string, signal: AbortSignal) => {
-    const session = await sessionAt(sessionID)
+    const session = await sessionAt(sessionID, signal)
     const scope = await operationScope(ctx, { sessionID, ...(session.agent ? { agent: session.agent } : {}), signal })
     const { directory, root: owner } = scope
     if (realpathSync(owner) !== realpathSync(projectRoot(ctx.location.directory))) throw new Error("omca: session moved to another checkout; reopen OMCA at its current location")
