@@ -1,4 +1,10 @@
 declare module "claude-code" {
+  interface PluginComponents {
+    "oh-my-claudeagent": {
+      // The row `task-rows` appends. The transcript is editable, so `data` is unknown until `task-rows` checks it.
+      taskrow: { text: string; data?: unknown };
+    };
+  }
   interface PluginState {
     "oh-my-claudeagent": {
       agents: {
@@ -68,25 +74,6 @@ declare module "claude-code" {
         isCleared: boolean;
         error: string | null;
         list: string;
-      };
-      placedRows: {
-        readonly [id: string]: {
-          summary: {
-            name: string;
-            done: number;
-            total: number;
-            running: readonly string[];
-            blocked: readonly string[];
-            isOpen: boolean;
-          };
-          changes: {
-            created: number;
-            completed: readonly string[];
-            started: readonly string[];
-            blocked: readonly string[];
-            isFinalDone: boolean;
-          };
-        };
       };
       ledger: {
         entries: readonly {

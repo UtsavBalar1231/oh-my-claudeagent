@@ -77,7 +77,8 @@ function bindHost($: EngineInterface, options: Options): Host {
       blit: (args) => $.ui.blit(args),
       view: (args) => $.ui.view(args),
       status: (text) => $.ui.status(text),
-      place: (args) => $.ui.place(args),
+      appendTaskRow: (text, data) =>
+        $.session.append({ message: { type: "system", name: "oh-my-claudeagent.taskrow", content: [{ type: "text", text }], data } }),
     },
     session: {
       id: () => $.session.id(),
@@ -133,10 +134,6 @@ function bindHost($: EngineInterface, options: Options): Host {
       tasks: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "tasks" }),
         set: (value, setOptions) => $.state.set({ plugin: "oh-my-claudeagent", key: "tasks" }, value, setOptions),
-      },
-      placedRows: {
-        get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "placedRows" }),
-        set: (value, setOptions) => $.state.set({ plugin: "oh-my-claudeagent", key: "placedRows" }, value, setOptions),
       },
       ledger: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "ledger" }),
@@ -218,7 +215,7 @@ export const register: Register = (on, pluginOptions) => {
   const launchRender = featuresFor("ui.render ToolUse", { agentRows });
   const resultRender = featuresFor("ui.render ToolResult", { blockerRows });
   const groupRender = featuresFor("ui.render ToolGroup", { groupRows });
-  const placedRender = featuresFor("ui.render Placed", { taskRows });
+  const taskRowRender = featuresFor("ui.render taskrow", { taskRows });
   const statusLineRender = featuresFor("ui.render StatusLine", { statusLine });
 
   on("tool.check", { tool: /^(?:Bash|PowerShell|Monitor)$/ }, ($, e, next) =>
@@ -274,8 +271,8 @@ export const register: Register = (on, pluginOptions) => {
   on("ui.render", { component: "ToolGroup" }, ($, e, next) =>
     dispatch(bindHost($, options), "ui.render ToolGroup", groupRender, e, next),
   );
-  on("ui.render", { component: "Placed", props: { plugin: "oh-my-claudeagent" } }, ($, e, next) =>
-    dispatch(bindHost($, options), "ui.render Placed", placedRender, e, next),
+  on("ui.render", { plugin: "oh-my-claudeagent", component: "taskrow" }, ($, e, next) =>
+    dispatch(bindHost($, options), "ui.render taskrow", taskRowRender, e, next),
   );
   on("ui.render", { component: "StatusLine" }, ($, e, next) =>
     dispatch(bindHost($, options), "ui.render StatusLine", statusLineRender, e, next),

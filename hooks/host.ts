@@ -1,5 +1,6 @@
 import type { EngineInterface, PluginState, ProcessRunInit, ProcessRunResult, SessionMessage, Settings, SettingsReadArgs, StateRead, StateSetOptions, StateSetResult } from "claude-code";
 import { configDir, type Env as PathEnv, homeDir, inferPlatform, type Platform } from "../src/core/path.ts";
+import type { RunSummary, TaskChanges } from "../src/core/run-line.ts";
 import { type GlyphTier, glyphTier } from "../src/core/ui-kit.ts";
 
 export type State = PluginState["oh-my-claudeagent"];
@@ -68,7 +69,7 @@ export type Host = {
     blit: Engine["ui"]["blit"];
     view: Engine["ui"]["view"];
     status: Engine["ui"]["status"];
-    place: Engine["ui"]["place"];
+    appendTaskRow: (text: string, data: { summary: RunSummary; changes: TaskChanges }) => ReturnType<Engine["session"]["append"]>;
   };
   session: {
     id: Engine["session"]["id"];

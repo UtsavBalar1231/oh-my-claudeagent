@@ -1,4 +1,4 @@
-import type { Args, EventResult, Frozen, RenderElement, RenderInput } from "claude-code";
+import type { Args, EventResult, Frozen, PluginRenderInput, RenderElement, RenderInput } from "claude-code";
 import { type EngineServers, type Host, reason } from "./host.ts";
 
 // `Args<"state.set">` covers OMCA's own atoms; the engine's `servers` value is spelled out here.
@@ -29,7 +29,7 @@ type Sites = {
   "ui.render ToolUse": [RenderInput<"ToolUse">, RenderElement];
   "ui.render ToolResult": [RenderInput<"ToolResult">, RenderElement];
   "ui.render ToolGroup": [RenderInput<"ToolGroup">, RenderElement];
-  "ui.render Placed": [RenderInput<"Placed">, RenderElement];
+  "ui.render taskrow": [Extract<PluginRenderInput, { component: "taskrow" }>, RenderElement];
   "ui.render StatusLine": [RenderInput<"StatusLine">, RenderElement];
 };
 

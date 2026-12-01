@@ -148,12 +148,15 @@ through Bash and calls before a mod reload, which is why the line says what OMCA
 `OMCA_DISABLED_HOOKS=report-receipts` drops the receipt and `empty-task-response` drops the advice,
 which on the server also covers the refusal of a subagent's first empty hand-back.
 
-`task-rows` places one row with `$.ui.place` under the turn line of a main turn that changed a run's
-tasks, found by comparing the `tasks` atom at that turn's `turn.start` with the atom at its
-`turn.complete`, after `task-list` has read the list. A subagent's turn places none. The row's facts are
-fixed when it is placed and held in the `placedRows` atom, which survives a module reload and is written only
-when a row is placed, so rows do not redraw on the `tasks` atom's 2 s writes. A row that does not stand drops
-its facts.
+`task-rows` appends one `system` row named `oh-my-claudeagent.taskrow` with `$.session.append` at the
+`turn.complete` of a main turn that changed a run's tasks, found by comparing the `tasks` atom at that
+turn's `turn.start` with the atom at its `turn.complete`, after `task-list` has read the list. A subagent's
+turn appends none. The model never reads a `system` row. Its text is the plain form of the change line and
+its `data` is `{ summary, changes }`, so the transcript file keeps the row and a resumed session draws it
+again. The terminal draws it at `ui.render` for `{ plugin: "oh-my-claudeagent", component: "taskrow" }`,
+directly under the turn line, from `data` alone, with no atom read. The draw checks the shape of `data`
+first, since the transcript is editable, and passes on a bad shape. A remote surface and a bad shape keep
+the engine's dim text line.
 
 `keyword-paint` underlines what the server's `keyword-detector` would match in the draft, from the
 same `keywordSpans` reader in `src/core/keywords.ts`, only with `enableKeywordTriggers` on and that
