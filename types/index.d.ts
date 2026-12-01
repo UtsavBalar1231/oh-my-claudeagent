@@ -116,6 +116,7 @@ declare module "claude-code" {
           source: "messages" | "prompt";
           calls: { tool: string; summary: string; ok: boolean | null; durationMs: number | null }[];
           reply: string;
+          writtenAt: number;
         };
       };
       costSample: { turnId: string; usd: number | null; at: number };

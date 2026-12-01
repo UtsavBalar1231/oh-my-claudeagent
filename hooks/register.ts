@@ -1,6 +1,6 @@
 import type { EngineInterface, EventResult, PluginOptions, ProcessRunInit, Register } from "claude-code";
 import { agentRows } from "./agent-rows.ts";
-import { agentsTracker } from "./agents-tracker.ts";
+import { agentsTracker, isKeptShape, settle } from "./agents-tracker.ts";
 import { band } from "./band.ts";
 import { bashGuard } from "./bash-guard.ts";
 import { blockerRows } from "./blocker-rows.ts";
@@ -9,7 +9,7 @@ import { completion } from "./completion.ts";
 import { dispatch, dispatchStream, featuresFor } from "./dispatch.ts";
 import { footer } from "./footer.ts";
 import { keywordPaint } from "./keyword-paint.ts";
-import type { Host, Options } from "./host.ts";
+import { type Host, type Options, reason } from "./host.ts";
 import { metrics } from "./metrics.ts";
 import { modMarker } from "./mod-marker.ts";
 import { notify } from "./notify.ts";
@@ -118,11 +118,13 @@ function bindHost($: EngineInterface, options: Options): Host {
     state: {
       agents: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "agents" }),
-        set: (value, setOptions) => $.state.set({ plugin: "oh-my-claudeagent", key: "agents" }, value, setOptions),
+        set: (value, setOptions) =>
+          $.state.set({ plugin: "oh-my-claudeagent", key: "agents" }, value, { ...setOptions, lasts: "transcript" }),
       },
       lanes: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "lanes" }),
-        set: (value, setOptions) => $.state.set({ plugin: "oh-my-claudeagent", key: "lanes" }, value, setOptions),
+        set: (value, setOptions) =>
+          $.state.set({ plugin: "oh-my-claudeagent", key: "lanes" }, value, { ...setOptions, lasts: "transcript" }),
       },
       nextActions: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "nextActions" }),
@@ -156,7 +158,8 @@ function bindHost($: EngineInterface, options: Options): Host {
       },
       notices: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "notices" }),
-        set: (value, setOptions) => $.state.set({ plugin: "oh-my-claudeagent", key: "notices" }, value, setOptions),
+        set: (value, setOptions) =>
+          $.state.set({ plugin: "oh-my-claudeagent", key: "notices" }, value, { ...setOptions, lasts: "transcript" }),
       },
       turns: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "turns" }),
@@ -172,7 +175,8 @@ function bindHost($: EngineInterface, options: Options): Host {
       },
       pages: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "pages" }),
-        set: (value, setOptions) => $.state.set({ plugin: "oh-my-claudeagent", key: "pages" }, value, setOptions),
+        set: (value, setOptions) =>
+          $.state.set({ plugin: "oh-my-claudeagent", key: "pages" }, value, { ...setOptions, lasts: "transcript" }),
       },
     },
     engine: { servers: () => $.state.get({ plugin: "engine", key: "servers" }) },
@@ -199,7 +203,7 @@ export const register: Register = (on, pluginOptions) => {
   const agentReport = featuresFor("agent.report", { reportReceipts });
   const taskCall = featuresFor("tool.call", { taskList });
   const sendCall = featuresFor("tool.call", { briefRows });
-  const sessionStart = featuresFor("session.start", { taskTools, refusalRecovery, pane, modMarker, band, serverCheck, keywordPaint, taskList, statusLine });
+  const sessionStart = featuresFor("session.start", { taskTools, refusalRecovery, pane, modMarker, band, serverCheck, keywordPaint, taskList, statusLine, agentsTracker });
   const promptSubmit = featuresFor("prompt.submit", { refusalRecovery, keywordPaint });
   const turnStart = featuresFor("turn.start", { refusalRecovery, footer, modMarker, serverCheck, taskRows });
   const engineServers = featuresFor("state.set engine.servers", { serverCheck });
@@ -291,4 +295,16 @@ export const register: Register = (on, pluginOptions) => {
   );
   on("session.state", ($, e, next) => dispatch(bindHost($, options), "session.state", sessionState, e, next));
   on("state.set", { plugin: "engine", key: "focus" }, ($, e, next) => dispatch(bindHost($, options), "state.set", focusSet, e, next));
+  // A kept value comes back from the transcript file, which anyone can edit, ahead of `session.start`:
+  // no kill switch or resolved session guards this check.
+  on("state.set", { plugin: "oh-my-claudeagent", key: /^(?:notices|pages|agents|lanes)$/ }, async ($, e, next) => {
+    if (next.origin.plugin === $.plugin.name) return next(e);
+    if (!isKeptShape(e.key, e.value)) return { deny: `OMCA dropped a kept ${e.key} value that does not have its shape` };
+    const written = await next(e);
+    if (e.key === "agents") {
+      const host = bindHost($, options);
+      await settle(host).catch((error: unknown) => host.log(`agentsTracker settle failed: ${reason(error)}`));
+    }
+    return written;
+  });
 };

@@ -20,6 +20,15 @@ const MAX_REPLY = 4 * 1024;
 const MAX_CALLS = 120;
 const MAX_PAGES = 20;
 const MAX_PENDING = 500;
+// The four kept atoms last with the transcript, which keeps at most 100,000 characters a value and
+// 400,000 a plugin. Pages, agents and lanes stay at or under 90,000 each, and 50 notices of two
+// 200-cell texts are under 30,000, so the four stay under 300,000.
+const PAGES_BUDGET = 90_000;
+// A row is about 300 characters and its task, and a lane about 1,100 (a 400-cell prompt and three 200-cell lines).
+// The cap runs when an agent spawns and when it finishes, so running lanes can still grow by their
+// three lines after it; 10,000 below 90,000 leaves room for that on a dozen running agents.
+const AGENTS_BUDGET = 80_000;
+const LANES_BUDGET = 80_000;
 
 // A subagent's tool calls as `tool.call` saw them, the most recently calling agent last; the page atom is filled from it.
 const calls = new Map<string, Call[]>();
@@ -65,29 +74,48 @@ function record(id: string, call: Call): void {
 
 /** Reads the agent's transcript and keeps its page: the brief, the recorded calls and the latest reply. */
 export async function loadPage(host: Host, id: string): Promise<void> {
-  const [found, { value: lanes }, { value: agents = {} }] = await Promise.all([
+  const [found, { value: lanes }, { value: stored }, writtenAt] = await Promise.all([
     host.session.transcript({ agentId: id }),
     host.state.lanes.get(),
-    host.state.agents.get(),
+    host.state.pages.get(),
+    host.clock.now(),
   ]);
   const messages = Array.isArray(found) ? found : [];
   const brief = messages.find((message) => message.role === "user" && message.text !== "")?.text;
   const reply = messages.findLast((message) => message.role === "assistant" && message.text !== "")?.text;
   const lane = lanes?.[id];
-  const page: Page = {
-    brief: await maskedText(host, brief ?? lane?.prompt ?? "", MAX_BRIEF),
-    source: brief === undefined ? "prompt" : "messages",
-    calls: [...(calls.get(id) ?? [])],
-    reply: await maskedText(host, reply ?? (lane === undefined ? "" : lane.result || lane.output), MAX_REPLY),
-  };
-  const newest = (key: string) => agents[key]?.startedAt ?? 0;
+  // A page kept from before a resume outlives the agent's transcript and the calls this process saw.
+  const kept = stored?.[id];
+  const page = fitted(
+    id,
+    !Array.isArray(found) && kept !== undefined
+      ? { ...kept, calls: [...(calls.get(id) ?? kept.calls)], writtenAt }
+      : {
+          brief: await maskedText(host, brief ?? lane?.prompt ?? "", MAX_BRIEF),
+          source: brief === undefined ? "prompt" : "messages",
+          calls: [...(calls.get(id) ?? kept?.calls ?? [])],
+          reply: await maskedText(host, reply ?? (lane === undefined ? "" : lane.result || lane.output), MAX_REPLY),
+          writtenAt,
+        },
+  );
   await update(host.state.pages, (pages) => {
-    const kept = Object.entries(pages ?? {})
+    const all = Object.entries(pages ?? {})
       .filter(([key]) => key !== id)
-      .sort(([a], [b]) => newest(b) - newest(a))
-      .slice(0, MAX_PAGES - 1);
-    return Object.fromEntries([...kept, [id, page]]);
+      .sort(([, a], [, b]) => a.writtenAt - b.writtenAt)
+      .slice(-(MAX_PAGES - 1));
+    all.push([id, page]);
+    while (all.length > 1 && sizeOf(Object.fromEntries(all)) > PAGES_BUDGET) all.shift();
+    return Object.fromEntries(all);
   });
+}
+
+const sizeOf = (value: unknown): number => JSON.stringify(value).length;
+
+// Escapes can make one page's JSON outgrow the budget on its own; its oldest calls go first.
+function fitted(id: string, page: Page): Page {
+  let calls = page.calls;
+  while (calls.length > 0 && sizeOf({ [id]: { ...page, calls } }) > PAGES_BUDGET) calls = calls.slice(1);
+  return calls === page.calls ? page : { ...page, calls };
 }
 
 function editLane(host: Host, id: string, change: (lane: Lane) => Lane): Promise<void> {
@@ -150,7 +178,105 @@ export async function reconcile(host: Host, listed: readonly AgentInfo[], at: nu
   });
 }
 
+// Every open row stays; finished rows join newest first while both atoms keep within their budgets.
+function finishedPast(agents: State["agents"], lanes: State["lanes"]): Set<string> {
+  const entry = (id: string, value: unknown) => (value === undefined ? 0 : sizeOf(id) + sizeOf(value) + 2);
+  const open = Object.entries(agents).filter(([, row]) => row.endedAt === null);
+  let rows = open.reduce((sum, [id, row]) => sum + entry(id, row), 2);
+  let laneSize = open.reduce((sum, [id]) => sum + entry(id, lanes[id]), 2);
+  const past = new Set<string>();
+  const finished = Object.entries(agents)
+    .filter(([, row]) => row.endedAt !== null)
+    .sort(([, a], [, b]) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
+  for (const [id, row] of finished) {
+    rows += entry(id, row);
+    laneSize += entry(id, lanes[id]);
+    if (past.size > 0 || rows > AGENTS_BUDGET || laneSize > LANES_BUDGET) past.add(id);
+  }
+  return past;
+}
+
+async function cap(host: Host): Promise<void> {
+  const [{ value: agents = {} }, { value: lanes = {} }] = await Promise.all([host.state.agents.get(), host.state.lanes.get()]);
+  const past = finishedPast(agents, lanes);
+  if (past.size === 0) return;
+  const without = <T>(all: Readonly<Record<string, T>> | undefined) => all && Object.fromEntries(Object.entries(all).filter(([id]) => !past.has(id)));
+  await update(host.state.agents, without);
+  await update(host.state.lanes, without);
+}
+
+/** Ends the rows a resume brought back whose agents the engine no longer lists. */
+export async function settle(host: Host): Promise<void> {
+  await reconcile(host, await host.agent.list(), await host.clock.now());
+}
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+type Check = (value: unknown) => boolean;
+const isText: Check = (value) => typeof value === "string";
+const isCount: Check = (value) => typeof value === "number";
+const isFlag: Check = (value) => typeof value === "boolean";
+const orNull = (is: Check): Check => (value) => value === null || is(value);
+const oneOf = (...values: readonly unknown[]): Check => (value) => values.includes(value);
+const shaped = (fields: Readonly<Record<string, Check>>): Check => (value) =>
+  isRecord(value) && Object.entries(fields).every(([name, is]) => is(value[name]));
+const recordOf = (is: Check): Check => (value) => isRecord(value) && Object.values(value).every(is);
+const ENDED = ["answer", "aborted", "refusal", "error", "gone"] as const;
+
+const KEPT: Readonly<Record<string, Check>> = {
+  agents: recordOf(
+    shaped({
+      type: isText,
+      forkOf: (value) => value === undefined || isText(value),
+      description: isText,
+      model: isText,
+      effort: (value) => value === null || isCount(value) || oneOf("low", "medium", "high", "xhigh", "max")(value),
+      startedAt: isCount,
+      endedAt: orNull(isCount),
+      inputTokens: isCount,
+      outputTokens: isCount,
+      costUsd: orNull(isCount),
+      status: oneOf("running", "idle", "waiting", "pending", ...ENDED),
+      teammate: isFlag,
+      evidenceLogged: isFlag,
+    }),
+  ),
+  lanes: recordOf(
+    shaped({ prompt: isText, calls: isCount, tool: orNull(shaped({ name: isText, detail: isText })), output: isText, result: isText }),
+  ),
+  pages: recordOf(
+    shaped({
+      brief: isText,
+      source: oneOf("messages", "prompt"),
+      calls: (value) =>
+        Array.isArray(value) && value.every(shaped({ tool: isText, summary: isText, ok: orNull(isFlag), durationMs: orNull(isCount) })),
+      reply: isText,
+      writtenAt: isCount,
+    }),
+  ),
+  notices: recordOf(
+    shaped({
+      type: isText,
+      description: isText,
+      status: oneOf(...ENDED),
+      durationMs: orNull(isCount),
+      calls: isCount,
+      tokens: isCount,
+      result: isText,
+    }),
+  ),
+};
+
+/** Whether a value written to a kept atom from outside OMCA, as a resume restores it, has that atom's shape. */
+export const isKeptShape = (key: string, value: unknown): boolean => KEPT[key]?.(value) === true;
+
 export const agentsTracker: Features = {
+  "session.start": {
+    async post(host) {
+      await settle(host);
+      return undefined;
+    },
+  },
   "agent.spawn": {
     async post(host, e, result) {
       if (result.deny !== undefined || result.agentId === undefined) return undefined;
@@ -190,6 +316,7 @@ export const agentsTracker: Features = {
         ...lanes,
         [agentId]: { prompt, calls: 0, tool: null, output: "", result: "" },
       }));
+      await cap(host);
       return undefined;
     },
   },
@@ -201,6 +328,7 @@ export const agentsTracker: Features = {
       await editLane(host, e.agentId, (lane) => ({ ...lane, tool: null, result }));
       for (const [callId, call] of startedAt) if (call.agentId === e.agentId) startedAt.delete(callId);
       await loadPage(host, e.agentId);
+      await cap(host);
       return undefined;
     },
   },

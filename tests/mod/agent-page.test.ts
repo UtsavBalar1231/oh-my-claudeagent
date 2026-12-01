@@ -34,7 +34,7 @@ const finish = ($: Engine, agentId: string, answer: string) =>
 // The engine's types drop `agentId` from a tool call's input; its loop carries it, and so does the test engine.
 const call = ($: Engine, agentId: string, input: Record<string, unknown>) => $.tool.call({ ...input, agentId } as never);
 
-type Page = { brief: string; source: string; calls: { tool: string; summary: string; ok: boolean | null; durationMs: number | null }[]; reply: string };
+type Page = { brief: string; source: string; calls: { tool: string; summary: string; ok: boolean | null; durationMs: number | null }[]; reply: string; writtenAt: number };
 
 // What each atom was last set to, and every key set in order; the write still reaches the engine's own store.
 function watchState(on: On): { read: (key: string) => unknown; keys: string[] } {
@@ -139,7 +139,7 @@ test("a finished agent's page is kept at its turn.complete from its transcript, 
   await w.clock.advance(65_000);
   await finish($, id, "Fixed it; the parser skips fences.");
 
-  expect(pagesOf()[id]).toEqual({ brief: BRIEF, source: "messages", calls: [], reply: "Fixed it; the parser skips fences." });
+  expect(pagesOf()[id]).toEqual({ brief: BRIEF, source: "messages", calls: [], reply: "Fixed it; the parser skips fences.", writtenAt: STARTED + 65_000 });
   w.agents = [];
   const ui = await $.ui.mount(pane("terminal", DOCK_120));
   await ui.press({ key: `open-${id}` });
@@ -161,7 +161,7 @@ test("a finished agent whose transcript is denied keeps its page from the stored
 
   await finish($, id, "Fixed it.\nTests pass.");
 
-  expect(pagesOf()[id]).toEqual({ brief: "Fix the heading parser.", source: "prompt", calls: [], reply: "Fixed it." });
+  expect(pagesOf()[id]).toEqual({ brief: "Fix the heading parser.", source: "prompt", calls: [], reply: "Fixed it.", writtenAt: STARTED });
   w.agents = [];
   const ui = await $.ui.mount(pane("terminal", DOCK_120));
   await ui.press({ key: `open-${id}` });

@@ -70,9 +70,10 @@ atoms written once per turn or per finished agent, since a row subscribes to eve
 - `agent-rows` redraws the `ToolUse` row of a single Agent call from its own input (registered
   with `props: { tool: "Agent" }`, so no other tool row reaches the mod); several agents
   launched together are one engine block no hook reaches. It also keeps a finished subagent's
-  type, task, status, duration, call count, tokens and the first line of its reply in the
-  `notices` atom at the agent's `turn.complete`, after `agents-tracker` has closed its row, and
-  redraws the `UserMessage` row of origin `task-notification` whose `task.id` it holds.
+  type, task (cut at 200 cells), status, duration, call count, tokens and the first line of its
+  reply in the `notices` atom at the agent's `turn.complete`, after `agents-tracker` has closed its
+  row, for the newest 50 agents, and redraws the `UserMessage` row of origin `task-notification`
+  whose `task.id` it holds. The atom lasts with the transcript, so the rows redraw after `--resume`.
   `isExpanded` (ctrl+o) keeps the engine's rows.
 - `group-rows` appends rows under a folded `ToolGroup`, read from its calls' own output: one per
   verification call (`isVerificationCommand`), and for a Read that returned a PNG a name row and
@@ -203,8 +204,19 @@ agent is in view). Its one `tool.call` registration matches `{ agentId: /./ }`, 
 call reaches the mod and a main-loop call never does. It appends the call and its outcome to a
 module-level map, with no state write. The `pages` atom is written only when a page is opened, on
 `r` and at the agent's `turn.complete`, from `$.session.messages({ agentId })` and that map; a
-denied read keeps the stored prompt. A page holds at most 8 KiB of brief, 120 calls and 4 KiB of
-reply, for the newest 20 agents.
+denied read keeps the page already stored, or else the stored prompt, and the map's calls or else
+the stored ones. A page holds at most 8 KiB of brief, 120 calls and 4 KiB of reply, for the newest
+20 agents, and records when it was written: the least recently written pages go until the atom's
+JSON is at most 90,000 characters, and a page too large alone drops its oldest calls.
+
+The `agents`, `lanes`, `pages` and `notices` atoms last with the transcript (`lasts: "transcript"`
+on every write), so `--resume` brings them back. When an agent spawns or finishes, `agents` and
+`lanes` keep every open row and the newest finished rows that fit 80,000 characters in each, and
+drop the same agent ids from both. A kept value comes back as an engine `state.set` before
+`session.start`; the mod's `state.set` hook on the four keys denies one that lacks its atom's shape
+(`isKeptShape`), so it reads as `undefined`, and passes OMCA's own writes unchecked. No kill switch
+or resolved session guards that check. After a kept `agents` value lands, and at each
+`session.start`, `reconcile` ends a row whose agent the engine no longer lists as `gone`.
 An `agent.spawn` carrying `resume` whose agent already has a row reopens that row and lane instead
 of building new ones: the row goes back to running with no end time and keeps its start, tokens and
 cost, the lane keeps its prompt and call count and clears its tool, output and result, and a
