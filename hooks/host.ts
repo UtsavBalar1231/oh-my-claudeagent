@@ -4,6 +4,8 @@ import { type GlyphTier, glyphTier } from "../src/core/ui-kit.ts";
 
 export type State = PluginState["oh-my-claudeagent"];
 
+export type EngineServers = PluginState["engine"]["servers"];
+
 export type AtomHost<K extends keyof State> = {
   get: () => Promise<StateRead<State[K]>>;
   set: (value: State[K], options?: StateSetOptions) => Promise<StateSetResult>;
@@ -92,6 +94,7 @@ export type Host = {
   };
   prompt: { fill: Engine["prompt"]["fill"]; submit: Engine["prompt"]["submit"]; read: Engine["prompt"]["read"]; paint: Engine["prompt"]["paint"] };
   state: { [K in keyof State]: AtomHost<K> };
+  engine: { servers: () => Promise<StateRead<EngineServers>> };
 };
 
 // A write that loses its version means another landed, so a burst of n writers settles within n - 1

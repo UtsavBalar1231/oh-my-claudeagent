@@ -19,6 +19,7 @@ const ATOMS = [
   "tasks",
   "turns",
 ].map((key) => ({ plugin: PLUGIN, key }));
+const ENGINE_SERVERS = { plugin: "engine", key: "servers" };
 
 test("the module registers exactly the dispatchers, env reads and atoms of the contract", async ($, on) => {
   const uses: unknown[] = [];
@@ -38,6 +39,7 @@ test("the module registers exactly the dispatchers, env reads and atoms of the c
         "session.start",
         "prompt.submit",
         "turn.start",
+        "state.set",
         "turn.step",
         "turn.complete",
         "agent.spawn",
@@ -122,7 +124,7 @@ test("the module registers exactly the dispatchers, env reads and atoms of the c
         ],
         writes: ["CLAUDE_CODE_ENABLE_TODO_TOOLS", "CLAUDE_CODE_TASK_LIST_ID"],
       },
-      state: { reads: ATOMS, writes: ATOMS },
+      state: { reads: [ENGINE_SERVERS, ...ATOMS], writes: ATOMS },
       hosts: { named: [], unread: ["ui.toast"] },
       registers: { command: [], tool: [], agent: [], unread: ["command.register"] },
     },

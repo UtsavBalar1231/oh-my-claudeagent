@@ -163,10 +163,16 @@ or an undo. It notes a mode at `prompt.submit` as the detector announces it, onc
 stops marking it. A rejected `$.prompt.paint` leaves the draft as it stands.
 
 `server-check` also keeps a `$.ui.status` line while the `omca` server is not connected, which the
-engine draws under the prompt as `⚠ oh-my-claudeagent: ...`. Each main `turn.start` asks the engine
-again, since a server can die after it connected and no event says so. It asks from a `$.clock.after`
-timer and one ask at a time, so a server that hangs while it connects holds up no turn. The answer
-is the session's state, and a failed server stays failed until `/mcp` reconnects it.
+engine draws under the prompt as `⚠ oh-my-claudeagent: ...`. It follows the engine's `servers` value
+through a `state.set` hook on `{ plugin: "engine", key: "servers" }` that passes the write on
+unchanged. OMCA's entry is the one named by the `server` field of the `session.start` connect result,
+else `plugin:<plugin name>:omca`, never a suffix match. `connected` clears a pinned line; `failed`,
+`needs-auth` and `disabled` warn once, with the message from one `mcp.connect`, which never dials a
+failed server; `pending` or no entry does nothing. Each main `turn.start` reads the value through
+`host.engine.servers` and asks the engine again only when it is `undefined`, where the host serves
+none. It asks from a `$.clock.after` timer and one ask at a time, so a server that hangs while it
+connects holds up no turn. The answer is the session's state, and a failed server stays failed until
+`/mcp` reconnects it.
 
 `agents-tracker` also owns the agent page that `tabs/agent-page.ts` draws on the Agents tab: a
 Button keyed `open-<agent id>` on each lane opens it, and `b`, `c`, `r` and `v` go back, copy the
@@ -237,7 +243,8 @@ overflowing region, a row, a page (`bodyRows`) or an end (`contentRows`) at a ti
 - `UserPromptSubmit` and `UserPromptExpansion` route to the server's `keyword-detector` and
   `slash-mode-detector` handlers, and both to its `guidance` handler, which injects the
   guidance template, the session id and the open run's context on a session's first prompt.
-- The mod and the server each report when the other is missing. At `session.start` and each main `turn.start`
+- The mod and the server each report when the other is missing. At `session.start`, on each change of
+  the engine's `servers` value, and at a main `turn.start` where that value is `undefined`,
   the mod's `server-check.ts` asks the engine to connect the `omca` server and, when it finds it not connected, writes one line
   to the transcript: that bun is not on PATH, or the engine's reason with a pointer to `/mcp`.
   On the launch session's first prompt, the server's `mod-notice` handler answers with a

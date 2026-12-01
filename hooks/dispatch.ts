@@ -1,5 +1,8 @@
 import type { Args, EventResult, Frozen, RenderElement, RenderInput } from "claude-code";
-import { type Host, reason } from "./host.ts";
+import { type EngineServers, type Host, reason } from "./host.ts";
+
+// `Args<"state.set">` covers OMCA's own atoms; the engine's `servers` value is spelled out here.
+type EngineServersSet = { plugin: "engine"; key: "servers"; value: EngineServers; previous: EngineServers | undefined; ifVersion?: number; lasts?: "transcript" };
 
 type Sites = {
   "tool.check": [Args<"tool.check">, EventResult<"tool.check">];
@@ -18,6 +21,7 @@ type Sites = {
   "ui.focus": [Args<"ui.focus">, EventResult<"ui.focus">];
   "ui.scroll": [Args<"ui.scroll">, EventResult<"ui.scroll">];
   "command.run": [Args<"command.run">, EventResult<"command.run">];
+  "state.set engine.servers": [EngineServersSet, EventResult<"state.set">];
   "ui.render AbovePrompt": [RenderInput<"AbovePrompt">, RenderElement];
   "ui.render Pane": [RenderInput<"Pane">, RenderElement];
   "ui.render TurnDuration": [RenderInput<"TurnDuration">, RenderElement];

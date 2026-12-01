@@ -1,6 +1,6 @@
 import { BUN_FLOOR } from "../src/core/doctor-checks.ts";
 import type { Features } from "./dispatch.ts";
-import { type Host, reason } from "./host.ts";
+import { type EngineServers, type Host, reason } from "./host.ts";
 
 const SERVER = "omca";
 const BUN_TIMEOUT_MS = 10_000;
@@ -19,6 +19,8 @@ const OFF = "its tools, guidance and stop gates are off for this session";
 // server is still off until a later ask finds it connected.
 let isPinned = false;
 let isAsking = false;
+// The name /mcp lists the omca server under, as the launch connect reported it.
+let omcaName: string | undefined;
 
 async function warn(host: Host, message: string): Promise<void> {
   isPinned = true;
@@ -37,6 +39,7 @@ async function announceMissingServer(host: Host): Promise<undefined> {
   isAsking = true;
   try {
     const server = await host.mcp.connect(SERVER);
+    omcaName = server.isConnected ? server.server : undefined;
     if (server.isConnected) {
       isPinned = false;
       host.ui.status(undefined);
@@ -72,12 +75,47 @@ function ask(host: Host): void {
   });
 }
 
+type ServersSet = { value: EngineServers };
+
+// The engine raises `state.set` for its `servers` value as each connection changes, so a server that
+// dies or recovers is heard when it happens. A failed one is explained from one `mcp.connect`, which
+// never dials it; it shares `isAsking` with the asks above, so one answer warns.
+export async function followServers(host: Host, e: ServersSet): Promise<undefined> {
+  const entry = e.value?.find((candidate) => candidate.name === (omcaName ?? `plugin:${host.plugin.name}:omca`));
+  if (entry === undefined || entry.state === "pending") return undefined;
+  if (entry.state === "connected") {
+    if (isPinned) host.ui.status(undefined);
+    isPinned = false;
+    return undefined;
+  }
+  if (isPinned || isAsking) return undefined;
+  isAsking = true;
+  try {
+    const server = await host.mcp.connect(SERVER);
+    if (!server.isConnected) await warn(host, server.message);
+  } finally {
+    isAsking = false;
+  }
+  return undefined;
+}
+
+// The engine's `servers` value is `undefined` where the host serves none, and only then does a turn
+// still have to ask.
+async function isServed(host: Host): Promise<boolean> {
+  try {
+    return (await host.engine.servers()).value !== undefined;
+  } catch {
+    return false;
+  }
+}
+
 export const serverCheck: Features = {
   "session.start": { post: announceMissingServer },
   "turn.start": {
-    pre(host, e) {
-      if (!isAsking && e.agentId === undefined) ask(host);
+    async pre(host, e) {
+      if (!isAsking && e.agentId === undefined && !(await isServed(host))) ask(host);
       return undefined;
     },
   },
+  "state.set engine.servers": { post: followServers },
 };

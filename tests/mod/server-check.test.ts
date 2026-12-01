@@ -1,5 +1,7 @@
 import type { McpConnectResult, On } from "claude-code";
 import { type Engine, expect, test } from "claude-code/testing";
+import { followServers, serverCheck } from "../../hooks/server-check.ts";
+import type { Host } from "../../hooks/host.ts";
 import { ROOT, SESSION, type World, world, write } from "./world.ts";
 
 const MARKER = `${ROOT}/.omca/state/mod/${SESSION}.json`;
@@ -201,4 +203,98 @@ test("an ask the engine refuses logs why, keeps the line and asks again next tur
   await $.turn.start({ text: "again", turnId: "t-2" });
   await seen.world.clock.settle();
   expect(seen.connects).toEqual(["omca", "omca", "omca"]);
+});
+
+test("an engine servers value that is served stops the turn's own ask", async ($, on) => {
+  const seen = engine(on, { isConnected: true, server: "plugin:oh-my-claudeagent:omca" }, "ok");
+  on("state.get", () => ({ value: { value: [{ name: "plugin:oh-my-claudeagent:omca", scope: "plugin", state: "connected" }], version: 1 } }));
+  await start($);
+  await $.turn.start({ text: "go", turnId: "t-1" });
+  await seen.world.clock.settle();
+  expect(seen.connects).toEqual(["omca"]);
+});
+
+test("an engine servers value that is undefined falls back to the turn's own ask", async ($, on) => {
+  const seen = engine(on, { isConnected: true, server: "plugin:oh-my-claudeagent:omca" }, "ok");
+  on("state.get", () => ({ value: { value: undefined, version: 0 } }));
+  await start($);
+  await $.turn.start({ text: "go", turnId: "t-1" });
+  await seen.world.clock.settle();
+  expect(seen.connects).toEqual(["omca", "omca"]);
+});
+
+// The test kit's `$` has no `state` noun, so it cannot raise the engine's `state.set`: the handler runs
+// on a stand-in host, and the live QA run covers the wiring.
+type Entry = { name: string; scope: string; state: "connected" | "pending" | "failed" | "needs-auth" | "disabled" };
+
+function standIn(answer: McpConnectResult) {
+  const said: string[] = [];
+  const statuses: (string | undefined)[] = [];
+  const connects: string[] = [];
+  const host = {
+    plugin: { name: "oh-my-claudeagent", root: "/plugin" },
+    log: () => {},
+    mcp: { connect: async (server: string) => (connects.push(server), answer) },
+    process: { run: async () => ({ exitCode: 0, stdout: "1.4.2\n", stderr: "", isStdoutTruncated: false, isStderrTruncated: false }) },
+    ui: { say: (text: string) => said.push(text), status: (text: string | undefined) => statuses.push(text) },
+  } as unknown as Host;
+  return { host, said, statuses, connects };
+}
+
+const listed = (name: string, state: Entry["state"]): { value: Entry[] } => ({
+  value: [
+    { name: "plugin:other:x", scope: "plugin", state: "connected" },
+    { name, scope: "plugin", state },
+  ],
+});
+const OMCA = "plugin:oh-my-claudeagent:omca";
+
+// A pinned line left by an earlier test is cleared by a connected entry, as a reconnect would.
+async function reset(): Promise<void> {
+  await followServers(standIn(refused("x")).host, listed(OMCA, "connected"));
+}
+
+test("a connected entry clears a pinned status and asks nothing", async () => {
+  await reset();
+  const fake = standIn(refused("exit 1"));
+  await followServers(fake.host, listed(OMCA, "failed"));
+  await followServers(fake.host, listed(OMCA, "connected"));
+  expect(fake.statuses).toEqual(["server not connected, stop gates are off. Run /mcp", undefined]);
+  expect(fake.connects).toEqual(["omca"]);
+});
+
+test("a failed entry warns once, with the message from one connect", async () => {
+  await reset();
+  const fake = standIn(refused("Connection closed"));
+  await followServers(fake.host, listed(OMCA, "failed"));
+  await followServers(fake.host, listed(OMCA, "needs-auth"));
+  expect(fake.connects).toEqual(["omca"]);
+  expect(fake.said).toEqual([`the omca server is not connected (Connection closed), so ${OFF}. Run /mcp to see why.`]);
+});
+
+test("a pending entry, an absent entry and an undefined value do nothing", async () => {
+  await reset();
+  const fake = standIn(refused("exit 1"));
+  await followServers(fake.host, listed(OMCA, "pending"));
+  await followServers(fake.host, { value: [{ name: "plugin:other:x", scope: "plugin", state: "failed" }] });
+  await followServers(fake.host, { value: undefined });
+  expect(fake.connects).toEqual([]);
+  expect(fake.said).toEqual([]);
+  expect(fake.statuses).toEqual([]);
+});
+
+test("the entry is the name the launch connect reported, else the plugin's own, and never a suffix", async () => {
+  await reset();
+  const fake = standIn({ isConnected: true, server: "plugin:renamed:omca" });
+  await followServers(fake.host, listed("renamed:omca", "failed"));
+  expect(fake.connects).toEqual([]);
+
+  await serverCheck["session.start"]?.post?.(fake.host, { cwd: ROOT } as never, { cwd: ROOT } as never);
+  await followServers(fake.host, listed(OMCA, "failed"));
+  expect(fake.connects).toEqual(["omca"]);
+  expect(fake.said).toEqual([]);
+
+  const refusal = standIn(refused("exit 1"));
+  await followServers(refusal.host, listed("plugin:renamed:omca", "failed"));
+  expect(refusal.said).toHaveLength(1);
 });

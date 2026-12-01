@@ -172,6 +172,7 @@ function bindHost($: EngineInterface, options: Options): Host {
         set: (value, setOptions) => $.state.set({ plugin: "oh-my-claudeagent", key: "pages" }, value, setOptions),
       },
     },
+    engine: { servers: () => $.state.get({ plugin: "engine", key: "servers" }) },
   };
 }
 
@@ -198,6 +199,7 @@ export const register: Register = (on, pluginOptions) => {
   const sessionStart = featuresFor("session.start", { taskTools, refusalRecovery, pane, modMarker, band, serverCheck, keywordPaint, taskList, statusLine });
   const promptSubmit = featuresFor("prompt.submit", { refusalRecovery, keywordPaint });
   const turnStart = featuresFor("turn.start", { refusalRecovery, footer, modMarker, serverCheck, taskRows });
+  const engineServers = featuresFor("state.set engine.servers", { serverCheck });
   const turnStep = featuresFor("turn.step", { metrics, agentsTracker, briefRows, statusLine });
   const turnComplete = featuresFor("turn.complete", { agentsTracker, agentRows, metrics, pane, footer, refusalRecovery, taskList, band, taskRows, notify, statusLine });
   const agentSpawn = featuresFor("agent.spawn", { agentsTracker, metrics, briefRows, notify });
@@ -228,6 +230,9 @@ export const register: Register = (on, pluginOptions) => {
   on("session.start", ($, e, next) => dispatch(bindHost($, options), "session.start", sessionStart, e, next));
   on("prompt.submit", ($, e, next) => dispatch(bindHost($, options), "prompt.submit", promptSubmit, e, next));
   on("turn.start", ($, e, next) => dispatch(bindHost($, options), "turn.start", turnStart, e, next));
+  on("state.set", { plugin: "engine", key: "servers" }, ($, e, next) =>
+    dispatch(bindHost($, options), "state.set engine.servers", engineServers, e, next),
+  ).catch((_$, e, next) => next(e));
   on("turn.step", async function* ($, e, next) {
     return yield* dispatchStream(bindHost($, options), "turn.step", turnStep, e, next);
   });
