@@ -15,13 +15,17 @@ const ALLOW: GuardResult = { deny: false }
 const POWERSHELL = ["powershell", "pwsh", "cmd"]
 const GIT_TIMEOUT_MS = 5000
 const MUTATING_TOOLS = ["write", "edit", "patch", "shell"]
-// OpenCode's own tools that change a session, worktree, artifact or automation. Their listing and
-// reading tools stay open to read-only agents.
+// OpenCode's own tools that change a session, worktree or artifact. Their listing and reading
+// tools stay open to read-only agents.
 export const HOST_MUTATORS = [
-  "opencode_session_rename", "opencode_session_move", "opencode_worktree_create", "opencode_worktree_remove",
+  "opencode_session_rename", "opencode_session_move", "opencode_session_interrupt",
+  "opencode_worktree_create", "opencode_worktree_remove",
   "opencode_artifact_create", "opencode_artifact_update", "opencode_artifact_delete",
-  "opencode_automation_create", "opencode_automation_pause", "opencode_automation_resume", "opencode_automation_delete",
 ]
+export const MEDIA_TOOLS = ["generate_image", "generate_video"]
+// An automation runs a prompt, code or a shell command later and unattended, so only the
+// coordinator schedules one. `automation_list` stays open.
+export const AUTOMATION_TOOLS = ["automation_create", "automation_pause", "automation_resume", "automation_delete"]
 
 // OpenCode runs every other shell it accepts with POSIX grammar: sh, bash, zsh, dash, ksh, and a
 // POSIX fallback for fish and nu.
@@ -33,8 +37,11 @@ export const shellKind = (shell: string): Context["shell"] =>
  * session come after the agent's own and can allow what its deny rules refuse.
  */
 export function checkAgentTool(agent: string, tool: string, target: string, specialists: ReadonlySet<string>): GuardResult {
-  if (READ_ONLY_AGENTS.has(agent) && (MUTATING_TOOLS.includes(tool) || HOST_MUTATORS.includes(tool))) {
+  if (READ_ONLY_AGENTS.has(agent) && [MUTATING_TOOLS, HOST_MUTATORS, MEDIA_TOOLS].some((tools) => tools.includes(tool))) {
     return { deny: true, reason: `${agent} is read-only, so it cannot run ${tool}` }
+  }
+  if (specialists.has(agent) && AUTOMATION_TOOLS.includes(tool)) {
+    return { deny: true, reason: `${agent} is a specialist, so it cannot schedule automations` }
   }
   if (tool !== "subagent") return ALLOW
   if (specialists.has(agent)) return { deny: true, reason: `${agent} is a specialist and does not delegate` }

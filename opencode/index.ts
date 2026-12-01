@@ -8,7 +8,7 @@ import { LEDGER } from "../src/core/omca-paths.ts"
 import { runState } from "../src/core/native-tasks.ts"
 import { NOTEPAD_SECTIONS, toPlanName } from "../src/core/notepad.ts"
 import { projectRoot } from "../servers/io.ts"
-import { checkAgentTool, checkDelegation, checkEdit, checkShell, type GuardResult, HOST_MUTATORS } from "./guard.ts"
+import { AUTOMATION_TOOLS, checkAgentTool, checkDelegation, checkEdit, checkShell, type GuardResult, HOST_MUTATORS, MEDIA_TOOLS } from "./guard.ts"
 import { generate, parseModelRef } from "./lib.ts"
 import { Omca } from "./rpc.ts"
 import { operationScope } from "./permissions.ts"
@@ -92,7 +92,7 @@ async function setup(ctx: Context) {
         ...(a.color === undefined ? {} : { color: a.color }),
         ...(model ? { model } : {}),
       }
-      const actions = new Set([...a.deny, "subagent", "question", ...(READ_ONLY_AGENTS.has(a.id) ? ["edit", "shell", ...HOST_MUTATORS] : [])])
+      const actions = new Set([...a.deny, "subagent", "question", ...AUTOMATION_TOOLS, ...(READ_ONLY_AGENTS.has(a.id) ? ["edit", "shell", ...HOST_MUTATORS, ...MEDIA_TOOLS] : [])])
       const deny = [...actions].map((action) => ({ action, resource: "*", effect: "deny" as const }))
       return { id: a.id, fields, deny }
     })

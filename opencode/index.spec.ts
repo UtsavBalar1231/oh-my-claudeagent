@@ -175,6 +175,16 @@ test("a valid sonnet model ref sets the agent model, with no variant stamped on 
   expect(errorSpy).not.toHaveBeenCalled()
 })
 
+test("every specialist is denied automations natively, and read-only ones host mutators and media too", async () => {
+  const fake = fakeContext()
+  await plugin.setup(fake.ctx)
+  const denied = (id: string) => ((fake.agents.get(id)?.permissions ?? []) as Rec[]).filter((p) => p.effect === "deny").map((p) => p.action)
+  const automations = ["automation_create", "automation_pause", "automation_resume", "automation_delete"]
+  expect(denied("omca-executor")).toEqual(expect.arrayContaining(automations))
+  expect(denied("omca-executor")).not.toContain("generate_image")
+  expect(denied("omca-explorer")).toEqual(expect.arrayContaining([...automations, "opencode_session_interrupt", "generate_image", "generate_video"]))
+})
+
 const variants = (providerID: string, id: string, names: string[]) => ({ providerID, id, variants: names.map((name) => ({ id: name })) })
 
 async function resolved(fake: ReturnType<typeof fakeContext>, agent: string, model: Rec) {
