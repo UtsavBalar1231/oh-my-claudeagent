@@ -121,8 +121,7 @@ the passing checks fold into one line that `o` opens.
 The status line shows the session (model, effort and agent), the workspace
 (context window and git state) and usage (duration, usage limits, and cost for accounts billed
 by the token) on rows of their own, and fits itself to the terminal's width. In a terminal the mod
-draws it with no setup when your settings name no status line command; setup adds the prompt
-cache, vim mode, pull request and lines changed.
+draws it with no setup when your settings name no status line command; setup adds vim mode, pull request and lines changed.
 
 <img src=".github/assets/statusline.png" width="900" alt="The OMCA status line under the prompt shows three rows: the model and effort; a context bar, the git branch with change counts and the project; and the session cost and duration. Below it, Claude Code lists the two running executors with their tasks, times and tokens. Above, the turn line waits on the two executors and the band shows the checkout-redesign run at 6 of 14.">
 

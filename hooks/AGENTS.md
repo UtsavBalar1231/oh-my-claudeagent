@@ -120,11 +120,14 @@ is not managed, has a row to spare (`maxRows` above 0), the merged settings name
 `statuslineMode` option is not `off` and `OMCA_DISABLED_HOOKS` does not name `status-line`. It builds
 the payload from engine calls (`$.session.model`, its id spelled as the settings payload names it,
 `usage`, `cwd`, `info`, the `agent` setting when `info` names no agent type, the latest main-loop
-`turn.step` effort) in place of the stdin payload, so the prompt cache, vim mode, pull request, lines
+`turn.step` effort, the prompt cache from `usage`) in place of the stdin payload, so vim mode, pull request, lines
 changed, worktree and added directories stay absent, and passes `maxRows` as the line cap and
 `COLUMNS` and `OMCA_GLYPHS` as the environment. Git comes from `git status --porcelain=v2 --branch -u`
 and `git remote get-url origin` through `host.process.run`, kept for 5 seconds as the settings
-command's cache is, and any failure draws without the git segments. A main-loop `turn.complete`
+command's cache is, and any failure draws without the git segments. The engine reports no miss
+time: a main-loop `turn.step` whose usage read no cache tokens and wrote some, while `usage`
+holds `lastMissCauses`, records the time as a module value, never for a session's first step, and
+`session.start` clears it. A main-loop `turn.complete`
 invalidates `ui.render`, and so does a main-loop `turn.step` at most once in 5 seconds, since the
 redraw runs every OMCA site on screen again.
 
