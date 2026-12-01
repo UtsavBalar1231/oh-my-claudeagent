@@ -216,7 +216,7 @@ drop the same agent ids from both. A kept value comes back as an engine `state.s
 `session.start`; the mod's `state.set` hook on the four keys denies one that lacks its atom's shape
 (`isKeptShape`), so it reads as `undefined`, and passes OMCA's own writes unchecked. No kill switch
 or resolved session guards that check. After a kept `agents` value lands, and at each
-`session.start`, `reconcile` ends a row whose agent the engine no longer lists as `gone`.
+`session.start`, `reconcile` marks `gone` a row whose agent the engine does not list.
 An `agent.spawn` carrying `resume` whose agent already has a row reopens that row and lane instead
 of building new ones: the row goes back to running with no end time and keeps its start, tokens and
 cost, the lane keeps its prompt and call count and clears its tool, output and result, and a
