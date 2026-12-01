@@ -45,7 +45,7 @@ export type Host = {
   };
   fs: {
     read: (path: string) => Promise<string>;
-    write: Engine["fs"]["write"];
+    write: (path: string, text: string) => Promise<void>;
     stat: Engine["fs"]["stat"];
     list: Engine["fs"]["list"];
     exists: Engine["fs"]["exists"];
