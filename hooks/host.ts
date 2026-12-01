@@ -100,6 +100,8 @@ export type Host = {
   prompt: { fill: Engine["prompt"]["fill"]; submit: Engine["prompt"]["submit"]; read: Engine["prompt"]["read"]; paint: Engine["prompt"]["paint"] };
   state: { [K in keyof State]: AtomHost<K> };
   engine: { servers: () => Promise<StateRead<EngineServers>> };
+  /** Whether the terminal window has the focus, as the engine keeps it. */
+  focus: () => Promise<StateRead<PluginState["engine"]["focus"]>>;
 };
 
 // A write that loses its version means another landed, so a burst of n writers settles within n - 1

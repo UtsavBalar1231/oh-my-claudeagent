@@ -223,7 +223,14 @@ and its open paths call `ensure`, which starts one `$.clock.every(FRAME_MS)` tim
 agent works. Each tick advances a module-level frame counter and awaits a `$.ui.blit` of each shown
 working mascot, and a denied blit is a mascot that is not mounted. The render hooks pass `frame()` to
 `kit.mascot`, so a redraw lands on the frame the blits are at. The timer ends when no shown agent
-works, the pane closes or the surfaces lose `terminal`; a stop from the timer's own tick redraws the
+works, the pane closes or the surfaces lose `terminal`; it also stops while the pane is paused, with
+the pane's 1 s tick: `pane.ts` keeps `isIdle` (`session.state` status `idle`; a session that reports
+no state is not idle) and `isBlurred` (the engine's `focus` is `blurred`; `unknown` is not), read at
+`session.start` and when the pane opens and followed by the `session.state` and engine `focus`
+`state.set` hooks. Either one cancels both timers and `start` and `ensure` do not restart them; the
+2 s task-list read and the `turn.complete` refresh keep running, and the pane's `isOpen` flag says
+whether it is open. When both clear on an open pane, one refresh runs at once and then the tick
+starts again, and the mascots with it once a drawing has laid them out. A stop from the timer's own tick redraws the
 pane once, so a blit in flight never outlasts the still frame. It writes no atom and a `ui.render` hook
 never starts it. No timer runs on a remote surface: Desktop draws a still Svg, since it rebuilds
 every site on each state write and would restart an animation, and the other remote surfaces

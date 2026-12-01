@@ -51,6 +51,7 @@ test("the module registers exactly the dispatchers, env reads and atoms of the c
         "ui.scroll",
         "command.run",
         "ui.render",
+        "session.state",
       ],
       calls: [
         "agent.list",
@@ -126,7 +127,7 @@ test("the module registers exactly the dispatchers, env reads and atoms of the c
         ],
         writes: ["CLAUDE_CODE_ENABLE_TODO_TOOLS", "CLAUDE_CODE_TASK_LIST_ID"],
       },
-      state: { reads: [ENGINE_SERVERS, ...ATOMS], writes: ATOMS },
+      state: { reads: [{ plugin: "engine", key: "focus" }, ENGINE_SERVERS, ...ATOMS], writes: ATOMS },
       hosts: { named: [], unread: ["ui.toast"] },
       registers: { command: [], tool: [], agent: [], unread: ["command.register"] },
     },

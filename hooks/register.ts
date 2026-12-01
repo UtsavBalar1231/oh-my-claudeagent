@@ -114,6 +114,7 @@ function bindHost($: EngineInterface, options: Options): Host {
       read: () => $.prompt.read(),
       paint: (args) => $.prompt.paint(args),
     },
+    focus: () => $.state.get({ plugin: "engine", key: "focus" }),
     state: {
       agents: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "agents" }),
@@ -223,6 +224,8 @@ export const register: Register = (on, pluginOptions) => {
   const taskRowRender = featuresFor("ui.render taskrow", { taskRows });
   const statusLineRender = featuresFor("ui.render StatusLine", { statusLine });
   const placeholderRender = featuresFor("ui.render Placeholder", { runHint });
+  const sessionState = featuresFor("session.state", { pane });
+  const focusSet = featuresFor("state.set focus", { pane });
 
   on("tool.check", { tool: /^(?:Bash|PowerShell|Monitor)$/ }, ($, e, next) =>
     dispatch(bindHost($, options), "tool.check", bash, e, next, guardFailed),
@@ -286,4 +289,6 @@ export const register: Register = (on, pluginOptions) => {
   on("ui.render", { component: "Placeholder" }, ($, e, next) =>
     dispatch(bindHost($, options), "ui.render Placeholder", placeholderRender, e, next),
   );
+  on("session.state", ($, e, next) => dispatch(bindHost($, options), "session.state", sessionState, e, next));
+  on("state.set", { plugin: "engine", key: "focus" }, ($, e, next) => dispatch(bindHost($, options), "state.set", focusSet, e, next));
 };

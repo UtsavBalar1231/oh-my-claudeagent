@@ -1,8 +1,20 @@
-import type { Args, EventResult, Frozen, PluginRenderInput, RenderElement, RenderInput } from "claude-code";
+import type { Args, EventResult, Frozen, PluginRenderInput, PluginState, RenderElement, RenderInput } from "claude-code";
 import { type EngineServers, type Host, reason } from "./host.ts";
 
 // `Args<"state.set">` covers OMCA's own atoms; the engine's `servers` value is spelled out here.
 type EngineServersSet = { plugin: "engine"; key: "servers"; value: EngineServers; previous: EngineServers | undefined; ifVersion?: number; lasts?: "transcript" };
+
+// The engine's own values arrive through `state.set`; `Args<...>` covers OMCA's own atoms only.
+type EngineFocus = PluginState["engine"]["focus"];
+type EngineFocusSet = {
+  plugin: "engine";
+  key: "focus";
+  id?: undefined;
+  value: EngineFocus;
+  previous: EngineFocus | undefined;
+  ifVersion?: number;
+  lasts?: "transcript";
+};
 
 type Sites = {
   "tool.check": [Args<"tool.check">, EventResult<"tool.check">];
@@ -32,6 +44,8 @@ type Sites = {
   "ui.render taskrow": [Extract<PluginRenderInput, { component: "taskrow" }>, RenderElement];
   "ui.render StatusLine": [RenderInput<"StatusLine">, RenderElement];
   "ui.render Placeholder": [RenderInput<"Placeholder">, RenderElement];
+  "session.state": [Args<"session.state">, EventResult<"session.state">];
+  "state.set focus": [EngineFocusSet, EventResult<"state.set">];
 };
 
 export type Site = keyof Sites;
