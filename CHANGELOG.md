@@ -13,14 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prompt cache.
 - **The `omca` server check follows Claude Code's server state:** a server that dies or recovers
   is reported when it happens.
-- **Agent rows and task rows survive a session change:** OMCA's finished-agent rows, the Agents
-  tab's lanes and agent pages, and the per-turn task rows come back after `--resume`, fork, rewind
-  and compaction. An agent that was still running at exit reads as gone. The task rows are now
-  named transcript rows.
+- **Agent rows and task rows survive a session change:** OMCA's finished-agent rows and the
+  Agents tab's lanes and agent pages come back after `--resume`, fork, rewind and compaction. The
+  per-turn task rows come back after `--resume`. An agent that was still running at exit reads as
+  gone. The task rows are now named transcript rows.
 - **Verification-failed toast on the notification bar:** the toast is keyed on the notification
   bar and prefixed `OMCA: `, and a newer failure replaces the older one.
-- **Running background jobs in OpenCode:** the Tasks tab of the `/omca` panel lists the session's
-  running background jobs and says when the continuation waits on them.
+- **Running background jobs in OpenCode:** while a run is open, the Tasks tab of the `/omca` panel
+  lists the session's running background jobs and says when the continuation waits on them.
 
 ### Changed
 
@@ -36,12 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Fewer hooks run per keystroke and row:** OMCA's prompt autocomplete and message-row hooks match
   only `/omca` drafts and coordinator or task-notification rows, so other keystrokes and rows skip
   them.
-- **Idle and unfocused sessions stay quiet:** the Agents pane's 1 s refresh and the mascot
+- **Idle and unfocused sessions stay quiet:** the OMCA pane's 1 s refresh and the mascot
   animation pause while the session is idle or the terminal is unfocused. An open pane refreshes
   as soon as it resumes.
 - **OpenCode keeps its model prompt for `omca`:** the `omca` coordinator keeps OpenCode's own
-  model-specific system prompt and gets its rules through agent instructions, so switching to or
-  from it keeps the prompt cache.
+  model-specific system prompt and gets its rules through agent instructions.
 - **A stopped OpenCode tool call stops waiting:** it no longer waits on its session reads. A
   pending permission prompt still waits, since OpenCode 2.4.3's `permission.assert` takes no abort
   signal.
@@ -59,9 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Read-only OpenCode specialists stay read-only:** they are also refused
   `opencode_session_interrupt`, `generate_image` and `generate_video`, and OMCA's own
   `omca_ast_replace` with `dry_run: false` and `omca_notepad_compact`, which write files.
-- **Runs on Claude Code 2.1.333:** the mod type-checks against its engine types. The register test
-  expects the engine's new `hosts` and `registers` report fields, and `$.process` calls name only
-  the options OMCA passes, so `claude plugin validate` reports no terminal or sandbox use.
+- **Runs on Claude Code 2.1.333:** the mod builds against Claude Code 2.1.333's engine types, and
+  `claude plugin validate` reports no terminal or sandbox use.
 
 ## [4.5.0] - 2026-11-26
 

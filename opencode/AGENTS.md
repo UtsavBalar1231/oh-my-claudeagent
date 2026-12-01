@@ -24,11 +24,10 @@ change process cwd or environment to supply per-session context.
 The TUI reads server snapshots over RPC. It never reads server paths on the client
 machine. Viewing a panel must not change the task list, run a model, or create state files.
 Use additive native slots and semantic theme tokens; preserve native navigation.
-The Tasks tab also lists the session's running background jobs from the experimental
-`api.data.job.list`, re-read on `experimental.job.updated` and on the panel's timer, and says
-so while the continuation is on and a job holds the run. A host without `api.data.job` draws
-no Jobs section. `holds`, the rule for which jobs hold a run, lives in `rpc.ts` so the panel
-and `continuation.ts` share it.
+While a run is open, the Tasks tab also lists the session's running background jobs from the
+experimental `ctx.data.job`, re-read on `experimental.job.updated` and on the panel's timer, and
+says the continuation waits on them while the continuation is on and a job holds the run. A host
+without `ctx.data.job` draws no Jobs section.
 
 A run lives in `.omca/state/tasks/<id>.json`, in the file shape Claude Code uses for
 its own list, so `src/core/native-tasks.ts` reads both. OpenCode's `todowrite` cannot
@@ -60,7 +59,7 @@ idle, and a `session.synthetic` message admitted there runs in the same executio
 takes a run on when it creates a task or starts or completes one; while that run has open
 tasks, `continuation.ts` admits a continuation for the session if it is a top-level `omca`
 session with none of its own subagent, image, video or script work, or test, build or lint command,
-running in the background (`holds` in `rpc.ts`). Other background shells do not hold it, since a dev server never
+running in the background (`holds`, in `rpc.ts` so the panel and `continuation.ts` share it). Other background shells do not hold it, since a dev server never
 ends. It holds on a pause request in the last user message, and stops after 3 continuations in
 a row get no tool call or 10 pass with no task changing, until the next user message. The
 `prompt` hook records each user message too, because compaction can fold it out of the
@@ -77,9 +76,9 @@ record is in memory, so a reload clears it and the check fails open. The `contex
 each `omca-*` worker the open run's name once per session, with the notepad call for workers
 that can write and a report-it line for the read-only ones.
 
-The `omca` coordinator's rules and the output style reach it through the agent's `instructions`,
-not `system`, so it keeps OpenCode's own model-specific prompt and a switch to or from it keeps
-the prompt cache. Other primary agents get the output style from the `context` hook.
+The `omca` coordinator's rules reach it through the agent's `instructions`, not `system`, so it
+keeps OpenCode's own model-specific prompt. Every primary agent, `omca` included, gets the output
+style from the `context` hook only.
 
 Historical evidence, completed tasks, and current-checkout verification are different states.
 

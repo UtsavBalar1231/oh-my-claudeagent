@@ -94,7 +94,7 @@ The adapter supports OpenCode 2.4.3 or later in the 2.x release line. Add the pa
 }
 ```
 
-OpenCode 2.4.0 or later checks the `#semver:^4.5.0` ref every 24 hours and installs a newer
+OpenCode checks the `#semver:^4.5.0` ref at startup and every 24 hours and installs a newer
 match within the range.
 
 For a local checkout, use its `opencode/` directory as the plugin path. Published
@@ -137,8 +137,7 @@ any format, since nothing parses it. The coordinator turns it into tasks on the
 checkout's task list, in `.omca/state/tasks/`, with the same run, final-task and
 blocked-task rules as Claude Code's list. Every session in a checkout shares that
 list, so a new session picks up an open run. Stopping is OpenCode's own interrupt;
-the tasks stay. The `/omca` panel's Tasks tab lists the session's running background jobs and says
-when the continuation waits on them. Each worktree has its own list. Only the OMCA coordinator changes the
+the tasks stay. Each worktree has its own list. Only the OMCA coordinator changes the
 list: Build, Plan and child agents can read it. As on Claude Code, the coordinator cannot
 complete a task while its own last test, build or lint command has no `omca_evidence_log`
 after it; `OMCA_DISABLED_HOOKS=task-completed` turns that check off. OMCA's workers are told
@@ -146,8 +145,9 @@ the open run's name, so their notes land in its notepad. List reads refuse a tas
 256 KiB or a list over 1,000 tasks. Dashboard snapshots refuse state files over 4 MiB
 rather than allocating unbounded inputs.
 
-The panel has five tabs, on keys 1 to 5: Tasks (the run, whether it continues, the next task
-and recent checks), Agents (native child sessions; selecting one opens it), Evidence, Notepad
+The panel has five tabs, on keys 1 to 5: Tasks (the run, whether it continues, the next task,
+the session's running background jobs while a run is open, and recent checks; when the
+continuation waits on a job, it says so), Agents (native child sessions; selecting one opens it), Evidence, Notepad
 and Doctor. Up and down or j and k move through a list, Enter opens the row, r refreshes and
 Esc closes. The prompt footer shows the run's progress and when continuation is paused or
 stopped. Markers use Nerd Font glyphs; set `OMCA_GLYPHS=unicode` or `ascii` in the environment
@@ -180,10 +180,6 @@ pause ("ok, stop here"), and stops after 3 continuations in a row get no tool ca
 with no task changing; your next message resumes it. Press Esc to interrupt as usual. OMCA keeps
 this state in OpenCode's plugin storage, so a plugin reload or a restart picks it up.
 `OMCA_DISABLED_HOOKS=task-continuation` turns it off.
-
-In a background session whose folder is not yet trusted, `task-tools`' `env.set` fails and is
-logged, the guard's git reads fail closed, and the mod's marker and metrics writes fall back to
-plain writes.
 
 **Limits:** A run's final task does refuse to complete until a passing verdict names it, and refuses
 to be deleted or closed as blocked until a verdict of any outcome names it. Completed
@@ -434,9 +430,9 @@ A toast appears when a verification fails and when a run completes. The verifica
 sits on the notification bar under the key `verification-failed`, prefixed `OMCA: `, and a newer
 failure replaces the older one.
 
-OMCA's finished-agent rows, the Agents tab's lanes and agent pages, and the per-turn task rows come
-back after `--resume`, a fork, a rewind and compaction. An agent still running when the session
-exited reads as gone after a resume.
+OMCA's finished-agent rows, the Agents tab's lanes and agent pages come back after `--resume`,
+a fork, a rewind and compaction. The per-turn task rows come back after `--resume`. An agent still
+running when the session exited reads as gone after a resume.
 
 #### Mascots
 
@@ -718,15 +714,21 @@ The [availability table](references.md#where-each-feature-works) lists each feat
 
 ## Troubleshooting
 
-**The `omca` tools are missing.** At session start and at each turn the mod asks Claude Code
-whether the `omca` server is connected. When it is not, at the start or because it stopped partway
-through, the mod writes one line in the transcript and keeps a warning under the prompt, which it
-clears on the first turn after the server connects.
+**The `omca` tools are missing.** At session start the mod asks Claude Code whether the `omca`
+server is connected, and after that it follows Claude Code's own record of the server's state. When
+the server is not connected, at the start or because it stopped partway through, the mod writes one
+line in the transcript and keeps a warning under the prompt, which it clears when Claude Code
+reports the server connected. Where Claude Code reports no server state, the mod asks again at
+each turn.
 Either bun is not on `PATH`: install bun 1.4.2 or later and restart Claude Code (for Desktop and
 VS Code, see above). Or the server failed: the line gives Claude Code's reason, and `/mcp` shows
 the server's state. A failed server is not started again on its own: choose Reconnect in `/mcp`,
 and in `claude -p` runs Claude Code skips it for 15 minutes after a failed start. A server listed
 there as pending approval needs your approval.
+
+**A background session's folder is not trusted yet.** OMCA's task tools are not turned on in it,
+the guard refuses the git commands it cannot check, and the mod's marker and metrics are written
+in place. Trust the folder in an interactive session to turn them on.
 
 **`evidence_log` fails partway through a run.** The server was reconnecting or reloading. Call
 the tool again; do not skip the evidence.
