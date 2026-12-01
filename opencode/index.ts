@@ -110,7 +110,7 @@ async function setup(ctx: Context) {
         agent.mode = "primary"
         agent.hidden = false
         agent.description = "Coordinate specialist agents with a checkout's task list and verification evidence"
-        agent.system = `${data.outputStyle}\n${COORDINATOR}`
+        agent.instructions = { selected: `${data.outputStyle}\n${COORDINATOR}`, unselected: "The OMCA coordinator rules no longer apply." }
         agent.color = "#f97316"
         agent.permissions = [...agent.permissions, ...BUILT_IN_WORKERS.map((resource) => ({ action: "subagent", resource, effect: "deny" as const }))]
         if (!agent.model && models.opus) agent.model = models.opus

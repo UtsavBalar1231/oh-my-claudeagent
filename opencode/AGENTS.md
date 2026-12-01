@@ -72,6 +72,10 @@ record is in memory, so a reload clears it and the check fails open. The `contex
 each `omca-*` worker the open run's name once per session, with the notepad call for workers
 that can write and a report-it line for the read-only ones.
 
+The `omca` coordinator's rules and the output style reach it through the agent's `instructions`,
+not `system`, so it keeps OpenCode's own model-specific prompt and a switch to or from it keeps
+the prompt cache. Other primary agents get the output style from the `context` hook.
+
 Historical evidence, completed tasks, and current-checkout verification are different states.
 
 Run `just test-opencode` for adapter tests and `just ci` before claiming the change

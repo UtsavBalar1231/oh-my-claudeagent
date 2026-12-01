@@ -14,6 +14,8 @@ let EXPLORER: string
 let EXECUTOR: string
 let EVIDENCE: string
 let HANDOFF: string
+const COORDINATOR_RULE = "Coordinate work through OpenCode's native subagent tool."
+const OPENCODE_PROMPT = "You are an AI agent running in OpenCode, a coding agent harness."
 const VISIBLE_OMCA_TOOLS = [
   "omca_ast_dump_tree", "omca_ast_find_rule", "omca_ast_replace", "omca_ast_search", "omca_ast_test_rule",
   "omca_evidence_log", "omca_evidence_read", "omca_file_read",
@@ -386,5 +388,24 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
       const child = observed.find((request) => system(request).includes(EXECUTOR) && request.messages?.at(-1)?.role === "user")
       verify(child !== undefined && lastText(child) === expected, `${agent}: multiline delegation changed before reaching the child`)
     }
+  }, SLOW)
+
+  test("coordinator: omca keeps OpenCode's own system prompt and receives its rules as instructions", async () => {
+    const start = requests().length
+    await run("warm-up", "omca")
+    const observed = requests().slice(start).filter((request) => !worker(request))
+    const omca = observed.filter((request) => system(request).includes(COORDINATOR_RULE))
+    verify(omca.length > 0, "coordinator: no omca request carried the coordinator rules")
+    for (const request of omca) {
+      const text = system(request)
+      verify(text.startsWith(OPENCODE_PROMPT), "coordinator: omca's system prompt does not begin with OpenCode's own")
+      verify(text.indexOf(COORDINATOR_RULE) > OPENCODE_PROMPT.length, "coordinator: the coordinator rules do not follow OpenCode's own prompt")
+      verify(text.includes(EVIDENCE), "coordinator: the output style did not reach omca with its instructions")
+    }
+    const buildStart = requests().length
+    await run("warm-up", "build")
+    const build = requests().slice(buildStart).filter((request) => request.tools != null && !worker(request))
+    verify(build.length > 0, "coordinator: no build request followed")
+    verify(!build.some((request) => system(request).includes(COORDINATOR_RULE)), "coordinator: a build request carried the coordinator rules")
   }, SLOW)
 })
