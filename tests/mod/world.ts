@@ -83,6 +83,7 @@ export type World = {
   surfaces: RenderSurface[];
   invalidations: number;
   toasts: string[];
+  toastOptions: { timeoutMs?: number; place?: string; key?: string; priority?: string }[];
   /** Why `ui.blit` refuses, as the engine says it for an Image that draws its alt, for every source or by source; undefined takes every blit. */
   blitDeny: string | ((source: unknown) => string | undefined) | undefined;
   /** The stable code a refused blit carries beside its `deny`, as `tmux-passthrough` for tmux holding pictures back. */
@@ -157,6 +158,7 @@ export function world(
     tools: ["Bash", "TaskCreate", "TaskUpdate"],
     invalidations: 0,
     toasts: [],
+    toastOptions: [],
     blitDeny: undefined,
     blitFix: undefined,
     blits: [],
@@ -253,7 +255,7 @@ export function world(
     w.invalidations += 1;
     return next(e);
   });
-  on("ui.toast", (_$, e) => (w.toasts.push(e.text), { value: undefined }));
+  on("ui.toast", (_$, e) => (w.toasts.push(e.text), w.toastOptions.push({ timeoutMs: e.timeoutMs, place: e.place, key: e.key, priority: e.priority }), { value: undefined }));
   on("ui.blit", (_$, e) => {
     const raster = "cells" in e ? e : undefined;
     w.blits.push({ requestId: e.requestId, key: e.key, cells: raster?.cells, columns: raster?.columns, rows: raster?.rows });
