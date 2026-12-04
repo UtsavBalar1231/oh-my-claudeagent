@@ -14,7 +14,6 @@ export type Session = {
   stampedAt?: number;
   verifications?: Map<string, Verification>;
   isGuided?: boolean;
-  isTitleChecked?: boolean;
   isModChecked?: boolean;
   promptAt?: number;
   compactedAt?: number;

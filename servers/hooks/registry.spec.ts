@@ -71,7 +71,7 @@ describe("hooks.json against the registry", () => {
     PreToolUse: ["tool_name", "tool_input"],
     PostToolUse: ["agent_id", "agent_type", "tool_name", "tool_input", "tool_response"],
     PostToolUseFailure: ["agent_id", "tool_name", "tool_input", "error", "duration_ms"],
-    UserPromptSubmit: ["agent_id", "prompt", "session_title"],
+    UserPromptSubmit: ["agent_id", "prompt"],
     UserPromptExpansion: ["command_name"],
     SubagentStart: ["agent_type"],
     TaskCompleted: ["agent_id", "task_id"],

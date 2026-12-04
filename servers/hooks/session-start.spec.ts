@@ -58,6 +58,9 @@ const start = (sessionId: string, source: string, root: string): Promise<unknown
 const firstPrompt = (sessionId: string, root: string): Promise<unknown> =>
   dispatch({ event: "UserPromptSubmit", session_id: sessionId, cwd: root, prompt: "go" }, root, NOW);
 
+const takeRun = (sessionId: string, root: string): Promise<unknown> =>
+  dispatch({ event: "PostToolUse", session_id: sessionId, cwd: root, tool_name: "TaskUpdate", tool_input: { taskId: "2", status: "in_progress" } }, root, NOW);
+
 const context = (text: string) => ({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text } });
 
 describe("compaction", () => {
@@ -65,7 +68,15 @@ describe("compaction", () => {
     const root = project();
     const id = crypto.randomUUID();
     writeRun(id);
+    await takeRun(id, root);
     expect(await start(id, "compact", root)).toEqual(context(`${TEMPLATE}\nSession ${id}\n[ACTIVE RUN] hello-run: 1 open, next #2 Say hello\n${NOTEPAD}`));
+  });
+
+  test("SessionStart for compact in a session that never started or closed a task names no run", async () => {
+    const root = project();
+    const id = crypto.randomUUID();
+    writeRun(id);
+    expect(await start(id, "compact", root)).toEqual(context(`${TEMPLATE}\nSession ${id}`));
   });
 
   test("SessionStart for compact with no run re-injects the template and the session id", async () => {

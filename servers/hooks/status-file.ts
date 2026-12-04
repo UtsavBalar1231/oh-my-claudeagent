@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type NativeTask, parseTask, runState, taskListDir, taskListIdFor, withHistory } from "../../src/core/native-tasks.ts";
+import { type NativeTask, parseTask, runState, taskListDir, withHistory } from "../../src/core/native-tasks.ts";
 import { LEDGER, statusPath as sessionStatusPath } from "../../src/core/omca-paths.ts";
 import { configDir, toPlatform } from "../../src/core/path.ts";
 import { isSafeId } from "../../src/core/session-id.ts";
@@ -65,18 +65,15 @@ export function latestMarker(root: string, sessionId: string, after = -Infinity)
 /** When the mod last marked the session, or undefined when it never has. */
 export const markerWrittenAt = (root: string, sessionId: string, after = -Infinity): number | undefined => writtenAtOf(latestMarker(root, sessionId, after));
 
-export type ReadOptions = { atPrompt?: boolean };
-
-function taskListIdOf(root: string, sessionId: string, atPrompt: boolean): string {
+function taskListIdOf(root: string, sessionId: string): string {
   let marker: Record<string, unknown> | undefined;
   try {
     marker = latestMarker(root, sessionId);
   } catch (error) {
     console.error(`omca: could not read the mod marker of session ${sessionId}:`, error);
   }
-  // With no marker, a prompt is a session's first, as after `/clear`: the mod is about to name the list as it always does.
-  // On any later event the mod is not running, and the client keeps tasks under the session id.
-  if (marker === undefined) return process.env.CLAUDE_CODE_TASK_LIST_ID || (atPrompt ? taskListIdFor(root) : sessionId);
+  // With no marker the mod is not running, and the client keeps tasks under the session id.
+  if (marker === undefined) return process.env.CLAUDE_CODE_TASK_LIST_ID || sessionId;
   const named = marker.task_list;
   return typeof named === "string" && named !== "" ? named : sessionId;
 }
@@ -87,8 +84,8 @@ export type TaskList = { id: string; tasks: NativeTask[] };
  * The session's native task list and its tasks in id order, as `runState` needs them. The client deletes a
  * finished list on its own, so a missing directory is an empty list and a file gone or torn mid-read is skipped.
  */
-export function readTaskList(root: string, sessionId: string, { atPrompt = false }: ReadOptions = {}): TaskList {
-  const id = taskListIdOf(root, sessionId, atPrompt);
+export function readTaskList(root: string, sessionId: string): TaskList {
+  const id = taskListIdOf(root, sessionId);
   const config = configDir(process.env);
   if (config === undefined) return { id, tasks: [] };
   const dir = taskListDir(toPlatform(process.platform), config, id);
@@ -111,16 +108,20 @@ export function readTaskList(root: string, sessionId: string, { atPrompt = false
   return { id, tasks: withHistory([], tasks) };
 }
 
-export const readTasks = (root: string, sessionId: string, options: ReadOptions = {}): NativeTask[] => readTaskList(root, sessionId, options).tasks;
+export const readTasks = (root: string, sessionId: string): NativeTask[] => readTaskList(root, sessionId).tasks;
 
 export type OpenRun = { name: string; open: readonly NativeTask[]; next: NativeTask };
 
 /** The session's run while it has tasks still to do. Every open task may wait on another, and `next` then names the first. */
-export function readOpenRun(root: string, sessionId: string, options: ReadOptions = {}): OpenRun | undefined {
-  const run = runState(readTasks(root, sessionId, options));
+export function readOpenRun(root: string, sessionId: string): OpenRun | undefined {
+  const run = runState(readTasks(root, sessionId));
   const next = run?.next ?? run?.open[0];
   return run === undefined || next === undefined ? undefined : { name: run.name, open: run.open, next };
 }
+
+/** The open run of a session that took it on by starting or closing a task: a checkout's sessions share one list, so another session's run is not this one's. */
+export const takenRun = (root: string, session: Session | undefined): OpenRun | undefined =>
+  session?.hasTouchedTask === true ? readOpenRun(root, session.id) : undefined;
 
 export const seconds = (ms: number): number => Math.floor(ms / 1000);
 
