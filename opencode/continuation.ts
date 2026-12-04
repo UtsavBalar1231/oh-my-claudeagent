@@ -1,5 +1,6 @@
 import { isHookDisabled } from "../src/core/kill-switch.ts"
 import { type NativeTask, runState } from "../src/core/native-tasks.ts"
+import { ownTasks } from "../src/core/run-line.ts"
 import { isPauseRequest } from "../src/core/stop-ledger.ts"
 import { isRecord } from "../src/core/tool-input.ts"
 import { holds } from "./rpc.ts"
@@ -32,7 +33,7 @@ export interface ContinuationHost {
 
 export type ContinuationStatus = { state: "off" | "on" | "paused" | "stopped"; reason: string }
 
-type Armed = { root: string; rounds: number; stalls: number; signature: string; paused: boolean; heard: boolean; stopped: string | null }
+type Armed = { root: string; runs: string[]; rounds: number; stalls: number; signature: string; paused: boolean; heard: boolean; stopped: string | null }
 type Job = { readonly kind: string; readonly sessionID: string; readonly command?: string }
 
 const switchedOff = () => {
@@ -42,7 +43,7 @@ const switchedOff = () => {
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 200)
 const usedTool = (message: Message) => message.type === "assistant" && (message.content ?? []).some((part) => part.type === "tool")
 const isArmed = (value: unknown): value is Armed =>
-  isRecord(value) && typeof value.root === "string" && typeof value.rounds === "number" && typeof value.stalls === "number" &&
+  isRecord(value) && typeof value.root === "string" && Array.isArray(value.runs) && value.runs.every((name) => typeof name === "string") && typeof value.rounds === "number" && typeof value.stalls === "number" &&
   typeof value.signature === "string" && typeof value.paused === "boolean" && typeof value.heard === "boolean" &&
   (value.stopped === null || typeof value.stopped === "string")
 
@@ -51,8 +52,9 @@ export function nudge(run: string, open: number, next: NativeTask): string {
 }
 
 /**
- * Keeps the coordinator working while its run has open tasks. A session takes the run on by
- * creating a task or starting or completing one; only that top-level omca session is continued.
+ * Keeps the coordinator working while a run it took on has open tasks. A session takes a run on by
+ * creating a task of it or starting or completing one; only that top-level omca session is continued,
+ * and only into the runs it took on, never another session's run on the same list.
  * Each record is kept in plugin storage as well, so a plugin reload or restart picks it up.
  */
 export function createContinuation(host: ContinuationHost) {
@@ -75,7 +77,7 @@ export function createContinuation(host: ContinuationHost) {
   async function decide(sessionID: string, armed: Armed): Promise<void> {
     const session = await host.session(sessionID)
     if (session.parentID !== undefined || session.agent !== "omca" || host.rootOf(session.location.directory) !== armed.root) return await disarm(sessionID)
-    const tasks = host.tasks(armed.root)
+    const tasks = ownTasks(host.tasks(armed.root), armed.runs)
     const run = runState(tasks)
     const next = run?.next ?? run?.open[0]
     if (run === undefined || next === undefined) {
@@ -127,15 +129,31 @@ export function createContinuation(host: ContinuationHost) {
   }
 
   return {
-    async touch(sessionID: string, root: string): Promise<void> {
+    async touch(sessionID: string, root: string, run: string): Promise<void> {
+      if (run === "") return
       try {
         const armed = await armedFor(sessionID)
-        if (armed?.root === root && armed.stopped === null) return
-        const fresh: Armed = { root, rounds: 0, stalls: 0, signature: "", paused: false, heard: false, stopped: null }
+        if (armed?.root === root && armed.stopped === null) {
+          if (armed.runs.includes(run)) return
+          armed.runs.push(run)
+          return await host.save(sessionID, armed)
+        }
+        const kept = armed?.root === root ? armed.runs.filter((name) => name !== run) : []
+        const fresh: Armed = { root, runs: [...kept, run], rounds: 0, stalls: 0, signature: "", paused: false, heard: false, stopped: null }
         sessions.set(sessionID, fresh)
         await host.save(sessionID, fresh)
       } catch (error) {
         console.error("omca: could not store that this session took the run on", error)
+      }
+    },
+
+    /** The runs the session took on, until they have all finished, whatever the kill switch says: the footer and the workers' run note follow them. */
+    async takenRuns(sessionID: string): Promise<readonly string[]> {
+      try {
+        return (await armedFor(sessionID))?.runs ?? []
+      } catch (error) {
+        console.error("omca: could not read which runs this session took on", error)
+        return []
       }
     },
 

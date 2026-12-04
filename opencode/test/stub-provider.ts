@@ -26,7 +26,8 @@ const SCENARIOS: Record<string, { tool: string; args: Json }> = {
   "task-close-final": { tool: "omca_task_update", args: { taskId: "2", status: "completed" } },
   "task-verdict": { tool: "omca_evidence_log", args: { evidence_type: "final_verification", command: "stub review", exit_code: 0, output_snippet: "COMPLETE", task_id: "2" } },
   "task-first-done": { tool: "omca_task_update", args: { taskId: "1", status: "completed" } },
-  "task-worker": { tool: "subagent", args: { agent: "omca-executor", description: "task worker", prompt: "OMCA-SCENARIO:task-first-done" } },
+  "task-first-start": { tool: "omca_task_update", args: { taskId: "1", status: "in_progress" } },
+  "task-handoff": { tool: "subagent", args: { agent: "omca-executor", description: "task worker", prompt: "OMCA-SCENARIO:task-first-done" } },
   "write-file": { tool: "write", args: { path: "explored.txt", content: "explored\n" } },
   "check-background": { tool: "shell", args: { command: "sleep 5; bun test --help; echo OMCA-BACKGROUND-DONE", timeout: 1000 } },
   "sleep-background": { tool: "shell", args: { command: "sleep 5; echo OMCA-BACKGROUND-DONE", timeout: 1000 } },
@@ -39,6 +40,7 @@ const SEQUENCES: Record<string, string[]> = {
   "task-check-logged": ["task-create", "failing-check", "check-logged", "task-complete-created"],
   "task-check-background": ["task-create", "check-background"],
   "task-sleep-background": ["task-create", "sleep-background"],
+  "task-worker": ["task-first-start", "task-handoff"],
 }
 const SUBAGENT_ID = "omca-explorer"
 

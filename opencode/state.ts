@@ -5,6 +5,7 @@ import { entriesOf, namesTask, readLedger, treeMovedSince, type Evidence } from 
 import { type NativeTask, parseTask, runState } from "../src/core/native-tasks.ts";
 import { NOTEPAD_SECTIONS, parseEntries, toPlanName } from "../src/core/notepad.ts";
 import { LEDGER } from "../src/core/omca-paths.ts";
+import { ownTasks } from "../src/core/run-line.ts";
 import { redact } from "../src/core/visual.ts";
 import { hasCode, projectRoot } from "../servers/io.ts";
 import type { ContinuationStatus } from "./continuation.ts";
@@ -22,6 +23,8 @@ export interface Snapshot {
   notepads: Array<{ section: string; content: string }>;
   health: Array<{ name: string; state: "ok" | "warning" | "error"; detail: string }>;
   continuation: ContinuationStatus;
+  /** Whether this session, or the coordinator that started it, took the run on; the prompt footer counts the run only then. */
+  isRunTaken: boolean;
 }
 
 export const TASKS_DIR = ".omca/state/tasks";
@@ -140,10 +143,13 @@ function evidenceVerdict(entries: Evidence[], run: Run | null): Snapshot["eviden
   return "historical";
 }
 
-/** `expectedRun` is the run whose notepads were approved; a list that moved to another run since is refused. */
-export function readSnapshot(directory: string, sessionID: string, expectedRun?: string | null): Snapshot {
+/**
+ * `expectedRun` is the run whose notepads were approved; a list that moved to another run since is refused.
+ * `runs` limits the run shown to those names, for a session that took them on.
+ */
+export function readSnapshot(directory: string, sessionID: string, expectedRun?: string | null, runs?: readonly string[]): Snapshot {
   const snapshot: Snapshot = {
-    directory, sessionID, run: null, evidence: { entries: [], verdict: "missing" }, notepads: [], continuation: { state: "off", reason: "" },
+    directory, sessionID, run: null, evidence: { entries: [], verdict: "missing" }, notepads: [], continuation: { state: "off", reason: "" }, isRunTaken: false,
     health: [{ name: "verification", state: "warning", detail: "Native server-authored verification provenance is not supported yet; ledger successes are historical, not verified." }],
   };
   const report = (name: string, state: Snapshot["health"][number]["state"], detail: string): void => { snapshot.health.push({ name, state, detail: redact(detail, homedir(), "<masked>").text }); };
@@ -157,7 +163,7 @@ export function readSnapshot(directory: string, sessionID: string, expectedRun?:
   }
   try {
     const { tasks, unreadable } = readTaskFiles(root);
-    const run = currentRun(tasks);
+    const run = currentRun(runs === undefined ? tasks : ownTasks(tasks, runs));
     if (expectedRun !== undefined && (run?.name ?? null) !== expectedRun) throw new Error("The task list changed during inspection; refresh before reading it");
     snapshot.run = run;
     if (unreadable > 0) report("tasks", "warning", `${unreadable} task files could not be read`);

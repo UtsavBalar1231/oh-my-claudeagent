@@ -80,12 +80,6 @@ describe.skipIf(!opencodeBin || !tmux || process.platform === "win32")("native O
       const serverFailures = fixture!.server.log().split("\n").filter((line) => /WARN|ERROR|failed.*plugin/i.test(line)).slice(-5)
       return `Client: ${failures.join("\n") || "No plugin warning logged"}\nServer: ${serverFailures.join("\n") || "No plugin warning logged"}\n${capture()}`
     }
-    try {
-      await until("installed package TUI footer loaded", 15_000, async () => capture().includes("OMCA 0/3 ⊗ 1"), diagnostics)
-    } catch (error) {
-      console.error(diagnostics())
-      throw error
-    }
     const openPanel = async () => {
       send("-l", "/omca")
       await until("slash completion listed", 10_000, async () => capture().includes("Open OMCA overview"), capture)
@@ -100,7 +94,12 @@ describe.skipIf(!opencodeBin || !tmux || process.platform === "win32")("native O
         return false
       }, capture)
     }
-    await openPanel()
+    try {
+      await openPanel()
+    } catch (error) {
+      console.error(diagnostics())
+      throw error
+    }
     await until("Tasks tab", 5_000, async () => capture().includes("0/3 done · 1 blocked"), capture)
     const tasks = capture()
     for (const text of ["OMCA · work", "│ Next #1 First task", "Ready 2", "○ #1 First task", "○ #2 Second task", "Blocked 1", "⊗ #3 Stuck task", "no access", "escape close", "enter open", "↑↓ move", "1-5 tabs"]) expect(tasks).toContain(text)
@@ -135,6 +134,8 @@ describe.skipIf(!opencodeBin || !tmux || process.platform === "win32")("native O
     terminal("resize-window", "-t", "omca", "-x", "80", "-y", "32")
     send("Escape")
     await until("panel closed", 5_000, async () => !capture().includes("Server health"), capture)
+    // The run was written to the list, not taken on by this session, so its footer counts nothing until the session's own task call.
+    expect(capture()).not.toContain("OMCA 0/3")
     const paused = await fixture.server.api("POST", `/api/session/${fixture.sessionID}/prompt`, fixture.ws, { text: "OMCA-SCENARIO:task-first-done\nPause here." })
     expect(paused.status, paused.text).toBeLessThan(400)
     await until("footer reflects the changed list and the held continuation with the panel closed", 20_000, async () => capture().includes("OMCA 1/3 ⊗ 1 paused"), capture)

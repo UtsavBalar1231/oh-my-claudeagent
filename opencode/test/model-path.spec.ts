@@ -279,7 +279,7 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     verify(childRequests.every((request) => !toolNames(request).some((name) => ["omca_task_create", "omca_task_update"].includes(name))), "tasks: a worker was offered a task writer")
     verify(childRequests.every((request) => toolNames(request).includes("omca_task_list")), "tasks: a worker cannot read the list")
     verify(childRequests.every((request) => system(request).includes('[ACTIVE RUN] stub-run. Record discoveries with omca_notepad_write, plan_name "stub-run"')), "tasks: a worker was not told the run's name for its notes")
-    verify(task("1").status === "pending", "tasks: a worker changed the list")
+    verify(task("1").status === "in_progress", "tasks: a worker changed the list")
 
     const refused = requests().length
     await inOmca("task-close-final")

@@ -8,6 +8,7 @@ import { isOlder, parseVersion } from "../src/core/doctor-checks.ts"
 import { LEDGER } from "../src/core/omca-paths.ts"
 import { runState } from "../src/core/native-tasks.ts"
 import { NOTEPAD_SECTIONS, toPlanName } from "../src/core/notepad.ts"
+import { ownTasks } from "../src/core/run-line.ts"
 import { projectRoot } from "../servers/io.ts"
 import { AUTOMATION_TOOLS, checkAgentTool, checkDelegation, checkEdit, checkShell, type GuardResult, HOST_MUTATORS, MEDIA_TOOLS } from "./guard.ts"
 import { generate, parseModelRef } from "./lib.ts"
@@ -143,11 +144,15 @@ async function setup(ctx: Context) {
     save: (sessionID, record) => record === undefined ? ctx.storage.remove(`continuation/${sessionID}`) : ctx.storage.set(`continuation/${sessionID}`, record),
   })
   const checks = createChecks()
+  // A checkout's sessions share its task list, so a run is a session's once it, or the coordinator that started it, took it on.
+  const takenRuns = (session: { readonly parentID?: string | undefined }, sessionID: string) => continuation.takenRuns(session.parentID ?? sessionID)
   const runNotes = new Map<string, string | null>()
   async function runNote(sessionID: string, agent: string): Promise<string | null> {
     const held = runNotes.get(sessionID)
     if (held !== undefined) return held
-    const run = runState(readTaskFiles(rootOf((await sessionAt(sessionID)).location.directory)).tasks)
+    const session = await sessionAt(sessionID)
+    const names = await takenRuns(session, sessionID)
+    const run = names.length === 0 ? undefined : runState(ownTasks(readTaskFiles(rootOf(session.location.directory)).tasks, names))
     const note = run === undefined ? null
       : READ_ONLY_AGENTS.has(agent) ? `[ACTIVE RUN] ${run.name}. Put discoveries, issues and decisions in your report for the coordinator to record; do not call omca_notepad_write.`
       : `[ACTIVE RUN] ${run.name}. Record discoveries with omca_notepad_write, plan_name "${run.name}", in the section learnings, issues, decisions or problems.`
@@ -160,9 +165,14 @@ async function setup(ctx: Context) {
     const { directory, root: owner } = scope
     if (realpathSync(owner) !== realpathSync(projectRoot(ctx.location.directory))) throw new Error("omca: session moved to another checkout; reopen OMCA at its current location")
     await scope.paths("read", [join(owner, TASKS_DIR), join(owner, LEDGER)], true)
+    const names = await takenRuns(session, sessionID)
     let run
+    let taken
     try {
-      run = currentRun(readTaskFiles(owner).tasks)
+      const tasks = readTaskFiles(owner).tasks
+      const own = ownTasks(tasks, names)
+      taken = (runState(own)?.open.length ?? 0) > 0
+      run = currentRun(taken ? own : tasks)
     } catch {
       await scope.current()
       return readSnapshot(directory, sessionID)
@@ -172,12 +182,13 @@ async function setup(ctx: Context) {
       await scope.paths("read", NOTEPAD_SECTIONS.map((section) => join(pad, `${section}.md`)), true)
     }
     await scope.current()
-    return readSnapshot(directory, sessionID, run?.name ?? null)
+    return { ...readSnapshot(directory, sessionID, run?.name ?? null, taken ? names : undefined), isRunTaken: taken }
   }
   const rpc = await ctx.rpc.register(Omca, {
     snapshot: async (input, context) => {
       const { sessionID } = input as { sessionID: string }
-      return { ...(await snapshotFor(sessionID, context.signal)), continuation: await continuation.status(sessionID) }
+      const snapshot = await snapshotFor(sessionID, context.signal)
+      return { ...snapshot, continuation: await continuation.status(sessionID) }
     },
   })
   async function changed(sessionID: string) {

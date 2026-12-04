@@ -385,9 +385,10 @@ var Omca = Rpc.define({
             },
             required: ["state", "reason"],
             additionalProperties: false
-          }
+          },
+          isRunTaken: { type: "boolean" }
         },
-        required: ["sessionID", "directory", "run", "evidence", "notepads", "health", "continuation"],
+        required: ["sessionID", "directory", "run", "evidence", "notepads", "health", "continuation", "isRunTaken"],
         additionalProperties: false
       }
     }
@@ -2112,7 +2113,7 @@ var tui_default = Plugin.define({
         if (!props.sessionID || props.mode !== "normal" || !props.showDetails)
           return;
         const value = state(props.sessionID)?.value;
-        return value?.run ? footerStatus(value.run.tasks, value.continuation, g) : undefined;
+        return value?.run && value.isRunTaken ? footerStatus(value.run.tasks, value.continuation, g) : undefined;
       };
       return _$createComponent2(Show2, {
         get when() {
