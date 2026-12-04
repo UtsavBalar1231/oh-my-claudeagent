@@ -130,7 +130,7 @@ When the server starts, and in OpenCode before each `omca_evidence_log` append, 
 
 ### What the gates accept
 
-- **Task continuation gate.** A session that touched a task cannot stop while its run has an open task, the final task included.
+- **Task continuation gate.** A session that took a run on, by starting or closing one of its tasks, cannot stop while that run has an open task, the final task included.
 - **Later code changes.** No gate reads `tree`. The Evidence tab shows a passing verdict as stale once a later entry carries a different `tree`, OpenCode's panel does the same, and at Stop a completion claim over a verdict whose `tree` differs from the working directory shows the user a message.
 - **TaskCompleted.** Completing a run's final task is refused until the ledger holds the passing `final_verification` entry for it. A missing ledger counts as no evidence, and a ledger the reader refuses blocks with a message. For any task, when the session ran a verification command within the last hour, the ledger must have been modified at or after the time that command finished, give or take 2 seconds, and must hold at least one well-formed entry. A malformed entry beside a good one does not block.
 

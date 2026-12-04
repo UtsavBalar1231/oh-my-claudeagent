@@ -144,17 +144,20 @@ list, so a new session picks up an open run. Stopping is OpenCode's own interrup
 the tasks stay. Each worktree has its own list. Only the OMCA coordinator changes the
 list: Build, Plan and child agents can read it. As on Claude Code, the coordinator cannot
 complete a task while its own last test, build or lint command has no `omca_evidence_log`
-after it; `OMCA_DISABLED_HOOKS=task-completed` turns that check off. OMCA's workers are told
-the open run's name, so their notes land in its notepad. List reads refuse a task file over
-256 KiB or a list over 1,000 tasks. Dashboard snapshots refuse state files over 4 MiB
-rather than allocating unbounded inputs.
+after it; `OMCA_DISABLED_HOOKS=task-completed` turns that check off. A coordinator takes a run
+on when it creates, starts or completes one of the run's tasks, or closes one as blocked. Its
+workers are then told that run's name, so their notes land in its notepad, and its continuation
+and prompt footer follow that run until it finishes. A session that has not taken the run on
+neither continues it nor shows it in its footer, and its workers are not told the run's name.
+List reads refuse a task file over 256 KiB or a list over 1,000 tasks. Dashboard snapshots
+refuse state files over 4 MiB rather than allocating unbounded inputs.
 
 The panel has five tabs, on keys 1 to 5: Tasks (the run, whether it continues, the next task,
 the session's running background jobs while a run is open, and recent checks; when the
 continuation waits on a job, it says so), Agents (native child sessions; selecting one opens it), Evidence, Notepad
 and Doctor. Up and down or j and k move through a list, Enter opens the row, r refreshes and
-Esc closes. The prompt footer shows the run's progress and when continuation is paused or
-stopped. Markers use Nerd Font glyphs; set `OMCA_GLYPHS=unicode` or `ascii` in the environment
+Esc closes. In a session that took the run on, the prompt footer shows the run's progress and
+when continuation is paused or stopped. Markers use Nerd Font glyphs; set `OMCA_GLYPHS=unicode` or `ascii` in the environment
 OpenCode starts with when the terminal font has none. The interface uses the current theme and
 leaves native tabs, the composer and permission prompts in place. Headless clients use the
 same tools without the panel.
@@ -224,7 +227,14 @@ A run lives in Claude Code's task list, not in the plan file. At session start O
 `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` and `CLAUDE_CODE_TASK_LIST_ID` when nothing has set them, with
 one list for each checkout, so the tasks outlive `/clear` and a new session in the same checkout
 can pick the run up with `/oh-my-claudeagent:start-work`. Set `CLAUDE_CODE_TASK_LIST_ID` yourself
-to use another list.
+to use another list. A run belongs to the conversation that took it on. The band and the task rows
+follow a run once one of the conversation's own task calls created or updated one of its tasks,
+and the run context OMCA gives the model and its subagents, and the stop that keeps the session
+working, follow a run once one of the session's own task calls started or closed one of its tasks.
+The server keeps those run names across `--resume`, a plugin reload and an MCP reconnect, and a
+session answers only for them, not for another run on the same list. A new session in the checkout
+shows none of them for an open run until `/oh-my-claudeagent:start-work` takes it on; `/tasklist`
+lists every task on the list.
 
 Run `/oh-my-claudeagent:start-work`. The session reads the run's tasks, hands each open task to
 an executor agent (in parallel where `blockedBy` allows it), records a verification for each,
@@ -325,11 +335,12 @@ the work happens:
   `follow-up · <size>`. After a reload or `--resume` the header shows the size alone. `ctrl+o`
   draws the same row, and `OMCA_DISABLED_HOOKS=brief-rows` turns it off.
 - **A turn that changed a run.** Claude Code draws nothing for its task tools, so under the turn
-  line of a turn that created or updated a run's tasks OMCA adds one row: the run's name, done of
-  total, then only that turn's changes, each with its mark: `+26 tasks`, `✓ #5` completed,
-  `◐ #6 #7` started, `⊗ #8 blocked` closed as blocked and `◆ final done`, then `/tasklist`. A list
-  names three ids, then how many more. As the window narrows, whole parts leave from the end; the
-  run's name and the ids are never cut. A subagent's turn adds no row.
+  line of a turn that created or updated tasks of a run the conversation took on, OMCA adds one
+  row: the run's name, done of total, then only that turn's changes, each with its mark:
+  `+26 tasks`, `✓ #5` completed, `◐ #6 #7` started, `⊗ #8 blocked` closed as blocked and
+  `◆ final done`, then `/tasklist`. A list names three ids, then how many more. As the window
+  narrows, whole parts leave from the end; the run's name and the ids are never cut. A subagent's
+  turn adds no row.
 - **A call OMCA refused or held.** In the normal view, a refusal OMCA issues draws as a row of its
   own in place of Claude Code's error text, which names every plugin with a check hook:
   - `OMCA guard refused · <title>`, with what to do instead beneath it, for a command the guard
@@ -361,8 +372,9 @@ the next group of agents takes back one still held. `OMCA_DISABLED_HOOKS=notify`
 
 ### The band
 
-The band sits above the prompt. While a run has open tasks, its line names the run with a short
-progress bar, done of total, the running tasks and how many were closed as blocked, as in
+The band sits above the prompt. While a run this conversation took on has open tasks, its line
+names the run with a short progress bar, done of total, the running tasks and how many were closed
+as blocked, as in
 `◆ dotman-rewrite ━━━━────────── 5/27 · ◐ #6 #7 · ⊗ 1`. As the band narrows, that line drops the
 bar, then the running tasks, then the blocked count. A line also appears when the session status
 file cannot be read. With neither, the band draws nothing. A verification run's logged or unlogged
@@ -434,8 +446,9 @@ A toast appears when a verification fails. It sits on the notification bar under
 failure replaces the older one.
 
 OMCA's finished-agent rows, the Agents tab's lanes and agent pages come back after `--resume`,
-a fork, a rewind and compaction. The per-turn task rows come back after `--resume`. An agent still
-running when the session exited reads as gone after a resume.
+a fork, a rewind and compaction. The per-turn task rows, and which runs the conversation took on,
+come back after `--resume`. An agent still running when the session exited reads as gone after a
+resume.
 
 #### Mascots
 

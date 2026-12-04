@@ -192,10 +192,10 @@ rejects every `model.*` call, `http.fetch` and `store.*`.
 
 | Event | Matcher | Handlers |
 | --- | --- | --- |
-| `SessionStart` | `clear`, `compact` | `session-start`: after the main conversation compacts, re-injects the guidance and the run's next task, and stays silent when a subagent compacts; after `/clear`, hands the guidance to the next prompt |
-| `UserPromptSubmit` | any | `mod-notice` (on the launch session's first prompt, a message when the mod is not running), `guidance` (first prompt: guidance, session id, the open run, and the session title `OMCA: <run>`), `keyword-detector` |
+| `SessionStart` | `clear`, `compact` | `session-start`: after the main conversation compacts, re-injects the guidance and, once the session has started or closed a task, the run's next task, and stays silent when a subagent compacts; after `/clear`, hands the guidance to the next prompt |
+| `UserPromptSubmit` | any | `mod-notice` (on the launch session's first prompt, a message when the mod is not running), `guidance` (first prompt: guidance and session id), `keyword-detector` |
 | `UserPromptExpansion` | any | `guidance`, `slash-mode-detector` |
-| `SubagentStart` | any | `subagent-context`: protocol, date, output contract and run context for each subagent |
+| `SubagentStart` | any | `subagent-context`: protocol, date, output contract for each subagent, and the run context once the session has started or closed a task |
 | `PreToolUse` | `Write`, `Edit`, `TaskUpdate`, `SubagentHandback` | `final-task-guard` (on `TaskUpdate`), `comment-gate`, `empty-task-response` (on `SubagentHandback`). A failed or slow call lets the tool run (`onFailure: "continue"`), in Code Mode too |
 | `PostToolUse` | `Read`, `Write`, `Edit`, `Bash`, `PowerShell`, `TaskCreate`, `TaskUpdate`, `evidence_log` | `verification-recorder`, `context-injector`, `task-touch` |
 | `PostToolUseFailure` | any | `failure-recovery`: advice on a failed call, and a stuck-loop note from a tool's third failure in five minutes; `verification-recorder`, for a verification that ran and exited non-zero |
@@ -333,7 +333,7 @@ OMCA keeps its state in the project's `.omca/` directory, which it gitignores ex
 | --- | --- | --- |
 | `.omca/evidence/verification-evidence.json` | `evidence_log` | The append-only evidence log. Older entries move to a monthly archive file when it grows past 1 MiB or 1,000 entries |
 | `.omca/notepads/<plan>/<section>.md` | `notepad_write`, `notepad_compact` | Plan notepads |
-| `.omca/state/session/<session id>.json` | the server | The last hook call and the main conversation's last verification command, with whether it logged evidence for it |
+| `.omca/state/session/<session id>.json` | the server | The last hook call, the main conversation's last verification command with whether it logged evidence for it, and `runs`, the names of the runs the session took on |
 | `.omca/state/mod/<session id>.json` | the mod | Proof the mod ran this session, and its options. `health_check` and the first-prompt notice read it from any worktree of the repository |
 | `.omca/metrics/<session id>/<agent id>.json` | the mod | One record per delegation, read by the Stats page |
 | `.omca/logs/file-access.jsonl` | `file_read` | One line per call |

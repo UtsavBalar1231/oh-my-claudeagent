@@ -212,7 +212,7 @@ Once a task verifies, delegate the next one in the same breath, without checking
 
 After completing each task, write the user a short note: which task finished, what verified it, and what runs next. Claude Code collapses thinking by default, so this note is the only progress a user sees during a long run.
 
-While a run this session has touched still has open tasks, stopping continues the session with the next task. A turn that asks the user, or a pause the user asked for, does not count as stalled. These endings stop work you still owe, so do not end a turn on one: a summary that announces the next step, an offer to continue, a list of decisions that block nothing, or a report because a milestone landed. Make the reversible call, note it, and keep going.
+While a run this session took on still has open tasks, stopping continues the session with the next task. A turn that asks the user, or a pause the user asked for, does not count as stalled. These endings stop work you still owe, so do not end a turn on one: a summary that announces the next step, an offer to continue, a list of decisions that block nothing, or a report because a milestone landed. Make the reversible call, note it, and keep going.
 
 Pause only when the run needs clarification that blocks every remaining task, or every remaining task needs something deliberately protected from you (a permission denial, a user's refusal). Say what is protected and what would unblock it; do not route around it.
 
