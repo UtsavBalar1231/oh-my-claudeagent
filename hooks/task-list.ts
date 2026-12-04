@@ -2,6 +2,7 @@ import type { CommandRunResult, RenderElement, Timer } from "claude-code";
 import { namesTask } from "../src/core/evidence.ts";
 import { windowEnd } from "../src/core/list-window.ts";
 import { groupTasks, isOpen, type NativeTask, openBlockers, parseTask, runState, TASK_TOOLS_OFF, type TaskGroup, taskListDir, withHistory } from "../src/core/native-tasks.ts";
+import { isRecord } from "../src/core/tool-input.ts";
 import { arrange, COLUMN_GAP, displayWidth, fitEnd, formatWhen, type Glyphs, glyphs, KEYS, oneLine, padStart, usableColumns, wrapText } from "../src/core/ui-kit.ts";
 import { fitPieces, ON_SURFACE, type Piece, piecesWidth, redact, type ThemeKey, TONE_KEYS, widthTier, wrapPieces } from "../src/core/visual.ts";
 import type { Features, Input } from "./dispatch.ts";
@@ -93,6 +94,17 @@ async function sync(host: Host, forgotten?: string): Promise<void> {
     const next = { tasks, hasTools, isCleared: read.length === 0 && tasks.length > 0, error, list };
     return JSON.stringify(previous) === JSON.stringify(next) ? previous : next;
   });
+}
+
+const createdId = (result: unknown): string | undefined => {
+  const task = isRecord(result) ? result.task : undefined;
+  return isRecord(task) && typeof task.id === "string" ? task.id : undefined;
+};
+
+// A checkout's sessions share one list, so a run is this conversation's only once one of its own task calls wrote one of the run's tasks.
+async function takeRun(host: Host, id: string | undefined): Promise<void> {
+  const run = synced.find((task) => task.id === id)?.run ?? "";
+  if (run !== "") await update(host.state.runs, (runs = []) => (runs.includes(run) ? runs : [...runs, run]));
 }
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -711,8 +723,9 @@ export const taskList: Features = {
   },
   // A completed list is deleted seconds later, so its last state is read as the call that finished it returns.
   "tool.call": {
-    async post(host, e) {
+    async post(host, e, result) {
       await sync(host, e.tool === "TaskUpdate" && e.status === "deleted" ? e.taskId : undefined);
+      await takeRun(host, e.tool === "TaskUpdate" ? e.taskId : createdId(result.result));
       return undefined;
     },
   },

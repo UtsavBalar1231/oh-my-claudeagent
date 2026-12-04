@@ -26,9 +26,12 @@ root, as the `omca` server names its root, so a launch from a subdirectory reads
 
 The mod's only view of planned work is Claude Code's native task list. State is the task files under
 `<config dir>/tasks/<list id>/`; the mod has no plan file format, parser or registry, and it keeps
-OMCA's task view in one pane. The band shows a run line and its Task list button while a run has open
+OMCA's task view in one pane. A checkout's sessions share that list, so the band and `task-rows` follow
+only the runs in the `runs` atom: the runs whose tasks the conversation's own task calls wrote, which
+`task-list` records after each call. The atom lasts with the transcript, so `--resume` brings it back and
+`/clear` starts without it. The band shows a run line and its Task list button while such a run has open
 tasks, with a status file error and nothing else: it carries no verification row. `task-rows`
-writes one transcript row per main turn that changed a run, since Claude Code draws nothing for the task
+writes one transcript row per main turn that changed such a run, since Claude Code draws nothing for the task
 tools' calls. The spinner carries no task facts.
 
 `mod-marker` and `metrics` write through `writeAtomic` in `host.ts`: a `.tmp` file beside the target,

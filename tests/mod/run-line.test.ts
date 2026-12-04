@@ -38,6 +38,7 @@ function setup(on: On, env: Readonly<Record<string, string>> = {}): { w: World; 
   on("turn.complete", (_$, e) => ({ text: e.answer }));
   on("prompt.fill", (_$, e) => (fills.push(e.text), { isFilled: true }));
   on("ui.render", ($, e) => $.ui.resolve(e).Text({ children: [`engine ${e.component}`] }));
+  on("tool.call", (_$, e) => ({ result: e.tool === "TaskCreate" ? { task: { id: "1", subject: "Task 1" } } : {} }) as never);
   on("session.append", (_$, e, next) => {
     appending.rows.push(e.message);
     return appending.deny === undefined ? next(e) : { deny: appending.deny };
@@ -47,11 +48,15 @@ function setup(on: On, env: Readonly<Record<string, string>> = {}): { w: World; 
 
 const start = ($: Engine) => $.session.start({ cwd: POSIX.root, surface: "terminal", isInteractive: true });
 
-async function turn($: Engine, work: () => void = () => {}, agentId?: string): Promise<void> {
+async function turn($: Engine, work: () => void | Promise<void> = () => {}, agentId?: string): Promise<void> {
   await $.turn.start({ text: "go", turnId: "t-1", ...(agentId !== undefined && { agentId }) });
-  work();
+  await work();
   await $.turn.complete({ answer: "done", durationMs: 1, isAborted: false, turnId: "t-1", reason: "answer", ...(agentId !== undefined && { agentId }) });
 }
+
+// The conversation's own task calls, which take their run on; the list is shared with the checkout's other sessions.
+const create = ($: Engine) => $.tool.call({ tool: "TaskCreate", subject: "Task 1", description: "" });
+const update = ($: Engine, taskId: string) => $.tool.call({ tool: "TaskUpdate", taskId });
 
 const dataOf = (row: Row | undefined): unknown => row?.data;
 
@@ -84,7 +89,10 @@ const band = ($: Engine, bodyColumns = 120, view: { agentId?: string } = {}) =>
 test("a turn that creates a run appends one named system row, naming what it created", { plugins: [DRAW] }, async ($, on) => {
   const { w, appending } = setup(on);
   await start($);
-  await turn($, () => put(w, ...[1, 2, 3, 4, 5].map((id) => ({ id: String(id) })), { id: "6", metadata: { final: true } }));
+  await turn($, async () => {
+    put(w, ...[1, 2, 3, 4, 5].map((id) => ({ id: String(id) })), { id: "6", metadata: { final: true } });
+    await create($);
+  });
 
   expect(appending.rows).toEqual([
     {
@@ -107,13 +115,27 @@ test("each turn's row names only what that turn changed, and a turn that changed
   await turn($);
   expect(appending.rows).toEqual([]);
 
-  await turn($, () => put(w, { id: "6", status: "completed" }, { id: "9", status: "in_progress" }));
+  await turn($, async () => {
+    put(w, { id: "6", status: "completed" }, { id: "9", status: "in_progress" });
+    await update($, "9");
+  });
   expect(await rowOf($, dataOf(appending.rows[0]))).toEqual(["◆ dotman-rewrite  6/10 · ✓ #6 · ◐ #9 · /tasklist"]);
 
-  await turn($, () => put(w, { id: "9", status: "in_progress", metadata: { blocked: "needs a decision" } }));
+  await turn($, async () => {
+    put(w, { id: "9", status: "in_progress", metadata: { blocked: "needs a decision" } });
+    await update($, "9");
+  });
   expect(await rowOf($, dataOf(appending.rows[1]))).toEqual(["◆ dotman-rewrite  6/10 · ⊗ #9 blocked · /tasklist"]);
   expect(await rowOf($, dataOf(appending.rows[0]))).toEqual(["◆ dotman-rewrite  6/10 · ✓ #6 · ◐ #9 · /tasklist"]);
   expect(appending.rows).toHaveLength(2);
+});
+
+test("a turn that changes a run this conversation never took on, as another session's, appends nothing", async ($, on) => {
+  const { w, appending } = setup(on);
+  put(w, ...SEEDED);
+  await start($);
+  await turn($, () => put(w, { id: "6", status: "completed" }, { id: "9", status: "in_progress" }));
+  expect(appending.rows).toEqual([]);
 });
 
 test("a subagent's turn appends nothing", async ($, on) => {
@@ -128,21 +150,25 @@ test("the turn that completes the final task says final done", { plugins: [DRAW]
   const { w, appending } = setup(on);
   put(w, ...SEEDED.map((task) => (task.id === "10" ? task : { id: task.id, status: "completed" })));
   await start($);
-  await turn($, () => put(w, { id: "10", status: "completed", metadata: { final: true } }));
+  await turn($, async () => {
+    put(w, { id: "10", status: "completed", metadata: { final: true } });
+    await update($, "10");
+  });
   expect(await rowOf($, dataOf(appending.rows[0]))).toEqual(["◆ dotman-rewrite  10/10 · ◆ final done · /tasklist"]);
 });
 
 test("the row keeps every part at 200 columns and drops whole parts from the end as it narrows", { plugins: [DRAW] }, async ($, on) => {
   const { w, appending } = setup(on);
   await start($);
-  await turn($, () =>
+  await turn($, async () => {
     put(
       w,
       ...Array.from({ length: 26 }, (_, index) => ({ id: String(index + 1), status: index < 5 ? "completed" : index < 7 ? "in_progress" : "pending" })),
       { id: "8", status: "in_progress", metadata: { blocked: "no git" } },
       { id: "27", metadata: { final: true } },
-    ),
-  );
+    );
+    await create($);
+  });
   const data = dataOf(appending.rows[0]);
   expect(appending.rows[0]?.content).toEqual([
     { type: "text", text: "◆ dotman-rewrite  5/27 · +27 tasks · ✓ #1 #2 #3 +2 · ◐ #6 #7 · ⊗ #8 blocked · /tasklist" },
@@ -192,7 +218,10 @@ test("a refused append is logged and the turn goes on", async ($, on) => {
   const { w, appending } = setup(on);
   await start($);
   appending.deny = "a plugin above refused it";
-  await turn($, () => put(w, { id: "1" }));
+  await turn($, async () => {
+    put(w, { id: "1" });
+    await create($);
+  });
   expect(w.logs.some((line) => line.includes("task-rows: the row was refused: a plugin above refused it"))).toBe(true);
 });
 
@@ -200,6 +229,7 @@ test("while a run is open the band shows its line and a button that fills the pr
   const { w, fills } = setup(on);
   put(w, ...SEEDED);
   await start($);
+  await update($, "9");
   await turn($);
   const mounted = await band($);
   const drawn = await mounted.drawn();
@@ -217,6 +247,18 @@ test("while a run is open the band shows its line and a button that fills the pr
   const narrow = await band($, 31);
   expect(spreadRows(await narrow.drawn())[0]).toBe("◆ dotman-rewrite 5/10 · ⊗ 1");
   await narrow.unmount();
+});
+
+test("the band follows the run this conversation took on, past another run left open on the list", async ($, on) => {
+  const { w } = setup(on);
+  put(w, ...SEEDED);
+  write(w, `${LIST}/11.json`, JSON.stringify({ id: "11", subject: "Task 11", description: "", activeForm: "", status: "pending", blocks: [], blockedBy: [], metadata: { run: "other-run" } }));
+  await start($);
+  await update($, "11");
+  await turn($);
+  const mounted = await band($);
+  expect(spreadRows(await mounted.drawn())[0]).toBe("◆ other-run ────────────── 0/1");
+  await mounted.unmount();
 });
 
 test("with no open run the band draws no run line and offers no task list", async ($, on) => {
@@ -238,6 +280,7 @@ for (const [tier, line] of [
     const { w } = setup(on, { OMCA_GLYPHS: tier });
     put(w, ...SEEDED);
     await start($);
+    await update($, "9");
     const mounted = await band($);
     expect(spreadRows(await mounted.drawn())[0]).toBe(line);
     await mounted.unmount();

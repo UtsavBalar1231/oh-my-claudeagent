@@ -78,10 +78,14 @@ function world(on: On, disk: Files, beneath: (kit: Kit) => RenderElement = engin
   on("ui.log", (_$, e) => (logs.push(e.text), { value: undefined }));
   on("agent.spawn", (_$, e) => ({ model: "claude-sonnet-5-5", agentId: `agent-${e.tool_use_id}` }));
   on("ui.render", ($, e) => beneath($.ui.resolve(e)));
+  on("tool.call", () => ({ result: {} }) as never);
   return { fills, submits, logs };
 }
 
 const start = ($: Engine) => $.session.start({ cwd: ROOT, surface: "terminal", isInteractive: true });
+
+// A task call of the conversation's own takes the run on; the list is shared with the checkout's other sessions.
+const takeRun = ($: Engine) => $.tool.call({ tool: "TaskUpdate", taskId: "1", status: "in_progress" });
 
 const turn = ($: Engine, agentId?: string) =>
   $.turn.complete({
@@ -149,10 +153,11 @@ const UNLOGGED = () => files({ [STATUS]: statusFile("just test") });
 const RUN_TASK = JSON.stringify({ id: "1", subject: "a", description: "", activeForm: "", status: "pending", blocks: [], blockedBy: [], metadata: { run: "widget" } });
 const withRun = (disk: Files): Files => disk.set(TASK, { text: RUN_TASK, mtimeMs: BEFORE_RUN_MS });
 
-// The band's actions come from a turn that ends with a run open.
+// The band's actions come from a turn that ends with a run this conversation took on open.
 async function runningWorld($: Engine, on: On, beneath?: (kit: Kit) => RenderElement): Promise<World> {
   const w = world(on, withRun(files({})), beneath);
   await start($);
+  await takeRun($);
   await turn($);
   return w;
 }
@@ -228,8 +233,23 @@ test("the error glyph draws in its theme key, the words plain", async ($, on) =>
 test("an open run offers the task list once a turn completes, not before", async ($, on) => {
   world(on, withRun(files({})));
   await start($);
+  await takeRun($);
 
   await onEachSurface($, async (band) => expect(await buttons(band)).toEqual([]));
+  await turn($);
+  await onEachSurface($, async (band) => expect(await buttons(band)).toEqual([TASK_BUTTON]));
+});
+
+test("an open run this conversation never took on, as one another session planned, draws nothing until a task call of its own", async ($, on) => {
+  world(on, withRun(files({})));
+  await start($);
+  await turn($);
+  await onEachSurface($, async (band) => {
+    expect(await texts(band)).toEqual(["engine band"]);
+    expect(await buttons(band)).toEqual([]);
+  });
+
+  await takeRun($);
   await turn($);
   await onEachSurface($, async (band) => expect(await buttons(band)).toEqual([TASK_BUTTON]));
 });
@@ -264,6 +284,7 @@ test("a sub-agent's turn leaves the actions alone", async ($, on) => {
   expect(await buttons(band)).toEqual([]);
 
   withRun(disk);
+  await takeRun($);
   await turn($, "agent-1");
   await band.redraw();
   expect(await buttons(band)).toEqual([]);
@@ -375,6 +396,7 @@ test("at 40 columns no Text in the band is wider than 40 cells", async ($, on) =
 test("at 80, 120 and 200 columns on both surfaces the error row ends a space before the collapse mark", async ($, on) => {
   world(on, withRun(files({ [STATUS]: `{ ${"x".repeat(300)}` })));
   await start($);
+  await takeRun($);
   await turn($);
 
   for (const columns of [80, 120, 200]) {

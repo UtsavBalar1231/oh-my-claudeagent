@@ -75,6 +75,8 @@ declare module "claude-code" {
         error: string | null;
         list: string;
       };
+      // The runs this conversation took on: a task call of its own wrote one of their tasks.
+      runs: readonly string[];
       ledger: {
         entries: readonly {
           type: "build" | "test" | "lint" | "manual" | "final_verification";
