@@ -1,7 +1,7 @@
 import { isHookDisabled } from "../src/core/kill-switch.ts";
 import { branchOfPorcelainV2, type GitInfo, NO_REPO, parsePorcelainV2, type Payload, render } from "../src/core/status-line.ts";
 import type { Features } from "./dispatch.ts";
-import { type Host, sessionOf } from "./host.ts";
+import { type Host, reason, sessionOf } from "./host.ts";
 
 const GIT_TTL_MS = 5_000;
 const GIT_TIMEOUT_MS = 3_000;
@@ -24,6 +24,25 @@ let lastMissAt: number | undefined;
 let stepped = false;
 let drawn: { at: number; columns: number; maxRows: number; text: string } | undefined;
 let cached: { root: string; at: number; info: Promise<GitInfo> } | undefined;
+// The settings command's percentage counts against the auto-compact window, as /context does. Only
+// a breakdown names that window, and a breakdown costs an estimate, so it is read once per model.
+let compaction: { model: string; window: number; tokens: Promise<number> } | undefined;
+
+async function readCompactionWindow(host: Host, window: number): Promise<number> {
+  try {
+    const { context } = await host.session.usage({ breakdown: "summary" });
+    return context.breakdown?.rawMaxTokens ?? window;
+  } catch (error) {
+    compaction = undefined;
+    host.log(`status-line: reading the auto-compact window failed: ${reason(error)}`);
+    return window;
+  }
+}
+
+function compactionWindowOf(host: Host, model: string, window: number): Promise<number> {
+  if (compaction?.model !== model || compaction.window !== window) compaction = { model, window, tokens: readCompactionWindow(host, window) };
+  return compaction.tokens;
+}
 
 async function readGit(host: Host, root: string, now: number): Promise<GitInfo> {
   const run = (argv: string[]) =>
@@ -51,6 +70,7 @@ function gitOf(host: Host, root: string, now: number): Promise<GitInfo> {
 async function payloadOf(host: Host, root: string, now: number, mainAgent: unknown): Promise<Payload> {
   const [usage, model, cwd, info] = await Promise.all([host.session.usage(), host.session.model(), host.session.cwd(), host.session.info()]);
   const { context, cost, rateLimits, promptCache } = usage;
+  const used = context.tokens === undefined ? undefined : Math.round((context.tokens / (await compactionWindowOf(host, model, context.window))) * 100);
   const agent = info.agentType ?? (typeof mainAgent === "string" && mainAgent !== "" ? mainAgent : undefined);
   const limits: NonNullable<Payload["rate_limits"]> = {};
   for (const { kind, percentUsed, resetsAt } of rateLimits) {
@@ -62,7 +82,7 @@ async function payloadOf(host: Host, root: string, now: number, mainAgent: unkno
     model: { display_name: modelName(model) },
     cwd,
     workspace: { project_dir: root },
-    context_window: { context_window_size: context.window, ...(context.percent === undefined ? {} : { used_percentage: context.percent }) },
+    context_window: { context_window_size: context.window, ...(used === undefined ? {} : { used_percentage: used }) },
     cost: { ...(cost === undefined ? {} : { total_cost_usd: cost.usd }), total_duration_ms: now - usage.startedAt },
     rate_limits: limits,
     ...(promptCache === undefined
@@ -89,6 +109,7 @@ export const statusLine: Features = {
       lastMissAt = undefined;
       stepped = false;
       cached = undefined;
+      compaction = undefined;
       drawn = undefined;
       invalidatedAt = Number.NEGATIVE_INFINITY;
       return undefined;
