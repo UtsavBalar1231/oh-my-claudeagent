@@ -153,7 +153,8 @@ that logs.
 on the `{ agentId: /./ }` registration beside `agents-tracker`, keeps a module record per agent of
 the calls that ran (a refused call adds nothing): the files a successful `Edit`, `Write` or
 `NotebookEdit` named, its last verification command through `shellReceipt` with the exit code from
-an error's `Exit code N` line, and whether a successful `evidence_log` followed that check. Its
+an error's `Exit code N` line (failed with no code when a successful result carries
+`hiddenRunFailure`), and whether a successful `evidence_log` followed that check. Its
 `agent.report` post appends one `[OMCA receipt]` line when the agent edited a file or ran a check
 (`receiptLine` in `src/core/report-receipt.ts`), and the `[POOR AGENT OUTPUT]` advice when a
 `completed` report other than `web-fetch`'s is empty or a stalled opening. `agent.report` fires once

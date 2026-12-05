@@ -269,6 +269,11 @@ been logged, and the run's final task cannot close until
 it. `evidence_log` records the task's run and list with the verdict, so a verdict for task `#3` of
 one list never closes task `#3` of another.
 
+A test, build or type-check run whose output reports a failure while its exit code is another
+program's, as after `| tail`, is not a pass. Claude Code marks such a Bash result, and OMCA then
+records the run with no exit code, draws it as failed in the check row and the receipt, and tells
+the model to run it again for its real exit code before logging evidence. Nothing is refused on it.
+
 ### Hand off a long session
 
 When the context is long, run `/oh-my-claudeagent:handoff`. It gathers git state, the open tasks and

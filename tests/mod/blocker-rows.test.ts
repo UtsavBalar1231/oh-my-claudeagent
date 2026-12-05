@@ -204,6 +204,17 @@ test("a held completion appends OMCA's row under the group, after a receipt the 
   ]);
 });
 
+test("a verification group's receipt reads a run whose output reports a hidden failure as failed, and leaves the other results as they were", async ($, on) => {
+  setup(on);
+  await start($);
+  const ran = (command: string, extra: Record<string, unknown>) => call("Bash", { command }, { stdout: "0 pass\n1 fail\n", stderr: "", interrupted: false, isImage: false, ...extra });
+  const rows = async (...calls: ToolGroupCall[]) => (await groupOf($, calls)).rows;
+  expect(await rows(ran("just test | tail -5", { hiddenRunFailure: "tests" }))).toEqual([ENGINE_ROW, "  ⎿  ✗ just test | tail -5 · 1 fail"]);
+  expect(await rows(ran("just test | tail -5", { hiddenRunFailure: "other" }))).toEqual([ENGINE_ROW, "  ⎿  ✗ just test | tail -5 · 1 fail"]);
+  expect(await rows(ran("just test", {}))).toEqual([ENGINE_ROW, "  ⎿  ✓ just test · 1 fail"]);
+  expect(await rows(call("Bash", { command: "just test" }, "Exit code 2\n1 fail", true))).toEqual([ENGINE_ROW, "  ⎿  ✗ just test · exit 2 · 1 fail"]);
+});
+
 test("a held completion whose reason names no task takes the id from the call's input", async ($, on) => {
   setup(on);
   await start($);

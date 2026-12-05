@@ -401,6 +401,34 @@ describe("exit_code is display-only", () => {
   });
 });
 
+describe("a run whose output reports a failure the exit code hid", () => {
+  const response = (hiddenRunFailure?: string) => ({ stdout: "0 pass\n1 fail\n", stderr: "", interrupted: false, ...(hiddenRunFailure === undefined ? {} : { hiddenRunFailure }) });
+
+  test.each(["tests", "other"])("recorder: hiddenRunFailure %p records no exit code and tells the model the run did not pass", async (kind) => {
+    const root = project();
+    const sessionId = crypto.randomUUID();
+    const output = await dispatch(bash(sessionId, { tool_input: { command: "bun test | tail -5" }, tool_response: response(kind) }), root, NOW);
+    expect(output.hookSpecificOutput?.classifierContext).toBe(NOTE.hookSpecificOutput.classifierContext);
+    expect(output.hookSpecificOutput?.additionalContext).toContain("so the run did not pass");
+    expect(slot(root, sessionId)).toEqual({ command: "bun test | tail -5", at: NOW_S, exit_code: null, evidence_logged: false });
+  });
+
+  test("recorder: a response without the field records 0 and adds no note, as before", async () => {
+    const root = project();
+    const sessionId = crypto.randomUUID();
+    const output = await dispatch(bash(sessionId, { tool_input: { command: "bun test | tail -5" }, tool_response: response() }), root, NOW);
+    expect(output).toEqual(NOTE);
+    expect(slot(root, sessionId)).toMatchObject({ exit_code: 0 });
+  });
+
+  test("recorder: a non-zero exit keeps its exit code", async () => {
+    const root = project();
+    const sessionId = crypto.randomUUID();
+    await dispatch(failed(sessionId, "bun test", "Exit code 1\n0 pass\n1 fail"), root, NOW);
+    expect(slot(root, sessionId)).toMatchObject({ exit_code: 1 });
+  });
+});
+
 describe("kill switch and malformed input", () => {
   test("recorder: OMCA_DISABLED_HOOKS listing this hook records nothing", async () => {
     const root = project();
