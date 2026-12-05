@@ -23,7 +23,7 @@ import { BUILT_IN_WORKERS, COORDINATOR, EXECUTION, PLANNING, READ_ONLY_AGENTS } 
 type Context = Plugin.Context
 type ModelRef = NonNullable<Agent.Info["model"]>
 
-const OPENCODE_FLOOR = "2.4.3"
+const OPENCODE_FLOOR = "2.4.5"
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const TIERS = ["opus", "sonnet", "fable"]
 const TASK_WRITERS = ["omca_task_create", "omca_task_update"]

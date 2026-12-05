@@ -77,7 +77,7 @@ keeps its `.omca/` directory until you delete it.
 
 ### Use it from OpenCode
 
-The adapter supports OpenCode 2.4.3 or later in the 2.x release line. Add the package to
+The adapter supports OpenCode 2.4.5 or later in the 2.x release line. Add the package to
 `plugins` in `~/.config/opencode/opencode.json(c)`:
 
 ```jsonc
@@ -98,7 +98,7 @@ The adapter supports OpenCode 2.4.3 or later in the 2.x release line. Add the pa
 ```
 
 OpenCode checks the `#semver:^4.5.0` ref at startup and every 24 hours and installs a newer
-match within the range. The plugin refuses to load on OpenCode older than 2.4.3, so an
+match within the range. The plugin refuses to load on OpenCode older than 2.4.5, so an
 auto-updating install on an older OpenCode keeps the version it had.
 
 For a local checkout, use its `opencode/` directory as the plugin path. Published

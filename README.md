@@ -41,7 +41,7 @@ Then run `/oh-my-claudeagent:omca-setup`. It checks the requirements and offers 
 sessions as OMCA's orchestrator and to use OMCA's status line. To try the orchestrator for one
 session, run `claude --agent oh-my-claudeagent:orchestrator`.
 
-For OpenCode 2.4.3 or later, see [OpenCode setup](docs/usage.md#use-it-from-opencode).
+For OpenCode 2.4.5 or later, see [OpenCode setup](docs/usage.md#use-it-from-opencode).
 
 ## Quick start
 

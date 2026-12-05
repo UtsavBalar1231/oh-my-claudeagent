@@ -67,7 +67,7 @@ function fakeContext(options: Rec = {}, agentThrows = false) {
   })
   const ctx = {
     location: { directory },
-    app: { version: "2.4.3" },
+    app: { version: "2.4.5" },
     options,
     agent: {
       transform: async (callback: (editor: { update(id: string, fn: (agent: Rec) => void): void }) => void) => {
@@ -245,14 +245,14 @@ const withVersion = (version: string) => {
   return fake
 }
 
-test.each(["2.4.2", "2.3.2"])("setup refuses OpenCode %s before registering anything", async (version) => {
+test.each(["2.4.4", "2.3.2"])("setup refuses OpenCode %s before registering anything", async (version) => {
   const fake = withVersion(version)
-  await expect(plugin.setup(fake.ctx)).rejects.toThrow(`OMCA needs OpenCode 2.4.3 or later; this is ${version}.`)
+  await expect(plugin.setup(fake.ctx)).rejects.toThrow(`OMCA needs OpenCode 2.4.5 or later; this is ${version}.`)
   expect(fake.agents.size).toBe(0)
   expect(fake.skills).toEqual([])
 })
 
-test.each(["2.4.3", "2.5.0", "0.0.0-dev-1381", "local"])("setup loads on OpenCode %s", async (version) => {
+test.each(["2.4.5", "2.5.0", "0.0.0-dev-1381", "local"])("setup loads on OpenCode %s", async (version) => {
   const fake = withVersion(version)
   await plugin.setup(fake.ctx)
   expect(fake.agents.get("omca")?.mode).toBe("primary")
