@@ -27,7 +27,7 @@ The demo uses real Claude Code sessions with scripted model replies.
 
 ## Requirements
 
-- Claude Code 2.1.333 or later
+- Claude Code 2.1.336 or later
 - bun 1.4.2 or later, on the `PATH` Claude Code starts with
 - `ast-grep` (or `sg`), optional, for the structural code search tools
 
