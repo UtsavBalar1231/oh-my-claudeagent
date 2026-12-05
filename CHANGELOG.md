@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Claude Code 2.1.336 or later:** OMCA now needs Claude Code 2.1.336, up from 2.1.333, and both
+  manifests say so in `engines`. A client from 2.1.323 to 2.1.335 refuses the install, and keeps
+  the OMCA it has on `claude plugin update`. CI and the install check test with 2.1.337, and the
+  engine types come from it.
+- **OpenCode 2.4.5 or later:** OMCA now needs OpenCode 2.4.5, up from 2.4.3, and CI installs
+  2.4.5. The plugin refuses to load on an older OpenCode, and an auto-updating install there keeps
+  the version it had.
+- **The mod's context bar counts against the auto-compact window:** as Claude Code 2.1.336's own
+  status line and `/context` do, so it reaches 100% where Claude Code compacts. It was the share of
+  the model's whole window.
+
 ### Removed
 
 - **The `OMCA: <run>` session title:** it was set on a session's first prompt, before the session
