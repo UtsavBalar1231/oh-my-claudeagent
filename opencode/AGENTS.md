@@ -10,6 +10,10 @@ Markdown bodies and metadata into native definitions; it owns no second prompt
 roster. `workflows.ts` contains OpenCode-specific coordination. `continuation.ts` keeps the
 coordinator working a run when its session would go idle.
 
+`evidence_log`, `notepad_write` and the task tools stay out of Code Mode. A tool whose shared
+annotation says `idempotentHint: true` registers with `codemode: { idempotent: true }`, so Code
+Mode may stop it at a suspend and run it again on resume.
+
 Package installs load `tui.generated.js`, compiled from the same TypeScript UI.
 Run `just build-opencode` after UI or RPC changes. Do not edit the artifact by
 hand or bundle host packages into it; CI checks its source freshness.
