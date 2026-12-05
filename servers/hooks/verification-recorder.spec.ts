@@ -89,6 +89,7 @@ describe("recognised runners", () => {
     expect(JSON.parse(readFileSync(statusPath(root, sessionId), "utf8"))).toEqual({
       session_id: sessionId,
       last_hook_at: NOW_S,
+      runs: [],
       verification: { command: "just test", at: NOW_S, exit_code: 0, evidence_logged: false },
     });
     expect(touchSession(sessionId).verifications?.get("")).toEqual({ command: "just test", at: NOW_S, exit_code: 0, evidence_logged: false });
@@ -144,6 +145,7 @@ describe("PowerShell and Windows runner names", () => {
     expect(JSON.parse(readFileSync(statusPath(root, sessionId), "utf8"))).toEqual({
       session_id: sessionId,
       last_hook_at: NOW_S,
+      runs: [],
       verification: { command: "npm.cmd test", at: NOW_S, exit_code: 1, evidence_logged: false },
     });
     expect(touchSession(sessionId).verifications?.get("")).toEqual({ command: "npm.cmd test", at: NOW_S, exit_code: 1, evidence_logged: false });

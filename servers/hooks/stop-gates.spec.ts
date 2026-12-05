@@ -126,8 +126,8 @@ function writeTasks(listId: string, ...tasks: readonly Task[]): void {
   for (const entry of tasks) writeFileSync(join(dir, `${entry.id}.json`), JSON.stringify(entry));
 }
 
-const touch = (run: Stop, status = "in_progress", tool = "TaskUpdate"): Promise<Output> =>
-  dispatch({ event: "PostToolUse", session_id: run.sessionId, tool_name: tool, tool_input: { status } }, run.root, NOW);
+const touch = (run: Stop, status = "in_progress", tool = "TaskUpdate", taskId: string | number = "2"): Promise<Output> =>
+  dispatch({ event: "PostToolUse", session_id: run.sessionId, tool_name: tool, tool_input: { taskId, status } }, run.root, NOW);
 
 async function pickedUp(...tasks: readonly Task[]): Promise<Stop> {
   const run = session();
@@ -209,7 +209,7 @@ describe("task continuation: who answers for a run", () => {
     writeTasks(run.sessionId, FIRST_DONE, SECOND_OPEN);
     process.env.OMCA_DISABLED_HOOKS = "drift-guard,task-touch";
     await touch(run);
-    expect(findSession(run.sessionId)?.hasTouchedTask).toBeUndefined();
+    expect(findSession(run.sessionId)?.takenRuns).toBeUndefined();
     expect(await run.stop()).toEqual({});
   });
 
@@ -223,6 +223,87 @@ describe("task continuation: who answers for a run", () => {
     } finally {
       errors.mockRestore();
     }
+  });
+});
+
+describe("task continuation: the runs a session answers for", () => {
+  beforeEach(() => onlyGate("task-continuation"));
+
+  const X = task("1", "X one", { status: "in_progress", metadata: { run: "run-x" } });
+  const Y = [task("2", "Y one", { metadata: { run: "run-y" } }), task("3", "Y final", { blockedBy: ["2"], metadata: { run: "run-y", final: true } })];
+
+  function sharing(root: string, ...ids: string[]): Stop[] {
+    return ids.map((id) => {
+      const run = session(root, id);
+      write(root, join(".omca", "state", "mod", `${id}.json`), JSON.stringify({ written_at: NOW, task_list: "shared-list" }));
+      return run;
+    });
+  }
+
+  test("a run another session planned on the list is not continued into", async () => {
+    const [a, b] = sharing(project(), crypto.randomUUID(), crypto.randomUUID());
+    if (a === undefined || b === undefined) throw new Error("two sessions");
+    writeTasks("shared-list", X);
+    await touch(a, "in_progress", "TaskUpdate", "1");
+    writeTasks("shared-list", ...Y);
+    await touch(b, "", "TaskCreate");
+    expect(await a.stop()).toEqual({});
+    expect(await b.stop()).toEqual({});
+    expect([...(findSession(a.sessionId)?.takenRuns ?? [])]).toEqual(["run-x"]);
+  });
+
+  test("a session answers for the run it started a task of, whichever run is first on the list", async () => {
+    const [a, b] = sharing(project(), crypto.randomUUID(), crypto.randomUUID());
+    if (a === undefined || b === undefined) throw new Error("two sessions");
+    writeTasks("shared-list", X, ...Y);
+    await touch(b, "in_progress", "TaskUpdate", "2");
+    expect(await b.stop()).toEqual(feedback(continueText("run-y", "2 open tasks", "#2 Y one")));
+    expect(await a.stop()).toEqual({});
+  });
+
+  test("a task in no run takes nothing, and neither does a task the list does not hold", async () => {
+    const run = session();
+    writeTasks(run.sessionId, task("1", "Ad hoc", { metadata: {} }), SECOND_OPEN);
+    await touch(run, "in_progress", "TaskUpdate", "1");
+    await touch(run, "in_progress", "TaskUpdate", "9");
+    await touch(run, "completed", "TaskUpdate", "");
+    expect(findSession(run.sessionId)?.takenRuns).toBeUndefined();
+    expect(await run.stop()).toEqual({});
+  });
+
+  test("closing a task as blocked takes its run on, and reopening one does not", async () => {
+    const run = session();
+    writeTasks(run.sessionId, FIRST_DONE, SECOND_OPEN, task("3", "Third task"));
+    const update = (metadata: Record<string, unknown>) =>
+      dispatch({ event: "PostToolUse", session_id: run.sessionId, tool_name: "TaskUpdate", tool_input: { taskId: "2", metadata } }, run.root, NOW);
+    await update({ blocked: null });
+    await update({ blocked: "" });
+    expect(findSession(run.sessionId)?.takenRuns).toBeUndefined();
+    await update({ blocked: "the vendor API is down" });
+    expect([...(findSession(run.sessionId)?.takenRuns ?? [])]).toEqual(["test-run"]);
+  });
+
+  test("a numeric taskId names the task", async () => {
+    const run = session();
+    writeTasks(run.sessionId, FIRST_DONE, SECOND_OPEN);
+    await touch(run, "in_progress", "TaskUpdate", 2);
+    expect(await run.stop()).toEqual(CONTINUE);
+  });
+
+  test("a session whose runs a status file restored continues into them", async () => {
+    const run = session();
+    writeTasks(run.sessionId, FIRST_DONE, SECOND_OPEN);
+    write(run.root, join(".omca", "state", "session", `${run.sessionId}.json`), JSON.stringify({ session_id: run.sessionId, last_hook_at: 1, verification: null, runs: ["test-run"] }));
+    expect(await run.stop()).toEqual(CONTINUE);
+  });
+
+  test("starting a task writes the runs to the status file at once", async () => {
+    const run = session();
+    writeTasks(run.sessionId, FIRST_DONE, SECOND_OPEN);
+    await run.stop();
+    await touch(run);
+    const status = JSON.parse(readFileSync(join(run.root, ".omca", "state", "session", `${run.sessionId}.json`), "utf8"));
+    expect(status.runs).toEqual(["test-run"]);
   });
 });
 
@@ -390,6 +471,7 @@ describe("task continuation: when it stops", () => {
     for (const at of [0, 100, 200]) expect(await run.stop({}, NOW + at * SECOND)).toEqual(CONTINUE);
     expect(await run.stop({}, NOW + 300 * SECOND)).toEqual({});
     writeTasks(run.sessionId, task("2", "Second task not done", { metadata: { run: "run-b" } }));
+    await touch(run);
     expect(await run.stop({}, NOW + 301 * SECOND)).toEqual(feedback(continueText("run-b", "1 open task", "#2 Second task not done")));
     expect(findSession(run.sessionId)?.runBackoff?.run).toBe("run-b");
   });

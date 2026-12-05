@@ -3,8 +3,9 @@ import { join } from "node:path";
 import { type NativeTask, parseTask, runState, taskListDir, withHistory } from "../../src/core/native-tasks.ts";
 import { LEDGER, statusPath as sessionStatusPath } from "../../src/core/omca-paths.ts";
 import { configDir, toPlatform } from "../../src/core/path.ts";
+import { ownTasks } from "../../src/core/run-line.ts";
 import { isSafeId } from "../../src/core/session-id.ts";
-import { isRecord } from "../../src/core/tool-input.ts";
+import { field, isRecord, text } from "../../src/core/tool-input.ts";
 import { gitWorktreeRoots, isMissing, writeFileAtomic } from "../io.ts";
 import { MAIN_THREAD, type Session } from "./session-state.ts";
 
@@ -112,16 +113,22 @@ export const readTasks = (root: string, sessionId: string): NativeTask[] => read
 
 export type OpenRun = { name: string; open: readonly NativeTask[]; next: NativeTask };
 
-/** The session's run while it has tasks still to do. Every open task may wait on another, and `next` then names the first. */
-export function readOpenRun(root: string, sessionId: string): OpenRun | undefined {
-  const run = runState(readTasks(root, sessionId));
+/** The run of `tasks` while it has tasks still to do. Every open task may wait on another, and `next` then names the first. */
+export function openRunOf(tasks: readonly NativeTask[]): OpenRun | undefined {
+  const run = runState(tasks);
   const next = run?.next ?? run?.open[0];
   return run === undefined || next === undefined ? undefined : { name: run.name, open: run.open, next };
 }
 
-/** The open run of a session that took it on by starting or closing a task: a checkout's sessions share one list, so another session's run is not this one's. */
+/** The open run among those a session took on by starting or closing one of their tasks: a checkout's sessions share one list, so another session's run is not this one's. */
 export const takenRun = (root: string, session: Session | undefined): OpenRun | undefined =>
-  session?.hasTouchedTask === true ? readOpenRun(root, session.id) : undefined;
+  session?.takenRuns === undefined ? undefined : openRunOf(ownTasks(readTasks(root, session.id), [...session.takenRuns]));
+
+/** The task id of a TaskUpdate or TaskGet input, which the client may send as a string or a number. */
+export function taskIdOf(input: unknown): string {
+  const id = field(input, "taskId");
+  return typeof id === "number" && Number.isFinite(id) ? String(id) : text(id);
+}
 
 export const seconds = (ms: number): number => Math.floor(ms / 1000);
 
@@ -131,9 +138,29 @@ export function writeStatus(root: string, session: Session, now: number): void {
     session_id: session.id,
     last_hook_at: seconds(now),
     verification: session.verifications?.get(MAIN_THREAD) ?? null,
+    runs: [...(session.takenRuns ?? [])],
   };
   writeFileAtomic(statusPath(root, session.id), `${JSON.stringify(status)}\n`);
   session.stampedAt = now;
+}
+
+/**
+ * Gives a session this process has not seen the runs an earlier process wrote to its status file, so
+ * `--resume`, a plugin reload and an MCP reconnect keep them. It leaves `stampedAt` alone: `isResumed` reads it.
+ */
+export function restoreRuns(root: string, session: Session): void {
+  if (session.stampedAt !== undefined || session.takenRuns !== undefined) return;
+  let content: string;
+  try {
+    content = readFileSync(statusPath(root, session.id), "utf8");
+  } catch (error) {
+    if (isMissing(error)) return;
+    throw error;
+  }
+  const runs = field(JSON.parse(content), "runs");
+  if (!Array.isArray(runs)) return;
+  const names = runs.filter((name): name is string => typeof name === "string" && name !== "");
+  if (names.length > 0) session.takenRuns = new Set(names);
 }
 
 export function stampIfDue(root: string, session: Session, now: number): void {

@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { taskListIdFor } from "../../src/core/native-tasks.ts";
 import { dispatch } from "./registry.ts";
-import { ledgerPath, readOpenRun, readTasks, STAMP_INTERVAL_MS, statusPath } from "./status-file.ts";
+import { findSession, touchSession } from "./session-state.ts";
+import { ledgerPath, openRunOf, readTasks, STAMP_INTERVAL_MS, statusPath } from "./status-file.ts";
 
 const NOW = 1_786_000_000_000;
 const NOW_S = NOW / 1000;
@@ -29,7 +30,7 @@ describe("hook stamp", () => {
     const root = project();
     const sessionId = crypto.randomUUID();
     await stop(root, sessionId, NOW);
-    expect(status(root, sessionId)).toEqual({ session_id: sessionId, last_hook_at: NOW_S, verification: null });
+    expect(status(root, sessionId)).toEqual({ session_id: sessionId, last_hook_at: NOW_S, runs: [], verification: null });
     expect(readdirSync(dirname(statusPath(root, sessionId)))).toEqual([`${sessionId}.json`]);
   });
 
@@ -69,6 +70,7 @@ describe("hook stamp", () => {
     expect(status(root, sessionId)).toEqual({
       session_id: sessionId,
       last_hook_at: NOW_S + 2,
+      runs: [],
       verification: { command: "just test", at: NOW_S + 2, exit_code: 0, evidence_logged: false },
     });
   });
@@ -90,7 +92,7 @@ describe("hook stamp", () => {
     const bash = { event: "PostToolUse", session_id: sessionId, agent_id: "a54ee4c474f89151b", tool_name: "Bash", tool_input: { command: "bun run build" } };
     await dispatch(bash, root, NOW);
     await stop(root, sessionId, NOW + STAMP_INTERVAL_MS);
-    expect(status(root, sessionId)).toEqual({ session_id: sessionId, last_hook_at: NOW_S + 5, verification: null });
+    expect(status(root, sessionId)).toEqual({ session_id: sessionId, last_hook_at: NOW_S + 5, runs: [], verification: null });
   });
 
   test("a failed stamp is logged and the hook answer still stands", async () => {
@@ -108,6 +110,74 @@ describe("hook stamp", () => {
     } finally {
       errors.mockRestore();
     }
+  });
+});
+
+describe("runs a session took on", () => {
+  function seeded(runs: unknown): { root: string; sessionId: string } {
+    const root = project();
+    const sessionId = crypto.randomUUID();
+    mkdirSync(dirname(statusPath(root, sessionId)), { recursive: true });
+    writeFileSync(statusPath(root, sessionId), JSON.stringify({ session_id: sessionId, last_hook_at: 1, verification: null, runs }));
+    return { root, sessionId };
+  }
+
+  test("the first call for a session this process has not seen restores its runs, and the stamp keeps them in the file", async () => {
+    const { root, sessionId } = seeded(["demo", "other"]);
+    await stop(root, sessionId, NOW);
+    expect([...(findSession(sessionId)?.takenRuns ?? [])]).toEqual(["demo", "other"]);
+    expect(status(root, sessionId)).toEqual({ session_id: sessionId, last_hook_at: NOW_S, runs: ["demo", "other"], verification: null });
+  });
+
+  test("restoring leaves stampedAt for the stamp, which the resume check reads", async () => {
+    const { root, sessionId } = seeded(["demo"]);
+    let stampedAt: number | undefined | null = null;
+    const registry = { Stop: [["peek", () => void (stampedAt = findSession(sessionId)?.stampedAt)]] as const };
+    await dispatch({ event: "Stop", session_id: sessionId }, root, NOW, registry);
+    expect(stampedAt).toBeUndefined();
+    expect(findSession(sessionId)?.stampedAt).toBe(NOW);
+  });
+
+  test.each([["a string", "demo"], ["an object", { demo: true }], ["null", null], ["a number", 3]])("%s in place of the runs is ignored", async (_, runs) => {
+    const { root, sessionId } = seeded(runs);
+    await stop(root, sessionId, NOW);
+    expect(findSession(sessionId)?.takenRuns).toBeUndefined();
+    expect(status(root, sessionId).runs).toEqual([]);
+  });
+
+  test("entries that are not non-empty strings are dropped", async () => {
+    const { root, sessionId } = seeded(["demo", "", 5, null, ["x"], "later"]);
+    await stop(root, sessionId, NOW);
+    expect([...(findSession(sessionId)?.takenRuns ?? [])]).toEqual(["demo", "later"]);
+  });
+
+  test("a status file from before runs were kept restores nothing", async () => {
+    const root = project();
+    const sessionId = crypto.randomUUID();
+    mkdirSync(dirname(statusPath(root, sessionId)), { recursive: true });
+    writeFileSync(statusPath(root, sessionId), JSON.stringify({ session_id: sessionId, last_hook_at: 1, verification: null }));
+    await stop(root, sessionId, NOW);
+    expect(findSession(sessionId)?.takenRuns).toBeUndefined();
+  });
+
+  test("a status file that does not parse is logged, and the stamp replaces it", async () => {
+    const { root, sessionId } = seeded([]);
+    writeFileSync(statusPath(root, sessionId), "{torn");
+    const errors = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await stop(root, sessionId, NOW);
+      expect(errors.mock.calls[0]?.[0]).toBe(`omca: could not restore the runs of session ${sessionId}:`);
+    } finally {
+      errors.mockRestore();
+    }
+    expect(status(root, sessionId).runs).toEqual([]);
+  });
+
+  test("a session already holding runs keeps them over the file", async () => {
+    const { root, sessionId } = seeded(["from-file"]);
+    touchSession(sessionId).takenRuns = new Set(["held"]);
+    await stop(root, sessionId, NOW);
+    expect(status(root, sessionId).runs).toEqual(["held"]);
   });
 });
 
@@ -235,12 +305,12 @@ describe("the native task list", () => {
     const open = crypto.randomUUID();
     listFile(open, "1.json", stored("1"));
     listFile(open, "2.json", stored("2"));
-    expect(readOpenRun(root, open)).toMatchObject({ name: "demo", open: [{ id: "1" }, { id: "2" }], next: { id: "1" } });
+    expect(openRunOf(readTasks(root, open))).toMatchObject({ name: "demo", open: [{ id: "1" }, { id: "2" }], next: { id: "1" } });
     const closed = crypto.randomUUID();
     listFile(closed, "1.json", stored("1", { run: "demo", blocked: "no key" }));
-    expect(readOpenRun(root, closed)).toBeUndefined();
+    expect(openRunOf(readTasks(root, closed))).toBeUndefined();
     const adHoc = crypto.randomUUID();
     listFile(adHoc, "1.json", stored("1", {}));
-    expect(readOpenRun(root, adHoc)).toBeUndefined();
+    expect(openRunOf(readTasks(root, adHoc))).toBeUndefined();
   });
 });

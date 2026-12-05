@@ -6,7 +6,7 @@ import { INVALID_LEDGER_REASON } from "../../src/core/verification.ts";
 import { readOrNull } from "../io.ts";
 import { preToolUseDeny } from "./deny.ts";
 import type { Handler } from "./registry.ts";
-import { ledgerPath, readTaskList } from "./status-file.ts";
+import { ledgerPath, readTaskList, taskIdOf } from "./status-file.ts";
 
 // Completing the final task needs a passing verdict, which `TaskCompleted` enforces. Marking it blocked
 // or deleting it fires no such event, so either needs a verdict of any outcome: a run can be abandoned, not dodged.
@@ -17,8 +17,7 @@ export const handle: Handler = (payload, { root }) => {
   const unmarks = isRecord(metadata) && Object.hasOwn(metadata, "final") && metadata.final !== true;
   const hides = isRecord(metadata) && Boolean(metadata._internal);
   if (!unmarks && !hides && inputText(payload.tool_input, "status") !== "deleted" && (typeof blocked !== "string" || blocked === "")) return;
-  const rawId = field(payload.tool_input, "taskId");
-  const taskId = typeof rawId === "number" && Number.isFinite(rawId) ? String(rawId) : inputText(payload.tool_input, "taskId");
+  const taskId = taskIdOf(payload.tool_input);
   const list = readTaskList(root, payload.session_id);
   const task = list.tasks.find(({ id }) => id === taskId);
   if (task?.isFinal !== true) return;
