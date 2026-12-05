@@ -110,6 +110,43 @@ test("/omca opens the pane focused and closable by Esc on the Agents tab, sized 
   await ui.unmount();
 });
 
+test("/omca asks for the full seat only with the full argument, before or after a subcommand", async ($, on) => {
+  const w = world(on, FILES);
+  for (const args of ["", "stats", "full", "full stats", "doctor full"]) await $.command.run(run(args));
+
+  expect(w.opened.map((open) => (open as { placement?: string }).placement)).toEqual([undefined, undefined, "full", "full", "full"]);
+});
+
+test("/omca full names an unknown word as the subcommand, and a trailing full does not rescue one", async ($, on) => {
+  const w = world(on, FILES);
+  const unknown = (name: string) => ({ text: `Unknown /omca subcommand "${name}". Usage: /omca [full] [stats|doctor]` });
+
+  expect(await $.command.run(run("full plan"))).toEqual(unknown("plan"));
+  expect(await $.command.run(run("plan full"))).toEqual(unknown("plan"));
+  expect(w.opened).toEqual([]);
+});
+
+const minHeightOf = (tree: unknown): unknown => (isNode(tree) ? tree.props?.["minHeight"] : "no tree");
+
+test("a full pane draws at the rows it is given, an inline one at its clamp", async ($, on) => {
+  world(on, FILES);
+  await $.command.run(run("full"));
+  const dock = pane("terminal", { columns: 120, rows: 40, placement: "dock" });
+  const drawnAt = async (placement: "full" | "inline", bodyRows: number) => {
+    const ui = await $.ui.mount({ ...dock, props: { ...dock.props, placement, scroll: { offset: 0, bodyRows } } });
+    const drawn = await ui.drawn();
+    await ui.unmount();
+    return drawn;
+  };
+
+  const full = await drawnAt("full", 38);
+  expect(minHeightOf(full)).toBeUndefined();
+  expect(rows(full)[1]).toBe("─".repeat(usableColumns(dock.props.bodyColumns)));
+  const inline = await drawnAt("inline", 0);
+  expect(minHeightOf(inline)).toBe(11);
+  expect(rows(inline)[1]).not.toBe(rows(full)[1]);
+});
+
 test("/omca says why when the pane is open but no surface has placed it", async ($, on) => {
   const reason = "the attached surfaces place no panes; it is seated when one that places panes attaches";
   const w = world(on, FILES);

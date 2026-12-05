@@ -400,7 +400,11 @@ Set the `showBand` option to `false` to hide OMCA's.
 
 ### The pane
 
-`/omca` opens the OMCA pane on its Agents tab. Each tab has a digit key:
+`/omca` opens the OMCA pane on its Agents tab. Add `full`, as in `/omca full` or
+`/omca full stats`, to open it over the whole window in the fullscreen layout; Escape closes it,
+and typing text sends the pane back to its usual place and the text to the prompt. Outside the
+fullscreen layout `full` opens the pane as usual. `/tasklist full` does the same for the Tasks
+pane. Each tab has a digit key:
 
 1. **Agents**: a lane for each running subagent. When the pane has room for every one, a lane
    opens with the agent's mini mascot beside four rows: its name, state and elapsed time; its
