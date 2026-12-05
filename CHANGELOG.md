@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Full-window panes:** `/omca full` (with `stats` or `doctor` too) and `/tasklist full` open
+  their pane over the whole window in Claude Code's fullscreen layout, so every lane and task
+  shows at once. Escape closes it, and typed text sends the pane back to its usual place. Outside
+  the fullscreen layout the pane opens as usual, and without `full` nothing changes.
+
 ### Changed
 
 - **Claude Code 2.1.336 or later:** OMCA now needs Claude Code 2.1.336, up from 2.1.333, and both
@@ -19,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The mod's context bar counts against the auto-compact window:** as Claude Code 2.1.336's own
   status line and `/context` do, so it reaches 100% where Claude Code compacts. It was the share of
   the model's whole window.
+- **OpenCode's Code Mode may rerun OMCA's read tools:** the evidence, notepad, file and AST reads
+  and `omca_health_check` declare `codemode: { idempotent: true }`, so Code Mode can stop one at a
+  suspend and run it again on resume. The tools that write stay as they were.
 
 ### Removed
 
@@ -27,6 +37,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A piped failing check no longer reads as a pass:** `bun test | tail -5` exits 0 while its
+  output shows failed tests, so OMCA recorded it with exit code 0 and drew it as passed. When
+  Claude Code marks such a Bash result (`hiddenRunFailure`), OMCA now records the run with no exit
+  code, draws it as failed in the check row and the agent receipt, and tells the model to run it
+  again for its real exit code before logging evidence. Nothing is refused on it.
+- **A finished run's list clears when it had blocked tasks:** a task closed as blocked kept
+  `pending` or `in_progress`, so Claude Code never cleared the list. `/oh-my-claudeagent:start-work`
+  now completes the tasks closed as blocked once the final task is done, keeping their blocked
+  reason, so they still read as blocked and Claude Code clears the list. It also completes the
+  ones an older run left behind. A run whose final task is itself blocked still clears only when
+  its tasks are deleted.
 - **A run stays with the session that took it on:** a checkout's sessions share one task list, so
   a run planned in one session showed in the band of every later session there. The band and the
   per-turn task rows now follow a run only once the conversation's own task calls created or
