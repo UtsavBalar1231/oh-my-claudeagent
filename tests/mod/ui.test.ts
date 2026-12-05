@@ -358,6 +358,7 @@ function recording() {
     Markdown: draw("Markdown"),
     Progress: draw("Progress"),
     Shader: draw("Shader"),
+    Image: draw("Image"),
   };
   return { calls, table };
 }
