@@ -206,6 +206,19 @@ test("a task closed as blocked sits under Blocked whatever its status, with why 
   await ui.unmount();
 });
 
+test("a task completed with a blocked reason still sits under Blocked and counts as blocked, not done", async ($, on) => {
+  world(on, filesOf({ id: "1", subject: "Call the vendor", status: "completed", metadata: { run: "auth-rewrite", blocked: "the vendor API is down" } }, { id: "2", subject: "Ship", status: "completed", metadata: { run: "auth-rewrite" } }));
+  const ui = await open($);
+  const lines = await shown(ui);
+  expect(lines[0]).toMatch(/^auth-rewrite {2}1 of 2 done$/);
+  expect(lines[2]).toBe("⊗ 1 blocked");
+  const at = lines.indexOf("Blocked ─");
+  expect(lines[at + 1]).toBe("⊗ #1  Call the vendor");
+  expect(lines[at + 2]).toBe("  the vendor API is down");
+  expect(lines.findIndex((line) => line.startsWith("Done ✓ 1"))).toBeGreaterThan(at);
+  await ui.unmount();
+});
+
 test("the final task sits last in its section with the final mark, and counts the tasks it still waits on", async ($, on) => {
   world(
     on,

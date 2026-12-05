@@ -216,7 +216,11 @@ After the review the skill creates the run in Claude Code's task list, one task 
 work. Every task of a run carries `metadata.run`, the run's name, and names the tasks it waits on
 in `blockedBy`. The last task is the final verification and carries `metadata.final: true`. A task
 that cannot be finished carries `metadata.blocked: "<why>"`, which closes it without completing
-it, so it never counts as done and does not hold the run open.
+it, so it never counts as done and does not hold the run open. When the final task is completed,
+`/oh-my-claudeagent:start-work` also completes each task closed as blocked and keeps its
+`metadata.blocked`, so the task still reads as blocked and Claude Code clears the finished list.
+A run whose final task is itself closed as blocked cannot complete without a verdict, so its
+list clears only when its tasks are deleted.
 
 To research before planning, ask `/oh-my-claudeagent:plan` to help you understand or research
 the problem. Planner interviews you and returns its findings with no plan file and no tasks.

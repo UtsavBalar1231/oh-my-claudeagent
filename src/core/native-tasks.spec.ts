@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { groupTasks, isOpen, type NativeTask, openBlockers, parseTask, runState, taskListDir, taskListIdFor, withHistory } from "./native-tasks.ts";
+import { formatTasks, groupTasks, isOpen, type NativeTask, openBlockers, parseTask, runState, taskListDir, taskListIdFor, withHistory } from "./native-tasks.ts";
 
 const task = (id: string, status: NativeTask["status"], blockedBy: string[] = []): NativeTask => ({
   id,
@@ -129,6 +129,17 @@ describe("a run", () => {
       ["Ready", ["2"]],
       ["Blocked", ["1", "3"]],
     ]);
+  });
+
+  test("a task completed with a blocked reason is still closed as blocked, not done", () => {
+    const closed = planned("1", "completed", { blockedReason: "no board" });
+    const done = planned("2", "completed");
+    expect(isOpen(closed)).toBe(false);
+    expect(groupTasks([closed, done]).map((group) => [group.name, group.tasks.map((each) => each.id)])).toEqual([
+      ["Blocked", ["1"]],
+      ["Done", ["2"]],
+    ]);
+    expect(formatTasks([closed, done]).split("\n")).toEqual(["Run demo:", "#1 [completed] Task 1 [closed as blocked: no board]", "#2 [completed] Task 2"]);
   });
 
   test("a final task is last in its group", () => {

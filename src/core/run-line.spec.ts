@@ -43,6 +43,11 @@ describe("runSummary", () => {
     expect(runSummary(seeded())).toEqual({ name: RUN, done: 5, total: 27, running: ["6", "7"], blocked: ["8"], isOpen: true });
   });
 
+  test("a task completed with a blocked reason counts as blocked, not done", () => {
+    const tasks = [task(1, { status: "completed" }), task(2, { status: "completed", blockedReason: "no board" }), task(3, { status: "completed", isFinal: true })];
+    expect(runSummary(tasks)).toEqual({ name: RUN, done: 2, total: 3, running: [], blocked: ["2"], isOpen: false });
+  });
+
   test("a list with no run has no summary, and a run with nothing left to do is not open", () => {
     expect(runSummary([task(1, { run: "" })])).toBeUndefined();
     expect(runSummary([task(1, { status: "completed" }), task(2, { status: "completed", isFinal: true })])?.isOpen).toBe(false);
@@ -64,6 +69,13 @@ describe("taskChanges", () => {
       return one;
     });
     expect(taskChanges(before, after, RUN)).toEqual({ ...NONE, completed: ["6"], started: ["9"], blocked: ["10"] });
+  });
+
+  test("a blocked task that is completed at run close raises no completed row and stays blocked", () => {
+    const before = [task(1, { status: "in_progress", blockedReason: "no board" }), task(2, { status: "completed", isFinal: true })];
+    const after = [{ ...before[0], status: "completed" as const } as NativeTask, before[1] as NativeTask];
+    expect(taskChanges(before, after, RUN)).toEqual(NONE);
+    expect(hasChanges(taskChanges(before, after, RUN))).toBe(false);
   });
 
   test("the final task completed is its own change and not in the completed ids", () => {
