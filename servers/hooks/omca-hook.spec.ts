@@ -112,7 +112,7 @@ describe("omca_hook over stdio", () => {
       const stop = { event: "Stop", session_id: sessionId, transcript_path: "", last_assistant_message: "", background_tasks: "" };
 
       expect(await server.hook({ ...stop, stop_hook_active: "false" })).toBe("{}");
-      expect(await server.hook({ event: "PostToolUse", session_id: sessionId, agent_id: "", agent_type: "", tool_name: "TaskUpdate", tool_input: '{"status":"in_progress"}', tool_response: "{}" })).toBe("{}");
+      expect(await server.hook({ event: "PostToolUse", session_id: sessionId, agent_id: "", agent_type: "", tool_name: "TaskUpdate", tool_input: '{"taskId":"1","status":"in_progress"}', tool_response: "{}" })).toBe("{}");
       expect(JSON.parse(await server.hook({ ...stop, stop_hook_active: "false" }))).toEqual({
         hookSpecificOutput: {
           hookEventName: "Stop",

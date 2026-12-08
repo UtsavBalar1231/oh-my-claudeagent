@@ -142,6 +142,11 @@ function bindHost($: EngineInterface, options: Options): Host {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "tasks" }),
         set: (value, setOptions) => $.state.set({ plugin: "oh-my-claudeagent", key: "tasks" }, value, setOptions),
       },
+      runs: {
+        get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "runs" }),
+        set: (value, setOptions) =>
+          $.state.set({ plugin: "oh-my-claudeagent", key: "runs" }, value, { ...setOptions, lasts: "transcript" }),
+      },
       ledger: {
         get: () => $.state.get({ plugin: "oh-my-claudeagent", key: "ledger" }),
         set: (value, setOptions) => $.state.set({ plugin: "oh-my-claudeagent", key: "ledger" }, value, setOptions),
@@ -297,7 +302,7 @@ export const register: Register = (on, pluginOptions) => {
   ).catch((_$, e, next) => next(e));
   // A kept value comes back from the transcript file, which anyone can edit, ahead of `session.start`:
   // no kill switch or resolved session guards this check.
-  on("state.set", { plugin: "oh-my-claudeagent", key: /^(?:notices|pages|agents|lanes)$/ }, async ($, e, next) => {
+  on("state.set", { plugin: "oh-my-claudeagent", key: /^(?:notices|pages|agents|lanes|runs)$/ }, async ($, e, next) => {
     if (next.origin.plugin === $.plugin.name) return next(e);
     if (!isKeptShape(e.key, e.value)) return { deny: `OMCA dropped a kept ${e.key} value that does not have its shape` };
     const written = await next(e);

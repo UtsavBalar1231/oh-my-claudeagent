@@ -48,7 +48,7 @@ async function fake() {
     },
   } as unknown as Plugin.Context;
   const checks = createChecks();
-  await registerTools(ctx, async (sessionID) => { changes.push(sessionID); }, async (sessionID, root) => { touches.push([sessionID, root]); }, checks);
+  await registerTools(ctx, async (sessionID) => { changes.push(sessionID); }, async (sessionID, root, run) => { touches.push([sessionID, root, run]); }, checks);
   const progress: Record<string, unknown>[] = [];
   const call = async (name: string, input: Record<string, unknown> = {}, sessionID = "ses_a", agent = "build", id: string = crypto.randomUUID(), signal = new AbortController().signal, messageID = "msg_1") => {
     const tool = tools.get(`omca_${name}`);
@@ -212,19 +212,21 @@ test("the task tools keep a run on disk that any session in the checkout reads",
   expect(listed.content).toBe("Run work:\n#1 [pending] Do it\n#2 [pending] Final verification [final] [waiting on #1]");
   expect(JSON.parse(String((await f.call("task_get", { taskId: "2" }, "ses_c", "plan")).content))).toMatchObject({ id: "2", isFinal: true, blockedBy: ["1"], run: "work" });
   expect(f.changes).toEqual(["ses_a", "ses_a", "ses_a"]);
-  expect(f.touches).toEqual([["ses_a", f.a], ["ses_a", f.a]]);
+  expect(f.touches).toEqual([["ses_a", f.a, "work"], ["ses_a", f.a, "work"]]);
 });
 
-test("starting or completing a task takes the run on, and linking or reopening one does not", async () => {
+test("starting, completing or closing a task as blocked takes its run on, and linking or reopening one does not", async () => {
   const f = await fake();
   await coordinate(f, "task_create", newTask("work"));
   f.touches.length = 0;
   await coordinate(f, "task_update", { taskId: "1", subject: "Renamed" });
   await coordinate(f, "task_update", { taskId: "1", status: "pending" });
+  await coordinate(f, "task_update", { taskId: "1", metadata: { blocked: null } });
   expect(f.touches).toEqual([]);
-  await coordinate(f, "task_update", { taskId: "1", status: "in_progress" });
+  await coordinate(f, "task_update", { taskId: "1", metadata: { blocked: "the vendor API is down" } });
+  await coordinate(f, "task_update", { taskId: "1", metadata: { blocked: null }, status: "in_progress" });
   await coordinate(f, "task_update", { taskId: "1", status: "completed" });
-  expect(f.touches).toEqual([["ses_a", f.a], ["ses_a", f.a]]);
+  expect(f.touches).toEqual([["ses_a", f.a, "work"], ["ses_a", f.a, "work"], ["ses_a", f.a, "work"]]);
 });
 
 test.each(["build", "plan", "omca-executor"])("only the coordinator changes the task list, not %s", async (agent) => {

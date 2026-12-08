@@ -66,7 +66,7 @@ function fake(stored = new Map<string, unknown>()) {
 
 test("an armed coordinator session with open tasks gets one continuation naming the run and the next task", async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   await f.idle()
   expect(f.state.admitted).toEqual([{
     sessionID: "ses",
@@ -86,9 +86,72 @@ test("a session that never took the run on is left idle", async () => {
   expect(await f.continuation.status("ses")).toEqual({ state: "off", reason: "" })
 })
 
+test("a session has taken the run on from its first task write until the run finishes", async () => {
+  const f = fake()
+  expect(await f.continuation.takenRuns("ses")).toEqual([])
+  await f.continuation.touch("ses", ROOT, "work")
+  expect(await f.continuation.takenRuns("ses")).toEqual(["work"])
+  expect(await f.continuation.takenRuns("ses_other")).toEqual([])
+  f.state.tasks = f.state.tasks.map((each) => ({ ...each, status: "completed" }))
+  await f.idle()
+  expect(await f.continuation.takenRuns("ses")).toEqual([])
+})
+
+test("a record stores the names of the runs the session took on, each once, and an empty name takes nothing", async () => {
+  const f = fake()
+  await f.continuation.touch("ses", ROOT, "")
+  expect(f.stored.has("ses")).toBe(false)
+  expect(await f.continuation.takenRuns("ses")).toEqual([])
+  await f.continuation.touch("ses", ROOT, "work")
+  await f.continuation.touch("ses", ROOT, "work")
+  await f.continuation.touch("ses", ROOT, "other")
+  await f.continuation.touch("ses", ROOT, "")
+  expect(f.stored.get("ses")).toMatchObject({ root: ROOT, runs: ["work", "other"] })
+  expect(await createContinuation(f.host).takenRuns("ses")).toEqual(["work", "other"])
+})
+
+test("a touch after the record stopped keeps the names, and one from another root starts with only its own", async () => {
+  const f = fake()
+  await f.continuation.touch("ses", ROOT, "work")
+  for (let i = 0; i < MAX_STALLS; i++) {
+    await f.idle()
+    f.reply(false)
+  }
+  await f.idle()
+  expect(await f.continuation.status("ses")).toMatchObject({ state: "stopped" })
+  await f.continuation.touch("ses", ROOT, "other")
+  expect(await f.continuation.status("ses")).toEqual({ state: "on", reason: "" })
+  expect(await f.continuation.takenRuns("ses")).toEqual(["work", "other"])
+  await f.continuation.touch("ses", "/elsewhere", "third")
+  expect(await f.continuation.takenRuns("ses")).toEqual(["third"])
+})
+
+test("a stored record from before the runs were kept reads as disarmed", async () => {
+  const f = fake()
+  f.stored.set("ses", { root: ROOT, rounds: 0, stalls: 0, signature: "", paused: false, heard: false, stopped: null })
+  expect(await f.continuation.takenRuns("ses")).toEqual([])
+  expect(await f.continuation.status("ses")).toEqual({ state: "off", reason: "" })
+  await f.idle()
+  expect(f.state.admitted).toEqual([])
+})
+
+test("a session that took one run is not continued into another session's run on the same list", async () => {
+  const f = fake()
+  f.state.tasks = [task("1", "completed", { run: "x" }), task("2", "pending", { run: "y" }), task("3", "pending", { run: "y", isFinal: true, blockedBy: ["2"] })]
+  await f.continuation.touch("ses", ROOT, "x")
+  await f.idle()
+  expect(f.state.admitted).toEqual([])
+  expect(await f.continuation.takenRuns("ses")).toEqual([])
+  await f.continuation.touch("ses", ROOT, "x")
+  await f.continuation.touch("ses", ROOT, "y")
+  await f.idle()
+  expect(f.state.admitted).toHaveLength(1)
+  expect(f.state.admitted[0]?.metadata).toEqual({ source: CONTINUATION_SOURCE, run: "y" })
+})
+
 test("the session waits on its own subagent, image, video, script or check, but not on another shell or another session's work", async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   for (const kind of ["subagent", "image", "video", "codemode"]) await f.idle([{ kind, sessionID: "ses" }])
   await f.idle([{ kind: "shell", sessionID: "ses", command: "cd web && bun test" }])
   expect(f.state.admitted).toEqual([])
@@ -102,7 +165,7 @@ test.each([
   ["a session that moved to another checkout", { location: { directory: "/elsewhere" } }],
 ])("%s is not continued and stops being armed", async (_name, change) => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   Object.assign(f.state.session, change)
   await f.idle()
   expect(f.state.admitted).toEqual([])
@@ -111,7 +174,7 @@ test.each([
 
 test("a run with no open task disarms the session and refreshes the panel", async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   f.state.tasks = [task("1", "completed"), task("2", "pending", { blockedReason: "needs hardware" })]
   await f.idle()
   expect(f.state.admitted).toEqual([])
@@ -121,7 +184,7 @@ test("a run with no open task disarms the session and refreshes the panel", asyn
 
 test("a run whose open tasks all wait on each other still continues with the first open task", async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   f.state.tasks = [task("1", "pending", { blockedBy: ["2"] }), task("2", "pending", { blockedBy: ["1"] })]
   await f.idle()
   expect(f.state.admitted[0]?.description).toBe("OMCA continues work: 2 open, next #1")
@@ -129,7 +192,7 @@ test("a run whose open tasks all wait on each other still continues with the fir
 
 test.each(["ok, stop here", "Let's pause for now.", "thats enough for today"])("the user's pause request %p holds the run", async (text) => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   f.state.messages.push({ type: "user", text })
   await f.idle()
   await f.idle()
@@ -144,7 +207,7 @@ test.each(["ok, stop here", "Let's pause for now.", "thats enough for today"])("
 
 test("a plan quoted by /omca-start-work is not the user asking to pause, and a typed request still is", async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   f.state.messages = [{ type: "user", text: "Run the plan.\nIf tests fail, stop here.", metadata: { source: COMMAND_SOURCE } }]
   await f.idle()
   expect(f.state.admitted).toHaveLength(1)
@@ -156,7 +219,7 @@ test("a plan quoted by /omca-start-work is not the user asking to pause, and a t
 
 test("a pause request compaction folded out of view still holds the run, and a reply after it resumes", async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   await f.say("ok, stop here")
   expect(f.state.changed).toEqual(["ses"])
   f.state.messages = [{ type: "compaction" }, { type: "assistant", content: [{ type: "text" }] }]
@@ -172,7 +235,7 @@ test("a pause request compaction folded out of view still holds the run, and a r
 
 test("a plan quoted by a command prompt does not pause the run", async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   await f.say("Run the plan.\nIf tests fail, stop here.", { source: COMMAND_SOURCE })
   f.state.messages = [{ type: "compaction" }]
   await f.idle()
@@ -182,7 +245,7 @@ test("a plan quoted by a command prompt does not pause the run", async () => {
 
 test("a message that only mentions stopping is not a pause request", async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   f.state.messages.push({ type: "user", text: "do the stop button later in task 3" })
   await f.idle()
   expect(f.state.admitted).toHaveLength(1)
@@ -190,7 +253,7 @@ test("a message that only mentions stopping is not a pause request", async () =>
 
 test(`${MAX_STALLS} continuations answered without a tool call stop the nudging until a task is touched again`, async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   for (let i = 0; i < MAX_STALLS; i++) {
     await f.idle()
     f.reply(false)
@@ -201,14 +264,14 @@ test(`${MAX_STALLS} continuations answered without a tool call stop the nudging 
   expect(await f.continuation.status("ses")).toEqual({ state: "stopped", reason: `${MAX_STALLS} continuations in a row got no tool call` })
   await f.idle()
   expect(f.state.admitted).toHaveLength(MAX_STALLS)
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   await f.idle()
   expect(f.state.admitted).toHaveLength(MAX_STALLS + 1)
 })
 
 test("a user message after a stop resumes the continuation with a fresh budget", async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   for (let i = 0; i < MAX_STALLS; i++) {
     await f.idle()
     f.reply(false)
@@ -224,7 +287,7 @@ test("a user message after a stop resumes the continuation with a fresh budget",
 
 test("a user reply compaction folded out of view still resumes a stopped continuation with a fresh budget", async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   for (let i = 0; i < MAX_STALLS; i++) {
     await f.idle()
     f.reply(false)
@@ -244,7 +307,7 @@ test("a user reply compaction folded out of view still resumes a stopped continu
 
 test("a tool call after a continuation clears the stall count", async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   for (let i = 0; i < MAX_STALLS * 2; i++) {
     await f.idle()
     f.reply(i % MAX_STALLS === MAX_STALLS - 1)
@@ -255,7 +318,7 @@ test("a tool call after a continuation clears the stall count", async () => {
 
 test(`${MAX_ROUNDS} continuations with no task changing stop the nudging, and a task change resets the count`, async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   for (let i = 0; i < MAX_ROUNDS - 1; i++) {
     await f.idle()
     f.reply(true)
@@ -273,7 +336,7 @@ test(`${MAX_ROUNDS} continuations with no task changing stop the nudging, and a 
 
 test("a user message after the last continuation starts a fresh budget", async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   for (let i = 0; i < MAX_STALLS - 1; i++) {
     await f.idle()
     f.reply(false)
@@ -290,16 +353,17 @@ test("a user message after the last continuation starts a fresh budget", async (
 
 test.each(["task-continuation", "stop-gates", "all"])("OMCA_DISABLED_HOOKS=%s turns continuation off and reports it off", async (name) => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   process.env.OMCA_DISABLED_HOOKS = `drift-guard, ${name}`
   await f.idle()
   expect(f.state.admitted).toEqual([])
   expect(await f.continuation.status("ses")).toEqual({ state: "off", reason: "OMCA_DISABLED_HOOKS turns continuation off" })
+  expect(await f.continuation.takenRuns("ses")).toEqual(["work"])
 })
 
 test("a reloaded plugin picks up the stored session and keeps its budget, pause and stop", async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   for (let i = 0; i < MAX_STALLS - 1; i++) {
     await f.idle()
     f.reply(false)
@@ -320,27 +384,28 @@ test("a reloaded plugin picks up the stored session and keeps its budget, pause 
 
 test("a session that leaves the run loses its stored record, and a malformed record arms nothing", async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   expect(f.stored.has("ses")).toBe(true)
   f.state.tasks = [task("1", "completed")]
   await f.idle()
   expect(f.stored.has("ses")).toBe(false)
-  f.stored.set("other", { root: ROOT, rounds: "1" })
+  f.stored.set("other", { root: ROOT, runs: ["work"], rounds: "1" })
   expect(await createContinuation(f.host).status("other")).toEqual({ state: "off", reason: "" })
 })
 
 test("a storage failure is logged and never fails the task write that armed the session", async () => {
   const f = fake()
   f.state.fail = true
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   await f.say("ok, stop here")
   expect(await f.continuation.status("ses")).toEqual({ state: "off", reason: "" })
-  expect(errorSpy).toHaveBeenCalledTimes(3)
+  expect(await f.continuation.takenRuns("ses")).toEqual([])
+  expect(errorSpy).toHaveBeenCalledTimes(4)
 })
 
 test("a host failure is logged and lets the session go idle instead of failing it", async () => {
   const f = fake()
-  await f.continuation.touch("ses", ROOT)
+  await f.continuation.touch("ses", ROOT, "work")
   f.state.fail = true
   await f.idle()
   expect(f.state.admitted).toEqual([])

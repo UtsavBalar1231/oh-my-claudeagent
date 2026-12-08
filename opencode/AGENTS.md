@@ -59,14 +59,15 @@ resolves an unchosen variant as `"default"`.
 
 OpenCode has no Stop veto. Its `experimental.idle` session hook runs before a session goes
 idle, and a `session.synthetic` message admitted there runs in the same execution. A session
-takes a run on when it creates a task or starts or completes one; while that run has open
-tasks, `continuation.ts` admits a continuation for the session if it is a top-level `omca`
-session with none of its own subagent, image, video or script work, or test, build or lint command,
-running in the background (`holds`, in `rpc.ts` so the panel and `continuation.ts` share it). Other background shells do not hold it, since a dev server never
-ends. It holds on a pause request in the last user message, and stops after 3 continuations in
-a row get no tool call or 10 pass with no task changing, until the next user message. The
-`prompt` hook records each user message too, because compaction can fold it out of the
-context the idle hook reads. Each session's record is kept in `ctx.storage` under
+takes a run on when it creates a task of it, or starts, completes or closes one as blocked, and
+its record keeps the run's name. While a run it took has open tasks, `continuation.ts` admits a
+continuation for the session if it is a top-level `omca` session with none of its own subagent,
+image, video or script work, or test, build or lint command, running in the background (`holds`,
+in `rpc.ts` so the panel and `continuation.ts` share it). Other background shells do not hold
+it, since a dev server never ends. It holds on a pause request in the last user message, and
+stops after 3 continuations in a row get no tool call or 10 pass with no task changing, until
+the next user message. The `prompt` hook records each user message too, because compaction can
+fold it out of the context the idle hook reads. Each session's record is kept in `ctx.storage` under
 `continuation/<sessionID>` and loaded on first use, so a plugin reload or restart, or the
 host evicting an idle location, keeps it. A hook that rejects fails the session, so each hook
 catches every error.
@@ -75,9 +76,16 @@ catches every error.
 `checks.ts` holds each session's last test, build or lint run, recorded from the `shell`
 result in `execute.after` and cleared by that session's `omca_evidence_log`; `omca_task_update`
 refuses a completion while it is unlogged, as Claude Code's `task-completed` gate does. The
-record is in memory, so a reload clears it and the check fails open. The `context` hook gives
-each `omca-*` worker the open run's name once per session, with the notepad call for workers
-that can write and a report-it line for the read-only ones.
+record is in memory, so a reload clears it and the check fails open. A checkout's sessions
+share its list, so a run is a session's only while `continuation.ts` holds its name in the armed
+record: from the session's own task create, start, completion or blocked close until its runs
+finish. The record stores `runs`, and one stored without them reads as disarmed. `decide` reads
+only those runs' tasks (`ownTasks`), so another session's run is never continued. `takenRuns`
+returns the names, whatever the kill switch says. The `context` hook gives each `omca-*` worker
+whose coordinator took a run on that run's name once per session, with the notepad call for
+workers that can write and a report-it line for the read-only ones. The snapshot's `isRunTaken`
+is true, and its `run` is the session's own, while a run the session took has open tasks;
+otherwise the snapshot shows the checkout's run to any session and the footer stays hidden.
 
 The `omca` coordinator's rules reach it through the agent's `instructions`, not `system`, so it
 keeps OpenCode's own model-specific prompt. Every primary agent, `omca` included, gets the output

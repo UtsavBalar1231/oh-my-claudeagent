@@ -2,9 +2,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { handle as guidance } from "./guidance.ts";
+import { handle as guidance, guidanceContext } from "./guidance.ts";
 import { dispatch, type Output, type Payload } from "./registry.ts";
-import { findSession, touchSession } from "./session-state.ts";
+import { findSession, type Session, touchSession } from "./session-state.ts";
 import { statusPath } from "./status-file.ts";
 
 const REPO = join(import.meta.dir, "..", "..");
@@ -53,12 +53,11 @@ function writeTasks(listId: string, ...tasks: readonly Record<string, unknown>[]
   for (const task of tasks) writeFileSync(join(dir, `${String(task.id)}.json`), JSON.stringify({ description: "", status: "pending", metadata: { run: "hello-run" }, ...task }));
 }
 
-const prompt = (event: "UserPromptSubmit" | "UserPromptExpansion", sessionId: string, extra: Record<string, string> = {}): Payload => ({
+const prompt = (event: "UserPromptSubmit" | "UserPromptExpansion", sessionId: string): Payload => ({
   event,
   session_id: sessionId,
   cwd: "/work",
   prompt: "add a hello command",
-  ...extra,
 });
 
 const run = (payload: Payload, root = project(), now = NOW): Output | undefined =>
@@ -142,21 +141,32 @@ describe("first-prompt guidance", () => {
 });
 
 describe("run context", () => {
-  test("the first prompt carries the run's name, open count, next task and notepad line", () => {
+  // Starting or closing a task is how a session takes its run on: a checkout's sessions share one list.
+  const taken = (id: string): Session => Object.assign(touchSession(id), { takenRuns: new Set(["hello-run"]) });
+
+  test("the first prompt names no run and sets no title, whatever the list holds: no session has started a task by then", () => {
+    const root = project();
+    const id = crypto.randomUUID();
+    mark(root, id);
+    writeTasks(id, { id: "1", subject: "Say hello" });
+    expect(run(prompt("UserPromptSubmit", id), root)).toEqual(injected("UserPromptSubmit", id));
+  });
+
+  test("a session that took the run on gets its name, open count, next task and notepad line", () => {
     const root = project();
     const id = crypto.randomUUID();
     mark(root, id);
     writeTasks(id, { id: "1", subject: "Write the parser", status: "completed" }, { id: "2", subject: "Say hello" }, { id: "3", subject: "Say goodbye", blockedBy: ["2"] });
-    expect(run(prompt("UserPromptExpansion", id), root)).toEqual(injected("UserPromptExpansion", id, runLines("2 open, next #2 Say hello")));
+    expect(guidanceContext(root, touchSession(id))).toBe(`${TEMPLATE}\nSession ${id}`);
+    expect(guidanceContext(root, taken(id))).toBe(`${TEMPLATE}\nSession ${id}${runLines("2 open, next #2 Say hello")}`);
   });
 
   test("the marker's list is the one read", () => {
     const root = project();
     const id = crypto.randomUUID();
     writeTasks("omca-shared", { id: "1", subject: "Say hello" });
-    mkdirSync(join(root, ".omca", "state", "mod"), { recursive: true });
-    writeFileSync(join(root, ".omca", "state", "mod", `${id}.json`), JSON.stringify({ written_at: NOW, task_list: "omca-shared" }));
-    expect(run(prompt("UserPromptExpansion", id), root)).toEqual(injected("UserPromptExpansion", id, runLines("1 open, next #1 Say hello")));
+    mark(root, id, "omca-shared");
+    expect(guidanceContext(root, taken(id))).toBe(`${TEMPLATE}\nSession ${id}${runLines("1 open, next #1 Say hello")}`);
   });
 
   test("a run with nothing open adds no line", () => {
@@ -164,7 +174,7 @@ describe("run context", () => {
     const id = crypto.randomUUID();
     mark(root, id);
     writeTasks(id, { id: "1", subject: "Say hello", status: "completed" }, { id: "2", subject: "Wave", metadata: { run: "hello-run", blocked: "no hand" } });
-    expect(run(prompt("UserPromptExpansion", id), root)).toEqual(injected("UserPromptExpansion", id));
+    expect(guidanceContext(root, taken(id))).toBe(`${TEMPLATE}\nSession ${id}`);
   });
 
   test("tasks with no run add no line", () => {
@@ -172,76 +182,7 @@ describe("run context", () => {
     const id = crypto.randomUUID();
     mark(root, id);
     writeTasks(id, { id: "1", subject: "Say hello", metadata: {} });
-    expect(run(prompt("UserPromptExpansion", id), root)).toEqual(injected("UserPromptExpansion", id));
-  });
-
-  test("the run's line does not depend on the session having touched a task", () => {
-    const root = project();
-    const id = crypto.randomUUID();
-    mark(root, id);
-    writeTasks(id, { id: "1", subject: "Say hello" });
-    expect(findSession(id)?.hasTouchedTask).toBeUndefined();
-    expect(run(prompt("UserPromptExpansion", id), root)).toEqual(injected("UserPromptExpansion", id, runLines("1 open, next #1 Say hello")));
-  });
-});
-
-describe("session title", () => {
-  test("the first UserPromptSubmit titles the session after its run", () => {
-    const root = project();
-    const id = crypto.randomUUID();
-    mark(root, id);
-    writeTasks(id, { id: "1", subject: "Say hello" });
-    expect(run(prompt("UserPromptSubmit", id), root)).toEqual({
-      hookSpecificOutput: {
-        hookEventName: "UserPromptSubmit",
-        additionalContext: `${TEMPLATE}\nSession ${id}${runLines("1 open, next #1 Say hello")}`,
-        sessionTitle: "OMCA: hello-run",
-      },
-    });
-    expect(run(prompt("UserPromptSubmit", id), root)).toBeUndefined();
-  });
-
-  test("a slash command's UserPromptSubmit carries the title and its UserPromptExpansion adds nothing", () => {
-    const root = project();
-    const id = crypto.randomUUID();
-    mark(root, id);
-    writeTasks(id, { id: "1", subject: "Say hello" });
-    expect(run(prompt("UserPromptSubmit", id), root)).toEqual({
-      hookSpecificOutput: {
-        hookEventName: "UserPromptSubmit",
-        additionalContext: `${TEMPLATE}\nSession ${id}${runLines("1 open, next #1 Say hello")}`,
-        sessionTitle: "OMCA: hello-run",
-      },
-    });
-    expect(run(prompt("UserPromptExpansion", id), root)).toBeUndefined();
-  });
-
-  test("a title the user set is kept", () => {
-    const root = project();
-    const id = crypto.randomUUID();
-    mark(root, id);
-    writeTasks(id, { id: "1", subject: "Say hello" });
-    expect(run(prompt("UserPromptSubmit", id, { session_title: "my session" }), root)).toEqual(injected("UserPromptSubmit", id, runLines("1 open, next #1 Say hello")));
-  });
-
-  test("a resumed session's first prompt still gets the title and no template", () => {
-    const root = project();
-    const id = crypto.randomUUID();
-    mark(root, id);
-    writeTasks(id, { id: "1", subject: "Say hello" });
-    mkdirSync(join(root, ".omca", "state", "session"), { recursive: true });
-    writeFileSync(statusPath(root, id), JSON.stringify({ session_id: id, last_hook_at: 1, verification: null }));
-    expect(run(prompt("UserPromptSubmit", id), root)).toEqual({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", sessionTitle: "OMCA: hello-run" } });
-  });
-
-  test("a session with no tasks and a run with nothing open set no title", () => {
-    const root = project();
-    const closed = crypto.randomUUID();
-    mark(root, closed);
-    writeTasks(closed, { id: "1", subject: "Say hello", status: "completed" });
-    const none = crypto.randomUUID();
-    expect(run(prompt("UserPromptSubmit", closed), root)).toEqual(injected("UserPromptSubmit", closed));
-    expect(run(prompt("UserPromptSubmit", none), root)).toEqual(injected("UserPromptSubmit", none));
+    expect(guidanceContext(root, taken(id))).toBe(`${TEMPLATE}\nSession ${id}`);
   });
 });
 

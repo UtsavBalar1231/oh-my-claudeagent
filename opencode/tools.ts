@@ -185,7 +185,7 @@ async function astPaths(args: Record<string, unknown>, scope: RequestScope, writ
   return checked;
 }
 
-export async function registerTools(ctx: Plugin.Context, changed: (sessionID: string) => Promise<void>, touched: (sessionID: string, root: string) => Promise<void>, checks: Checks): Promise<void> {
+export async function registerTools(ctx: Plugin.Context, changed: (sessionID: string) => Promise<void>, touched: (sessionID: string, root: string, run: string) => Promise<void>, checks: Checks): Promise<void> {
   const previews = new Map<string, string>();
   const descriptors: Tool[] = [...evidenceTools, ...notepadTools, ...astTools, ...filesystemTools];
   const definitions: Info[] = descriptors.map((tool): Info => ({
@@ -333,7 +333,7 @@ export async function registerTools(ctx: Plugin.Context, changed: (sessionID: st
         const fields = { subject: a.string("subject"), description: a.string("description"), activeForm: a.string("activeForm", ""), metadata };
         const { scope, beforeWrite } = await writableScope(input, context, "task_create");
         const task = await createTask(scope.root, fields, beforeWrite);
-        await touched(context.sessionID, scope.root);
+        await touched(context.sessionID, scope.root, task.run);
         await changed(context.sessionID);
         return { content: `Task #${task.id} created: ${task.subject}` };
       },
@@ -378,7 +378,8 @@ export async function registerTools(ctx: Plugin.Context, changed: (sessionID: st
         if (unlogged !== undefined) throw new Error(unlogged);
         const { scope, beforeWrite } = await writableScope(input, context, "task_update");
         const task = await updateTask(scope.root, change, beforeWrite);
-        if (change.status === "in_progress" || change.status === "completed") await touched(context.sessionID, scope.root);
+        const closesAsBlocked = typeof change.metadata?.blocked === "string" && change.metadata.blocked !== "";
+        if (change.status === "in_progress" || change.status === "completed" || closesAsBlocked) await touched(context.sessionID, scope.root, task?.run ?? "");
         await changed(context.sessionID);
         return { content: task === null ? `Task #${taskId} deleted` : `Task #${task.id} [${task.status}] ${task.subject}` };
       },

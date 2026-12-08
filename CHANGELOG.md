@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- **The `OMCA: <run>` session title:** it was set on a session's first prompt, before the session
+  could have taken any run on, so it named whatever run was open in the checkout.
+
+### Fixed
+
+- **A run stays with the session that took it on:** a checkout's sessions share one task list, so
+  a run planned in one session showed in the band of every later session there. The band and the
+  per-turn task rows now follow a run only once the conversation's own task calls created or
+  updated one of its tasks, and the run context given to the model and its subagents only once
+  the session started or closed one. The band and task rows remember those runs across
+  `--resume`, and `/clear` starts without them. The server keeps the runs a session took on across
+  `--resume`, a plugin reload and an MCP reconnect, in the session's status file, which it now
+  keeps 90 days rather than one, and a session answers only for those runs,
+  not for another run on the same list: its Stop gate no longer continues it into a run another
+  session planned, and its subagents hear of the run it started a task of, not the first open
+  run on the list.
+  `/oh-my-claudeagent:start-work` and `/tasklist` still find every run on the list. On OpenCode,
+  the session keeps the names of the runs whose tasks its own calls created, started, completed or
+  closed as blocked, and its continuation, the prompt footer and the workers' `[ACTIVE RUN]` note
+  follow only those runs; the `/omca` panel still shows the checkout's run.
+
 ## [4.6.0] - 2026-12-01
 
 ### Added

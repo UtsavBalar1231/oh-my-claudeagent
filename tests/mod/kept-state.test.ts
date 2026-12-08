@@ -2,12 +2,12 @@ import type { On, PluginState, SessionMessage } from "claude-code";
 import { type Engine, expect, test } from "claude-code/testing";
 import { KEPT_NOTICES } from "../../hooks/agent-rows.ts";
 import { isKeptShape } from "../../hooks/agents-tracker.ts";
-import { drain, pane, PLUGIN, run, type Size, usage, world } from "./world.ts";
+import { drain, pane, PLUGIN, POSIX, run, SESSION, type Size, usage, world, write, type World } from "./world.ts";
 
 type State = PluginState["oh-my-claudeagent"];
-type Kept = "agents" | "lanes" | "notices" | "pages";
+type Kept = "agents" | "lanes" | "notices" | "pages" | "runs";
 
-const KEPT: readonly Kept[] = ["agents", "lanes", "notices", "pages"];
+const KEPT: readonly Kept[] = ["agents", "lanes", "notices", "pages", "runs"];
 const DOCK_120: Size = { columns: 120, rows: 40, placement: "dock" };
 const STARTED = Date.UTC(2026, 9, 2, 12, 0, 0);
 
@@ -59,6 +59,13 @@ const message = (role: "user" | "assistant", text: string): SessionMessage => ({
 
 const start = ($: Engine) => $.session.start({ cwd: "/work", surface: "terminal", isInteractive: true });
 
+// A task call of the conversation's own takes its run on, which writes the kept `runs`.
+async function takeRun($: Engine, w: World): Promise<void> {
+  const task = { id: "1", subject: "Parse", description: "", activeForm: "", status: "pending", blocks: [], blockedBy: [], metadata: { run: "parser" } };
+  write(w, `${POSIX.home}/.claude/tasks/${SESSION}/1.json`, JSON.stringify(task));
+  await $.tool.call({ tool: "TaskUpdate", taskId: "1", status: "in_progress" });
+}
+
 // Every write of the plugin's atoms with its options, and each atom's last value; the write still reaches the kit.
 function watch(on: On) {
   const writes: { key: string; lasts: string | undefined }[] = [];
@@ -69,11 +76,12 @@ function watch(on: On) {
 
 const isKept = (key: string): boolean => (KEPT as readonly string[]).includes(key);
 
-test("every write of the four kept atoms lasts with the transcript, and no other atom's does", async ($, on) => {
+test("every write of the five kept atoms lasts with the transcript, and no other atom's does", async ($, on) => {
   const w = world(on, {});
   engine(on, "lasts");
   const state = watch(on);
   await $.command.run(run(""));
+  await takeRun($, w);
   await $.agent.spawn(spawnOf(1));
   await step($, "lasts-1");
   w.conversations.set("lasts-1", [message("user", "Agent 1."), message("assistant", "Done.")]);
@@ -180,16 +188,17 @@ const PAGE = { brief: "Fix it.", source: "messages", calls: [{ tool: "Read", sum
 const NOTICE = { type: "executor", description: "Fix", status: "answer", durationMs: null, calls: 0, tokens: 0, result: "" };
 
 test("a restored value of a kept atom passes the check only with its atom's shape", () => {
-  const valid: Readonly<Record<Kept, unknown>> = { agents: { "x-1": ROW }, lanes: { "x-1": LANE }, notices: { "x-1": NOTICE }, pages: { "x-1": PAGE } };
+  const valid: Readonly<Record<Kept, unknown>> = { agents: { "x-1": ROW }, lanes: { "x-1": LANE }, notices: { "x-1": NOTICE }, pages: { "x-1": PAGE }, runs: ["parser"] };
   const malformed: Readonly<Record<Kept, readonly unknown[]>> = {
     agents: [{ "x-1": { ...ROW, status: "done" } }, { "x-1": { ...ROW, endedAt: "now" } }, [ROW]],
     lanes: [{ "x-1": { ...LANE, calls: "1" } }, { "x-1": { ...LANE, tool: { name: "Read" } } }],
     notices: [["x-1"], { "x-1": { ...NOTICE, status: "running" } }],
     pages: [{ "x-1": { ...PAGE, writtenAt: undefined } }, { "x-1": { ...PAGE, calls: [{ tool: "Read" }] } }, null],
+    runs: [{}, "parser", [1], null],
   };
   for (const key of KEPT) {
     expect(isKeptShape(key, valid[key])).toBe(true);
-    expect(isKeptShape(key, {})).toBe(true);
+    expect(isKeptShape(key, key === "runs" ? [] : {})).toBe(true);
     for (const value of malformed[key]) expect([key, isKeptShape(key, value)]).toEqual([key, false]);
   }
   expect(isKeptShape("band", { error: null, readAt: 0 })).toBe(false);
@@ -199,6 +208,7 @@ test("what a run writes to each kept atom passes the check, and a session.start 
   const w = world(on, {});
   engine(on, "shape");
   const state = watch(on);
+  await takeRun($, w);
   await $.agent.spawn(spawnOf(1, "Fix the heading parser", "Fix the heading parser."));
   await call($, "shape-1", { tool: "Read", file_path: "/work/src/parser.ts" });
   await step($, "shape-1");

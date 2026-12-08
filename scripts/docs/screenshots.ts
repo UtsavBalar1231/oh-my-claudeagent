@@ -122,9 +122,11 @@ const executor = (description: string, prompt: string) => agent("executor", desc
 // The justfile's watch recipe sleeps, so an agent that reaches it keeps running through the capture.
 const WATCH_SUMMARY = bash("just watch summary", "Run the summary tests in watch mode");
 const TASK_7 = executor("Wire the order summary panel", "Task 7: wire the order summary panel into the payment step.");
+// Starting task 7 takes the run on, so the band draws it: the checkout's list is shared with other sessions.
+const START_7 = tool("TaskUpdate", { taskId: "7", status: "in_progress" });
 const TASK_SCRIPT: Script = {
   main: [
-    { content: [text("Task 7 is next: tasks 1 and 6 are done. I will hand it to the executor."), TASK_7] },
+    { content: [text("Task 7 is next: tasks 1 and 6 are done. I will start it and hand it to the executor."), START_7, TASK_7] },
     { content: [text("The executor is on task 7. Tasks 8, 9 and 11 are open as well.")] },
   ],
   subagent: [
@@ -225,13 +227,6 @@ const EVIDENCE_LOG = "mcp__plugin_oh-my-claudeagent_omca__evidence_log";
 
 // The run's task list while task 7 runs: the model starts it and hands it to the executor, then the
 // Task list pane opens, its focus moves down a row and the task there opens.
-const BOARD_SCRIPT: Script = {
-  main: [
-    { content: [text("Task 7 is next: tasks 1 and 6 are done. I will start it and hand it to the executor."), tool("TaskUpdate", { taskId: "7", status: "in_progress" }), TASK_7] },
-    { content: [text("The executor is on task 7. Tasks 8, 9 and 11 are open as well.")] },
-  ],
-  subagent: TASK_SCRIPT.subagent,
-};
 const BOARD_STEPS: readonly Step[] = [
   { type: "Pick up the next task on the plan" },
   { key: "Enter" },
@@ -394,8 +389,8 @@ export const CLIPS: readonly Clip[] = [
       { until: has("just watch summary", "just watch draft", "just watch flags"), mark: "lanes", hold: 6_000, targets: { "tool-row": /\S Bash just watch \w+/, "lane-head": /executor {2,}\S+ running +\d+s/ } },
     ],
   },
-  { name: "clip-board", format: "clip", cols: CLIP_COLS, rows: CLIP_ROWS, script: BOARD_SCRIPT, steps: BOARD_STEPS },
-  { name: "clip-board-light", format: "clip", cols: CLIP_COLS, rows: CLIP_ROWS, theme: "light", script: BOARD_SCRIPT, steps: BOARD_STEPS },
+  { name: "clip-board", format: "clip", cols: CLIP_COLS, rows: CLIP_ROWS, script: TASK_SCRIPT, steps: BOARD_STEPS },
+  { name: "clip-board-light", format: "clip", cols: CLIP_COLS, rows: CLIP_ROWS, theme: "light", script: TASK_SCRIPT, steps: BOARD_STEPS },
   {
     name: "clip-guard",
     format: "clip",
@@ -534,7 +529,7 @@ export const SHOTS: readonly Still[] = [
     command: "Run the tests",
     keys: [],
     script: {
-      main: [{ content: [bash("just test", "Run the tests"), TASK_7] }, { content: [text("The tests pass, and the executor is on task 7.")] }],
+      main: [{ content: [bash("just test", "Run the tests"), START_7, TASK_7] }, { content: [text("The tests pass, and the executor is on task 7.")] }],
       subagent: [{ content: [tool("Read", { file_path: "src/steps/summary.ts" })] }, { content: [WATCH_SUMMARY] }],
     },
     ready: (screen) => screen.includes("6/14") && screen.includes("just test · 42 passed") && screen.includes("just test not logged") && screen.includes("1: Task list"),

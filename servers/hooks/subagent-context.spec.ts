@@ -37,6 +37,10 @@ function writeTasks(sessionId: string, ...tasks: readonly Record<string, unknown
   for (const task of tasks) writeFileSync(join(dir, `${String(task.id)}.json`), JSON.stringify({ status: "pending", metadata: { run: "my-run" }, ...task }));
 }
 
+// Starting a task is how a session takes its run on: a checkout's sessions share one list.
+const takeRun = (sessionId = SESSION, taskId = "2"): Promise<unknown> =>
+  dispatch({ event: "PostToolUse", session_id: sessionId, tool_name: "TaskUpdate", tool_input: { taskId, status: "in_progress" } }, project(), NOW);
+
 async function contextOf(agentType: string | undefined, root = project(), sessionId = SESSION): Promise<string> {
   const payload = { event: "SubagentStart", session_id: sessionId, agent_id: "agent-abc123", ...(agentType !== undefined && { agent_type: agentType }) };
   const output = await dispatch(payload, root, NOW);
@@ -103,6 +107,7 @@ describe("the injected context, exactly", () => {
 
   test("an open run's lines sit between the file tools line and the worker contract", async () => {
     writeTasks(SESSION, { id: "1", subject: "Parse", status: "completed" }, { id: "2", subject: "Say hello" });
+    await takeRun();
     expect(await contextOf(omca("explorer"))).toBe(AUTONOMOUS_PROTOCOL + COMMON + RUN_BLOCK + WORKER_CONTRACT);
   });
 
@@ -143,6 +148,7 @@ describe("run context", () => {
 
   test("blocking questions: notepad sections list excludes questions", async () => {
     writeTasks(SESSION, { id: "1", subject: "Parse" });
+    await takeRun(SESSION, "1");
     const context = await contextOf(omca("explorer"));
     expect(context).toContain("learnings, issues, decisions, problems");
     expect(context).not.toContain("learnings, issues, decisions, problems, questions");
@@ -150,10 +156,45 @@ describe("run context", () => {
 
   test("read-only workers relay checkpoints while editing workers may append them", async () => {
     writeTasks(SESSION, { id: "1", subject: "Parse" });
+    await takeRun(SESSION, "1");
     const readonly = await contextOf(omca("explorer"));
     expect(readonly).toContain("primary to checkpoint");
     expect(readonly).not.toContain("Use notepad_write(");
     expect(await contextOf(omca("executor"))).toContain("Use notepad_write('my-run'");
+  });
+
+  test("a session that has not started or closed a task gets no run context, whatever the list holds", async () => {
+    const fresh = crypto.randomUUID();
+    writeTasks(fresh, { id: "1", subject: "Parse" });
+    expect(await contextOf(omca("executor"), project(), fresh)).toBe(AUTONOMOUS_PROTOCOL + COMMON + EDITING_GUIDANCE + WORKER_CONTRACT);
+    await takeRun(fresh, "1");
+    expect(await contextOf(omca("executor"), project(), fresh)).toContain("[ACTIVE RUN] my-run: 1 open, next #1 Parse");
+  });
+
+  test("a subagent hears of the run its session started a task of, not another run on the list", async () => {
+    const other = crypto.randomUUID();
+    writeTasks("shared", { id: "1", subject: "X one", status: "in_progress", metadata: { run: "run-x" } }, { id: "2", subject: "Y one", status: "in_progress", metadata: { run: "run-y" } });
+    await takeRun(other, "2");
+    const context = await contextOf(omca("executor"), project(), other);
+    expect(context).toContain("[ACTIVE RUN] run-y: 1 open, next #2 Y one");
+    expect(context).not.toContain("run-x");
+  });
+
+  test("a session that took a run on gets no run line for one planned after", async () => {
+    const owner = crypto.randomUUID();
+    writeTasks("shared", { id: "1", subject: "X one", status: "in_progress", metadata: { run: "run-x" } });
+    await takeRun(owner, "1");
+    writeTasks("shared", { id: "1", subject: "X one", status: "completed", metadata: { run: "run-x" } }, { id: "2", subject: "Y one", metadata: { run: "run-y" } });
+    expect(await contextOf(omca("executor"), project(), owner)).not.toContain("[ACTIVE RUN]");
+  });
+
+  test("a status file from an earlier process restores the run line", async () => {
+    const resumed = crypto.randomUUID();
+    const root = project();
+    writeTasks("shared", { id: "2", subject: "Y one", metadata: { run: "run-y" } });
+    mkdirSync(join(root, ".omca", "state", "session"), { recursive: true });
+    writeFileSync(join(root, ".omca", "state", "session", `${resumed}.json`), JSON.stringify({ session_id: resumed, last_hook_at: 1, verification: null, runs: ["run-y"] }));
+    expect(await contextOf(omca("executor"), root, resumed)).toContain("[ACTIVE RUN] run-y: 1 open, next #2 Y one");
   });
 
   test("another session's list is not this session's run", async () => {

@@ -14,7 +14,6 @@ export type Session = {
   stampedAt?: number;
   verifications?: Map<string, Verification>;
   isGuided?: boolean;
-  isTitleChecked?: boolean;
   isModChecked?: boolean;
   promptAt?: number;
   compactedAt?: number;
@@ -24,7 +23,7 @@ export type Session = {
   refusedHandbacks?: Set<string>;
   errorCounts?: Map<string, ErrorCount>;
   stopBlocks?: StopLedger;
-  hasTouchedTask?: boolean;
+  takenRuns?: Set<string>;
   runBackoff?: { run: string; backoff: Backoff };
 };
 

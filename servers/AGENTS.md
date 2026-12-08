@@ -48,9 +48,12 @@ planned task has `metadata.run`; the last task of a run has `metadata.final: tru
 every other task; `metadata.blocked: "<why>"` closes a task without completing it. Two handlers
 enforce a run:
 
-- `stop-gates`' `task-continuation` gate continues a turn while the run has open tasks, only for a
-  session that `task-touch` saw use `TaskCreate` or `TaskUpdate`. That flag is in memory, so `/clear`
-  starts a session that must touch a task to pick the run up.
+- `stop-gates`' `task-continuation` gate continues a turn while a run the session took on has open
+  tasks. `task-touch` adds a task's run to the session's `takenRuns` when a `TaskUpdate` starts or
+  closes the task; a task in no run takes nothing, and `TaskCreate` takes nothing. The names are
+  written to the session's status file (`runs`) and read back by `restoreRuns` on the first call
+  for a session this process has not seen, so `--resume`, a plugin reload and an MCP reconnect
+  keep them. `/clear` starts a new session id and so starts with none.
 - `task-completed` blocks the final task until the ledger holds a passing `final_verification`
   whose `task_id` is that task's. `OMCA_DISABLED_HOOKS=final-verification` turns off this check alone.
 

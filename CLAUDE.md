@@ -48,7 +48,7 @@ it. These runtimes share the pure library in `src/core/`:
 - Mod events: `hooks/register.ts` binds the engine's `$` into a `Host` (`hooks/host.ts`) and hands
   each registration to `dispatch` or `dispatchStream` in `hooks/dispatch.ts`, which runs that
   registration's features in a fixed order, each in its own try/catch. The `state.set` check on
-  the kept atoms (`agents`, `lanes`, `notices`, `pages`) is the exception: its body is in
+  the kept atoms (`agents`, `lanes`, `notices`, `pages`, `runs`) is the exception: its body is in
   `register.ts`. The mod's atoms are typed as `PluginState` in `types/index.d.ts`.
 - `OMCA_DISABLED_HOOKS` takes the names in the kill-switch table of `docs/references.md`
   (`isHookDisabled` in `src/core/kill-switch.ts`). Neither dispatcher filters by it: a handler or
@@ -67,8 +67,15 @@ it. These runtimes share the pure library in `src/core/`:
 - `evidence_log` appends to `.omca/evidence/verification-evidence.json`. `readLedger` in
   `src/core/evidence.ts` is the ledger's only reader.
 - The `task-completed` handler refuses to complete the final task until the ledger holds a passing
-  `final_verification` naming that task's id. The `stop-gates` handler keeps a session that touched
-  the run working while it has open tasks, then runs the drift guard.
+  `final_verification` naming that task's id. The `stop-gates` handler keeps a session that took a
+  run on working while that run has open tasks, then runs the drift guard.
+- A checkout's sessions share the list, so a run is a session's only once it took it on. The
+  server's guidance, subagent run context and Stop gate follow `takenRun` in
+  `servers/hooks/status-file.ts`, which reads only the tasks of the runs in the session's
+  `takenRuns`. `task-touch` adds a task's run there when the task is started or closed, and the
+  session's status file keeps the names for a resumed session (`restoreRuns`). The mod's band and task
+  rows follow the kept `runs` atom, which `task-list` fills from the conversation's own
+  `TaskCreate` and `TaskUpdate` calls; `/clear` starts without it.
 - The OpenCode adapter starts no server. It registers the same tools from `opencode/tools.ts` and
   keeps the run in `.omca/state/tasks/<id>.json` in Claude Code's file shape
   (`src/core/native-tasks.ts` reads both).

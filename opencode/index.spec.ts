@@ -321,16 +321,61 @@ function seedRun(fake: ReturnType<typeof fakeContext>, tasks: Rec[] = [{ id: "1"
   return dir
 }
 
-test("OMCA workers learn the open run's name once per session, read-only ones without the notepad call, and Build does not", async () => {
+async function takeRun(fake: ReturnType<typeof fakeContext>, sessionID: string, taskId = "1") {
+  fake.session(sessionID).agent = "omca"
+  const context = { sessionID, agent: "omca", messageID: "msg_1", id: crypto.randomUUID(), signal: new AbortController().signal, progress: async () => {} }
+  await (fake.tools.get("omca_task_update") as unknown as { execute(input: Rec, context: Rec): Promise<Rec> }).execute({ taskId, status: "in_progress" }, context)
+}
+
+const workerOf = (fake: ReturnType<typeof fakeContext>, sessionID: string, lead: string) => {
+  fake.session(sessionID).parentID = lead
+  return sessionID
+}
+
+test("OMCA workers of the coordinator that took the run on learn its name once per session, read-only ones without the notepad call, and Build does not", async () => {
   const fake = fakeContext()
   const dir = seedRun(fake)
   await plugin.setup(fake.ctx)
-  expect((await fireContext(fake, "omca-executor")).system).toEqual([{ type: "text", text: '[ACTIVE RUN] work. Record discoveries with omca_notepad_write, plan_name "work", in the section learnings, issues, decisions or problems.' }])
-  expect((await fireContext(fake, "omca-explorer", "ses_two")).system).toEqual([{ type: "text", text: "[ACTIVE RUN] work. Put discoveries, issues and decisions in your report for the coordinator to record; do not call omca_notepad_write." }])
+  await takeRun(fake, "ses_lead")
+  expect((await fireContext(fake, "omca-executor", workerOf(fake, "ses_one", "ses_lead"))).system).toEqual([{ type: "text", text: '[ACTIVE RUN] work. Record discoveries with omca_notepad_write, plan_name "work", in the section learnings, issues, decisions or problems.' }])
+  expect((await fireContext(fake, "omca-explorer", workerOf(fake, "ses_two", "ses_lead"))).system).toEqual([{ type: "text", text: "[ACTIVE RUN] work. Put discoveries, issues and decisions in your report for the coordinator to record; do not call omca_notepad_write." }])
   expect((await fireContext(fake, "build", "ses_three")).system.some((part) => String(part.text).includes("[ACTIVE RUN]"))).toBe(false)
   rmSync(dir, { recursive: true })
   expect((await fireContext(fake, "omca-executor")).system).toHaveLength(1)
-  expect((await fireContext(fake, "omca-executor", "ses_four")).system).toEqual([])
+  expect((await fireContext(fake, "omca-executor", workerOf(fake, "ses_four", "ses_lead"))).system).toEqual([])
+})
+
+test("OMCA workers of a session that never took the open run on are not told about it", async () => {
+  const fake = fakeContext()
+  seedRun(fake)
+  await plugin.setup(fake.ctx)
+  await takeRun(fake, "ses_lead")
+  expect((await fireContext(fake, "omca-executor", workerOf(fake, "ses_one", "ses_new"))).system).toEqual([])
+  expect((await fireContext(fake, "omca-explorer", "ses_two")).system).toEqual([])
+})
+
+const runTask = (id: string, run: string, status = "pending"): Rec => ({ id, subject: `Work ${id}`, status, metadata: { run } })
+
+test("workers and the footer of a session that took run X do not follow another session's run Y once X is finished", async () => {
+  const fake = fakeContext()
+  seedRun(fake, [runTask("1", "x"), runTask("2", "y")])
+  await plugin.setup(fake.ctx)
+  await takeRun(fake, "ses_a", "1")
+  seedRun(fake, [runTask("1", "x", "completed")])
+  expect(JSON.stringify((await fireContext(fake, "omca-executor", workerOf(fake, "ses_one", "ses_a"))).system)).not.toContain("[ACTIVE RUN] y")
+  expect(await fake.rpcHandlers.snapshot?.({ sessionID: "ses_a" })).toMatchObject({ run: { name: "y" }, isRunTaken: false })
+  expect(await fake.rpcHandlers.snapshot?.({ sessionID: workerOf(fake, "ses_worker", "ses_a") })).toMatchObject({ run: { name: "y" }, isRunTaken: false })
+})
+
+test("with runs X and Y open, the session that took Y gets Y in its workers' note and its snapshot", async () => {
+  const fake = fakeContext()
+  seedRun(fake, [runTask("1", "x"), runTask("2", "y")])
+  await plugin.setup(fake.ctx)
+  await takeRun(fake, "ses_a", "2")
+  expect((await fireContext(fake, "omca-executor", workerOf(fake, "ses_one", "ses_a"))).system).toEqual([{ type: "text", text: '[ACTIVE RUN] y. Record discoveries with omca_notepad_write, plan_name "y", in the section learnings, issues, decisions or problems.' }])
+  expect(await fake.rpcHandlers.snapshot?.({ sessionID: "ses_a" })).toMatchObject({ run: { name: "y", tasks: [{ id: "2" }] }, isRunTaken: true })
+  expect(await fake.rpcHandlers.snapshot?.({ sessionID: workerOf(fake, "ses_worker", "ses_a") })).toMatchObject({ run: { name: "y" }, isRunTaken: true })
+  expect(await fake.rpcHandlers.snapshot?.({ sessionID: "ses_b" })).toMatchObject({ run: { name: "x" }, isRunTaken: false })
 })
 
 test("the coordinator's own check holds its task completions until it logs evidence, and a failed shell call records nothing", async () => {
@@ -533,7 +578,17 @@ test("the panel reads the checkout's run for any session in it", async () => {
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, "1.json"), JSON.stringify({ id: "1", subject: "Work", status: "pending", metadata: { run: "work" } }))
   await plugin.setup(fake.ctx)
-  expect(await fake.rpcHandlers.snapshot?.({ sessionID: "ses_two" })).toMatchObject({ run: { name: "work", tasks: [{ id: "1", subject: "Work" }] } })
+  expect(await fake.rpcHandlers.snapshot?.({ sessionID: "ses_two" })).toMatchObject({ run: { name: "work", tasks: [{ id: "1", subject: "Work" }] }, isRunTaken: false })
+})
+
+test("the footer's run is taken in the session that took it on and in that session's workers only", async () => {
+  const fake = fakeContext()
+  seedRun(fake)
+  await plugin.setup(fake.ctx)
+  await takeRun(fake, "ses_lead")
+  expect(await fake.rpcHandlers.snapshot?.({ sessionID: "ses_lead" })).toMatchObject({ run: { name: "work" }, isRunTaken: true })
+  expect(await fake.rpcHandlers.snapshot?.({ sessionID: workerOf(fake, "ses_worker", "ses_lead") })).toMatchObject({ isRunTaken: true })
+  expect(await fake.rpcHandlers.snapshot?.({ sessionID: "ses_new" })).toMatchObject({ run: { name: "work" }, isRunTaken: false })
 })
 
 test("RPC refuses a session in a different checkout", async () => {

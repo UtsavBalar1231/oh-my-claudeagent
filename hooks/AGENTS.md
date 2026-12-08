@@ -26,9 +26,12 @@ root, as the `omca` server names its root, so a launch from a subdirectory reads
 
 The mod's only view of planned work is Claude Code's native task list. State is the task files under
 `<config dir>/tasks/<list id>/`; the mod has no plan file format, parser or registry, and it keeps
-OMCA's task view in one pane. The band shows a run line and its Task list button while a run has open
+OMCA's task view in one pane. A checkout's sessions share that list, so the band and `task-rows` follow
+only the runs in the `runs` atom: the runs whose tasks the conversation's own task calls wrote, which
+`task-list` records after each call. The atom lasts with the transcript, so `--resume` brings it back and
+`/clear` starts without it. The band shows a run line and its Task list button while such a run has open
 tasks, with a status file error and nothing else: it carries no verification row. `task-rows`
-writes one transcript row per main turn that changed a run, since Claude Code draws nothing for the task
+writes one transcript row per main turn that changed such a run, since Claude Code draws nothing for the task
 tools' calls. The spinner carries no task facts.
 
 `mod-marker` and `metrics` write through `writeAtomic` in `host.ts`: a `.tmp` file beside the target,
@@ -204,11 +207,11 @@ the stored ones. A page holds at most 8 KiB of brief, 120 calls and 4 KiB of rep
 was written. The atom keeps the 20 most recently written pages, and the least recently written go
 until its JSON is at most 90,000 characters; a page too large alone drops its oldest calls.
 
-The `agents`, `lanes`, `pages` and `notices` atoms last with the transcript (`lasts: "transcript"`
+The `agents`, `lanes`, `pages`, `notices` and `runs` atoms last with the transcript (`lasts: "transcript"`
 on every write), so `--resume` brings them back. When an agent spawns or finishes, `agents` and
 `lanes` keep every open row and the newest finished rows that fit 80,000 characters in each, and
 drop the same agent ids from both. A kept value comes back as an engine `state.set` before
-`session.start`; the mod's `state.set` hook on the four keys denies one that lacks its atom's shape
+`session.start`; the mod's `state.set` hook on the five keys denies one that lacks its atom's shape
 (`isKeptShape`), so it reads as `undefined`, and passes OMCA's own writes unchecked. No kill switch
 or resolved session guards that check. After a kept `agents` value lands, and at each
 `session.start`, `reconcile` marks `gone` a row whose agent the engine does not list.
@@ -278,7 +281,8 @@ overflowing region, a row, a page (`bodyRows`) or an end (`contentRows`) at a ti
 
 - `UserPromptSubmit` and `UserPromptExpansion` route to the server's `keyword-detector` and
   `slash-mode-detector` handlers, and both to its `guidance` handler, which injects the
-  guidance template, the session id and the open run's context on a session's first prompt.
+  guidance template, the session id and the context of an open run the session took on, on a
+  session's first prompt, but not on a resumed session's.
 - The mod and the server each report when the other is missing. At `session.start`, on a change of
   the engine's `servers` value that shows OMCA's entry `failed`, `needs-auth` or `disabled` while no warning is
   pinned, and at a main `turn.start` where that value is `undefined`,

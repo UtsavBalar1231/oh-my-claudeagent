@@ -136,7 +136,7 @@ export default Plugin.define({
       const status = () => {
         if (!props.sessionID || props.mode !== "normal" || !props.showDetails) return undefined;
         const value = state(props.sessionID)?.value;
-        return value?.run ? footerStatus(value.run.tasks, value.continuation, g) : undefined;
+        return value?.run && value.isRunTaken ? footerStatus(value.run.tasks, value.continuation, g) : undefined;
       };
       return <Show when={status()}>{(parts: Accessor<ReturnType<typeof footerStatus>>) => <box flexShrink={0}>
         <text fg={ctx.theme.text.muted} wrapMode="none" truncate>

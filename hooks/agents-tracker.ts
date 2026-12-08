@@ -22,9 +22,10 @@ const MAX_REPLY = 4 * 1024;
 const MAX_CALLS = 120;
 const MAX_PAGES = 20;
 const MAX_PENDING = 500;
-// The four kept atoms last with the transcript, which keeps at most 100,000 characters a value and
+// The kept atoms last with the transcript, which keeps at most 100,000 characters a value and
 // 400,000 a plugin. Pages, agents and lanes stay at or under 90,000 each, and 50 notices of two
-// 200-cell texts are under 30,000, so the four stay under 300,000.
+// 200-cell texts are under 30,000, so those four stay under 300,000 and leave room for `runs`'
+// few names.
 const PAGES_BUDGET = 90_000;
 // A row is about 300 characters and its task, and a lane about 1,100 (a 400-cell prompt and three 200-cell lines).
 // The cap runs when an agent spawns and when it finishes, so running lanes can still grow by their
@@ -265,6 +266,7 @@ const KEPT: Readonly<Record<string, Check>> = {
       result: isText,
     }),
   ),
+  runs: (value) => Array.isArray(value) && value.every(isText),
 };
 
 /** Whether a value written to a kept atom from outside OMCA, as a resume restores it, has that atom's shape. */

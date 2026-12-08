@@ -62,16 +62,23 @@ describe("start-up work", () => {
     expect(files(root, ".omca/metrics")).toEqual(["s-mixed/a3.json"]);
   });
 
-  test("mod markers and session status files older than 24 hours go and newer ones stay", async () => {
+  test("mod markers older than 24 hours go and newer ones stay", async () => {
     const root = project();
-    for (const dir of ["mod", "session"]) {
-      put(root, `.omca/state/${dir}/old.json`, "{}", 25 * HOUR_MS);
-      put(root, `.omca/state/${dir}/new.json`, "{}", 23 * HOUR_MS);
-      put(root, `.omca/state/${dir}/old.json.bak`, "{}", 25 * HOUR_MS);
-    }
+    put(root, ".omca/state/mod/old.json", "{}", 25 * HOUR_MS);
+    put(root, ".omca/state/mod/new.json", "{}", 23 * HOUR_MS);
+    put(root, ".omca/state/mod/old.json.bak", "{}", 25 * HOUR_MS);
     await startWork(root, NOW);
     expect(files(root, ".omca/state/mod")).toEqual(["new.json", "old.json.bak"]);
-    expect(files(root, ".omca/state/session")).toEqual(["new.json", "old.json.bak"]);
+  });
+
+  test("session status files older than 90 days go and newer ones stay, so a resume after a day idle finds its file", async () => {
+    const root = project();
+    put(root, ".omca/state/session/old.json", "{}", 91 * DAY_MS);
+    put(root, ".omca/state/session/idle.json", "{}", 2 * DAY_MS);
+    put(root, ".omca/state/session/new.json", "{}", 89 * DAY_MS);
+    put(root, ".omca/state/session/old.json.bak", "{}", 91 * DAY_MS);
+    await startWork(root, NOW);
+    expect(files(root, ".omca/state/session")).toEqual(["idle.json", "new.json", "old.json.bak"]);
   });
 
   test("temp files a crash left under state, evidence and notepads go after 24 hours, and no directory is removed", async () => {
