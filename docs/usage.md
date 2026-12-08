@@ -232,9 +232,10 @@ follow a run once one of the conversation's own task calls created or updated on
 and the run context OMCA gives the model and its subagents, and the stop that keeps the session
 working, follow a run once one of the session's own task calls started or closed one of its tasks.
 The server keeps those run names across `--resume`, a plugin reload and an MCP reconnect, and a
-session answers only for them, not for another run on the same list. A new session in the checkout
-shows none of them for an open run until `/oh-my-claudeagent:start-work` takes it on; `/tasklist`
-lists every task on the list.
+session answers only for them, not for another run on the same list. A fork runs under a new
+session id, so the server knows none of them there until the fork starts or closes a task. A new
+session in the checkout shows none of them for an open run until `/oh-my-claudeagent:start-work`
+takes it on; `/tasklist` lists every task on the list.
 
 Run `/oh-my-claudeagent:start-work`. The session reads the run's tasks, hands each open task to
 an executor agent (in parallel where `blockedBy` allows it), records a verification for each,

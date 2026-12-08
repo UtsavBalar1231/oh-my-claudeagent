@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   updated one of its tasks, and the run context given to the model and its subagents only once
   the session started or closed one. The band and task rows remember those runs across
   `--resume`, and `/clear` starts without them. The server keeps the runs a session took on across
-  `--resume`, a plugin reload and an MCP reconnect, and a session answers only for those runs,
+  `--resume`, a plugin reload and an MCP reconnect, in the session's status file, which it now
+  keeps 90 days rather than one, and a session answers only for those runs,
   not for another run on the same list: its Stop gate no longer continues it into a run another
   session planned, and its subagents hear of the run it started a task of, not the first open
   run on the list.

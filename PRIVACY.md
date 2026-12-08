@@ -34,7 +34,8 @@ OMCA keeps its state in the project's `.omca/` directory:
 
 - The evidence ledger and notepads stay until you remove them. The evidence
   ledger rotates into monthly archive files once it passes 1 MiB or 1,000 entries.
-- Session status files and mod markers are deleted after a day untouched.
+- Session status files, which name the runs a session took on, are deleted after 90 days
+  untouched, so a resumed session finds them. Mod markers are deleted after a day untouched.
 - Delegation records are deleted after 90 days.
 - Temporary `*.tmp` files are deleted after a day.
 - The `file_read` tool's log of the files it read stays until you remove it.

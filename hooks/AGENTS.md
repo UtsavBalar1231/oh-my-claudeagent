@@ -281,8 +281,8 @@ overflowing region, a row, a page (`bodyRows`) or an end (`contentRows`) at a ti
 
 - `UserPromptSubmit` and `UserPromptExpansion` route to the server's `keyword-detector` and
   `slash-mode-detector` handlers, and both to its `guidance` handler, which injects the
-  guidance template, the session id and the context of an open run the session took on, as a
-  resumed session has, on a session's first prompt.
+  guidance template, the session id and the context of an open run the session took on, on a
+  session's first prompt, but not on a resumed session's.
 - The mod and the server each report when the other is missing. At `session.start`, on a change of
   the engine's `servers` value that shows OMCA's entry `failed`, `needs-auth` or `disabled` while no warning is
   pinned, and at a main `turn.start` where that value is `undefined`,
