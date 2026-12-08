@@ -13,7 +13,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import type { Subprocess } from "bun";
-import { taskListIdFor } from "../../src/core/native-tasks.ts";
 import { packageTree } from "../package.ts";
 import { cleanupOnSignal, REPO } from "../qa/lib.ts";
 import { type Script, startServer } from "../qa/mock-model.ts";
@@ -122,7 +121,7 @@ const executor = (description: string, prompt: string) => agent("executor", desc
 // The justfile's watch recipe sleeps, so an agent that reaches it keeps running through the capture.
 const WATCH_SUMMARY = bash("just watch summary", "Run the summary tests in watch mode");
 const TASK_7 = executor("Wire the order summary panel", "Task 7: wire the order summary panel into the payment step.");
-// Starting task 7 takes the run on, so the band draws it: the checkout's list is shared with other sessions.
+// Starting task 7 takes the run on, so the band draws it: sessions can share a list, so a run is drawn only once taken on.
 const START_7 = tool("TaskUpdate", { taskId: "7", status: "in_progress" });
 const TASK_SCRIPT: Script = {
   main: [
@@ -761,11 +760,11 @@ const FILE_AGES: readonly (readonly [age: number, files: readonly string[]])[] =
   [6 * MINUTE, ["src/steps/summary.ts", "src/steps/summary.spec.ts"]],
 ];
 
-// The run's tasks, read from the plan document the fixture holds, in the list the session's checkout shares.
+// The run's tasks, read from the plan document the fixture holds, in the list the mod names for the session.
 function writeTasks(project: string, config: string): void {
   const plan = readFileSync(join(project, "plans", `${PLAN_NAME}.md`), "utf8");
   const items = [...plan.matchAll(/^- \[([ x])\] (\d+)\. (.+)\n(?:  - .*\n)*?  - Depends: (.+)$/gm)];
-  const dir = join(config, "tasks", taskListIdFor(project));
+  const dir = join(config, "tasks", SESSION_ID);
   mkdirSync(dir, { recursive: true });
   items.forEach(([, mark, id = "", subject = "", depends = ""], index) => {
     const blockedBy = depends.split(",").map((dependency) => dependency.trim()).filter((dependency) => /^\d+$/.test(dependency));

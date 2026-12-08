@@ -61,16 +61,17 @@ it. These runtimes share the pure library in `src/core/`:
   with `metadata.run`. The last task has `metadata.final: true` and every other task as a blocker.
   No OMCA code writes these files: the `plan` skill's flow creates them through `TaskCreate`, and
   `start-work` executes them.
-- At `session.start` the mod's `task-tools` feature sets `CLAUDE_CODE_ENABLE_TODO_TOOLS` and
-  `CLAUDE_CODE_TASK_LIST_ID` when unset, and writes the list id into the session's mod marker.
+- At `session.start` the mod's `task-tools` feature sets `CLAUDE_CODE_ENABLE_TODO_TOOLS` and,
+  when unset or handed down from a parent session, `CLAUDE_CODE_TASK_LIST_ID` to a list of the
+  session's own, and writes the list id into the session's mod marker.
   Server handlers find the list through that marker (`readTasks` in `servers/hooks/status-file.ts`).
 - `evidence_log` appends to `.omca/evidence/verification-evidence.json`. `readLedger` in
   `src/core/evidence.ts` is the ledger's only reader.
 - The `task-completed` handler refuses to complete the final task until the ledger holds a passing
   `final_verification` naming that task's id. The `stop-gates` handler keeps a session that took a
   run on working while that run has open tasks, then runs the drift guard.
-- A checkout's sessions share the list, so a run is a session's only once it took it on. The
-  server's guidance, subagent run context and Stop gate follow `takenRun` in
+- Sessions can share a list, one set by hand or handed on, so a run is a session's only once it
+  took it on. The server's guidance, subagent run context and Stop gate follow `takenRun` in
   `servers/hooks/status-file.ts`, which reads only the tasks of the runs in the session's
   `takenRuns`. `task-touch` adds a task's run there when the task is started or closed, and the
   session's status file keeps the names for a resumed session (`restoreRuns`). The mod's band and task

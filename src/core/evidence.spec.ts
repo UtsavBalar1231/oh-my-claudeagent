@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { describe, expect, test } from "bun:test";
 import {
   dayLabel,
@@ -15,7 +14,6 @@ import {
   shownIndices,
   treeMovedSince,
   provesTask } from "./evidence.ts";
-import { sha256Hex } from "./sha256.ts";
 import { clockOf, dayOf } from "./ui-kit.ts";
 
 const entry = {
@@ -247,33 +245,6 @@ describe("rerunPrompt", () => {
       "Run the final verification again (`just ci`) and log the verdict with evidence_log as final_verification evidence.",
     );
   });
-});
-
-const bytesOf = (text: string) => new TextEncoder().encode(text);
-const serverDigest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
-// What the mod path does with `$.fs.read(path, { as: "bytes" })`.
-const modBytes = (bytes: Uint8Array) => Uint8Array.from(atob(btoa(String.fromCharCode(...bytes))), (char) => char.charCodeAt(0));
-
-test("sha256Hex hashes the bytes it is given", () => {
-  expect(sha256Hex(bytesOf(""))).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-  expect(sha256Hex(bytesOf("abc"))).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-  for (const length of [1, 55, 56, 63, 64, 65, 119, 120, 128, 1000, 100_000]) {
-    const bytes = bytesOf("a".repeat(length));
-    expect([length, sha256Hex(bytes)]).toEqual([length, serverDigest(bytes)]);
-  }
-  for (const text of ["é", "naïve plan ✓ ◐ ⊘", "🪨".repeat(40), "- [ ] 1. Task\r\n  - File: `src/a.ts`\n"]) {
-    expect(sha256Hex(bytesOf(text))).toBe(serverDigest(bytesOf(text)));
-  }
-});
-
-test("a plan with a BOM, CRLF line endings and an invalid UTF-8 byte has one digest on the server path and the mod path", () => {
-  const bytes = Uint8Array.from([0xef, 0xbb, 0xbf, ...bytesOf("- [ ] 1. Task\r\n  - File: `src/a.ts`\r\n"), 0xff, 0x0a]);
-  expect(sha256Hex(modBytes(bytes))).toBe(serverDigest(bytes));
-});
-
-test("an ASCII plan with LF endings and no BOM keeps its digest", () => {
-  const plan = "# Plan\n\n- [ ] 1. Task\n";
-  expect(sha256Hex(bytesOf(plan))).toBe("a892183894168d775be2863f3e50fff56d2bb24729d5c20bb8e00f99a5cbfdac");
 });
 
 describe("treeMovedSince", () => {

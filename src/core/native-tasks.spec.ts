@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { formatTasks, groupTasks, isOpen, type NativeTask, openBlockers, parseTask, runState, taskListDir, taskListIdFor, withHistory } from "./native-tasks.ts";
+import { formatTasks, groupTasks, isOpen, type NativeTask, openBlockers, parseTask, runState, taskListDir, withHistory } from "./native-tasks.ts";
 
 const task = (id: string, status: NativeTask["status"], blockedBy: string[] = []): NativeTask => ({
   id,
@@ -155,19 +155,5 @@ describe("a run", () => {
     expect(state?.next?.id).toBe("4");
     expect(state?.blocked.map((each) => each.id)).toEqual(["5"]);
     expect(runState([task("1", "pending")])).toBeUndefined();
-  });
-
-  test("taskListIdFor is stable per checkout and safe as a directory name", () => {
-    expect(taskListIdFor("/work/my app")).toMatch(/^omca-my-app-[0-9a-f]{8}$/);
-    expect(taskListIdFor("/work/my app")).toBe(taskListIdFor("/work/my app"));
-    expect(taskListIdFor("/other/my app")).not.toBe(taskListIdFor("/work/my app"));
-    expect(taskListIdFor("C:\\work\\app")).toMatch(/^omca-app-/);
-  });
-
-  test("taskListIdFor names one list for every spelling of a root, and keeps a POSIX root's id", () => {
-    expect(taskListIdFor("C:\\a\\b")).toBe(taskListIdFor("c:/a/b/"));
-    expect(taskListIdFor("C:\\a\\b")).not.toBe(taskListIdFor("D:\\a\\b"));
-    expect(taskListIdFor("/")).toBe("omca-project-8a5edab2");
-    expect(taskListIdFor("/home/utsav/dev/softs/oh-my-claudeagent")).toBe("omca-oh-my-claudeagent-d9bdbc9d");
   });
 });

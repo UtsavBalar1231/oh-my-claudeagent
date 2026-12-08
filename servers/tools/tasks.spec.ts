@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { taskListIdFor } from "../../src/core/native-tasks.ts";
 import { touchSession } from "../hooks/session-state.ts";
 import { tools } from "./tasks.ts";
 
 const SAVED = ["CLAUDE_CONFIG_DIR", "CLAUDE_CODE_TASK_LIST_ID", "CLAUDE_CODE_SESSION_ID"].map((name) => [name, process.env[name]] as const);
+const LIST = "omca-task-tools-list";
 
 let project: string;
 let config: string;
@@ -16,7 +16,7 @@ beforeEach(() => {
   config = realpathSync(mkdtempSync(join(tmpdir(), "omca-task-config-")));
   expect(Bun.spawnSync(["git", "init", "-q", project], { env: process.env }).exitCode).toBe(0);
   process.env.CLAUDE_CONFIG_DIR = config;
-  process.env.CLAUDE_CODE_TASK_LIST_ID = taskListIdFor(project);
+  process.env.CLAUDE_CODE_TASK_LIST_ID = LIST;
   delete process.env.CLAUDE_CODE_SESSION_ID;
 });
 
@@ -51,7 +51,7 @@ const run = [
 
 describe("task_list", () => {
   test("prints each run with the marks the client's own tools leave out", async () => {
-    store(taskListIdFor(project), ...run);
+    store(LIST, ...run);
     expect(await call("task_list")).toBe(
       [
         "Run ship:",
@@ -69,8 +69,8 @@ describe("task_list", () => {
     expect(await call("task_list")).toBe("The task list is empty.");
   });
 
-  test("reads the list the session's marker names, not the checkout's default", async () => {
-    store(taskListIdFor(project), { id: "1", subject: "The default list" });
+  test("reads the list the session's marker names, not the one the environment names", async () => {
+    store(LIST, { id: "1", subject: "The environment's list" });
     store("named-list", { id: "1", subject: "The named list" });
     const session = "ses_task_tools";
     mkdirSync(join(project, ".omca", "state", "mod"), { recursive: true });
@@ -82,7 +82,7 @@ describe("task_list", () => {
 
 describe("task_get", () => {
   test("returns one task in full, with the marks and the description", async () => {
-    store(taskListIdFor(project), ...run);
+    store(LIST, ...run);
     expect(JSON.parse(String(await call("task_get", { taskId: "4" })))).toMatchObject({
       id: "4",
       subject: "Final verification",
@@ -96,7 +96,7 @@ describe("task_get", () => {
   });
 
   test("refuses an id that is not on the list", () => {
-    store(taskListIdFor(project), ...run);
+    store(LIST, ...run);
     expect(() => call("task_get", { taskId: "9" })).toThrow("Task #9 is not on the list");
   });
 

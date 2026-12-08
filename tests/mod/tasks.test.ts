@@ -349,6 +349,23 @@ test("a task deleted on purpose leaves the record, and a new list joins the fini
   await ui.unmount();
 });
 
+test("a session moved to another list, as by /resume, keeps none of the old list's finished tasks", async ($, on) => {
+  let moved: string | undefined;
+  on("env.get", { name: "CLAUDE_CODE_TASK_LIST_ID" }, (_$, e, next) => (moved === undefined ? next(e) : { value: moved }));
+  world(on, { ...filesOf({ id: "2", subject: "Old work", status: "completed" }), ...Object.fromEntries([fileOf({ id: "1", subject: "New work" }, `${HOME}/.claude/tasks/other-list`)]) });
+  on("turn.complete", (_$, e) => ({ text: e.answer }));
+  const turn = (turnId: string) => $.turn.complete({ answer: "Done.", durationMs: 1000, isAborted: false, turnId, reason: "answer", usage: usage(10, 5) });
+  await turn("t-1");
+  moved = "other-list";
+  await turn("t-2");
+  const ui = await open($);
+  const lines = rows(await ui.drawn()).join("\n");
+  expect(lines).toContain("#1  New work");
+  expect(lines).toContain("0 of 1 done");
+  expect(lines).not.toContain("Done ✓");
+  await ui.unmount();
+});
+
 test("a task Claude Code keeps to itself and a file that is not a task stay out of the list", async ($, on) => {
   world(on, { ...filesOf({ id: "1", subject: "Hidden", metadata: { _internal: true } }, { id: "2", subject: "Shown" }), [`${LIST}/3.json`]: "not json", [`${LIST}/.lock`]: "" });
   const ui = await open($);

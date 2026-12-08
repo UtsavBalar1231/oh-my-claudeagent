@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { handle, MOD_NOT_RUNNING } from "./mod-notice.ts";
 import { dispatch, type Output } from "./registry.ts";
 import { findSession, touchSession } from "./session-state.ts";
+import { markServerStart } from "./status-file.ts";
 
 const NOW = 1_786_000_000_000;
 let launch = "";
@@ -60,13 +61,28 @@ test("the launch session's first prompt with no marker gets the notice, and no l
   expect(await prompt(root, launch)).toBeUndefined();
 });
 
-test("the launch session's first prompt with a marker gets nothing, even if the marker is a day old", async () => {
+test("the launch session's first prompt with a marker gets nothing, even a day after the server started", async () => {
   const root = project({ id: launch, text: JSON.stringify({ written_at: NOW - 86_400_000 }) });
-  expect(await prompt(root, launch)).toBeUndefined();
+  markServerStart(NOW - 86_400_000);
+  try {
+    expect(await prompt(root, launch)).toBeUndefined();
+  } finally {
+    markServerStart(-Infinity);
+  }
   expect(findSession(launch)?.isModChecked).toBe(true);
 });
 
-test("a session that /clear started has no marker before its first turn, so its first prompt gets nothing", async () => {
+test("a marker from well before the server started is an earlier launch's, so a resumed session without the mod gets the notice", async () => {
+  const root = project({ id: launch, text: JSON.stringify({ written_at: NOW - 86_400_000 }) });
+  markServerStart(NOW - 60_000);
+  try {
+    expect(await prompt(root, launch)).toEqual({ systemMessage: MOD_NOT_RUNNING });
+  } finally {
+    markServerStart(-Infinity);
+  }
+});
+
+test("a session that /clear started is not judged, so its first prompt gets nothing", async () => {
   const root = project();
   expect(await prompt(root, cleared)).toBeUndefined();
   expect(findSession(cleared)?.isModChecked).toBeUndefined();

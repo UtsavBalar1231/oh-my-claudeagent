@@ -12,7 +12,7 @@ Call `health_check` first, loading it if needed: `ToolSearch({query: "select:mcp
 
 Load the task tools, which are deferred here: `ToolSearch({query: "select:TaskCreate,TaskUpdate,TaskList,TaskGet", max_results: 4})`.
 
-This command runs in the main session at depth 0, so orchestration is real: parallel fan-out to `executor`, escalation to `build-fixer`, `explorer` or `researcher` as needed. A run lives on Claude Code's task list, which outlives compaction, `/clear` and a new session.
+This command runs in the main session at depth 0, so orchestration is real: parallel fan-out to `executor`, escalation to `build-fixer`, `explorer` or `researcher` as needed. A run lives on the session's Claude Code task list, which outlives compaction and `/clear` and comes back with `claude --resume`; a new session starts on its own list unless `CLAUDE_CODE_TASK_LIST_ID` names this one.
 
 The platform's Workflow tool is not a substitute. Its agents never call `evidence_log` and never reach the task list.
 
@@ -44,7 +44,7 @@ Then choose:
 
 - **One open run**: take it.
 - **Several open runs**: take the one the argument names, either the run's name or the path of its plan document, whose basename is the run's name. With no such argument, ask with `AskUserQuestion`, giving each run's name and its completed and total task counts.
-- **None**: say there is no open run, tell the user to run `/oh-my-claudeagent:plan`, and stop. An argument that names no open run gets the same answer, with the open runs listed.
+- **None**: say there is no open run on this session's task list, tell the user to run `/oh-my-claudeagent:plan`, and stop. Add that a run another session started stays on that session's list: `claude --resume` returns to it, and `/oh-my-claudeagent:handoff` in that session prints the command that starts a new session on it. A run an older OMCA kept on the checkout's shared list, a directory named `omca-<checkout name>-<8 hex characters>` under the config directory's `tasks/`, comes back with `OMCA_TASK_LIST_OWNER= CLAUDE_CODE_TASK_LIST_ID=<that name> claude`; pass the same variables again to resume that session. An argument that names no open run gets the same answer, with the open runs listed.
 
 Before the first delegation:
 

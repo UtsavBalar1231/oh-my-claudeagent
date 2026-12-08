@@ -141,7 +141,7 @@ describe("first-prompt guidance", () => {
 });
 
 describe("run context", () => {
-  // Starting or closing a task is how a session takes its run on: a checkout's sessions share one list.
+  // Starting or closing a task is how a session takes its run on: sessions can share a list.
   const taken = (id: string): Session => Object.assign(touchSession(id), { takenRuns: new Set(["hello-run"]) });
 
   test("the first prompt names no run and sets no title, whatever the list holds: no session has started a task by then", () => {

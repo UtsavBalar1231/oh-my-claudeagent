@@ -37,7 +37,7 @@ function writeTasks(sessionId: string, ...tasks: readonly Record<string, unknown
   for (const task of tasks) writeFileSync(join(dir, `${String(task.id)}.json`), JSON.stringify({ status: "pending", metadata: { run: "my-run" }, ...task }));
 }
 
-// Starting a task is how a session takes its run on: a checkout's sessions share one list.
+// Starting a task is how a session takes its run on: sessions can share a list.
 const takeRun = (sessionId = SESSION, taskId = "2"): Promise<unknown> =>
   dispatch({ event: "PostToolUse", session_id: sessionId, tool_name: "TaskUpdate", tool_input: { taskId, status: "in_progress" } }, project(), NOW);
 

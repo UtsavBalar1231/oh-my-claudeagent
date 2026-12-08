@@ -229,24 +229,31 @@ the problem. Planner interviews you and returns its findings with no plan file a
 
 A run lives in Claude Code's task list, not in the plan file. At session start OMCA sets
 `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` and `CLAUDE_CODE_TASK_LIST_ID` when nothing has set them, with
-one list for each checkout, so the tasks outlive `/clear` and a new session in the same checkout
-can pick the run up with `/oh-my-claudeagent:start-work`. Set `CLAUDE_CODE_TASK_LIST_ID` yourself
-to use another list. A run belongs to the conversation that took it on. The band and the task rows
-follow a run once one of the conversation's own task calls created or updated one of its tasks,
-and the run context OMCA gives the model and its subagents, and the stop that keeps the session
-working, follow a run once one of the session's own task calls started or closed one of its tasks.
-The server keeps those run names across `--resume`, a plugin reload and an MCP reconnect, and a
-session answers only for them, not for another run on the same list. A fork runs under a new
-session id, so the server knows none of them there until the fork starts or closes a task. A new
-session in the checkout shows none of them for an open run until `/oh-my-claudeagent:start-work`
-takes it on; `/tasklist` lists every task on the list.
+one list for each session. The tasks outlive `/clear`, and `claude --resume` or `/resume` brings a
+session back to its list. A new session starts with an empty list, so sessions working side by
+side in one checkout never see each other's tasks. A `claude` started from inside a session gets a
+list of its own too, unless that session is on a list someone set. To continue a run in a new
+session, start it with `OMCA_TASK_LIST_OWNER= CLAUDE_CODE_TASK_LIST_ID=<id> claude`, the command
+`/oh-my-claudeagent:handoff` prints with the id filled in. Set `CLAUDE_CODE_TASK_LIST_ID` yourself
+to use another list; in a shell a session started, clear `OMCA_TASK_LIST_OWNER` as well, as that
+command does.
+
+A run belongs to the conversation that took it on. The band and the task rows follow a run once
+one of the conversation's own task calls created or updated one of its tasks, and the run context
+OMCA gives the model and its subagents, and the stop that keeps the session working, follow a run
+once one of the session's own task calls started or closed one of its tasks. The server keeps
+those run names across `--resume`, a plugin reload and an MCP reconnect, and a session answers
+only for them, not for another run on the same list. A fork runs under a new session id, so the
+server knows none of them there until the fork starts or closes a task. A session that joins a
+list shows none of them for an open run until `/oh-my-claudeagent:start-work` takes it on;
+`/tasklist` lists every task on the list.
 
 Run `/oh-my-claudeagent:start-work`. The session reads the run's tasks, hands each open task to
 an executor agent (in parallel where `blockedBy` allows it), records a verification for each,
 and marks the task completed. With several open runs, add the run's name to pick one. Add
 `--worktree <path>` to have every task work in an existing git worktree.
 
-To resume after an interruption, or from a new session, run `/oh-my-claudeagent:start-work` again.
+To resume after an interruption, or in a session on the run's list, run `/oh-my-claudeagent:start-work` again.
 It continues from the first open task. `/loop` cannot run `start-work` for you, because only you
 can start it.
 
@@ -277,8 +284,8 @@ the model to run it again for its real exit code before logging evidence. Nothin
 ### Hand off a long session
 
 When the context is long, run `/oh-my-claudeagent:handoff`. It gathers git state, the open tasks and
-the notepad into a block you paste as the first message of a new session. Only you can start it;
-the model cannot.
+the notepad into a block you paste as the first message of a new session, and prints the command
+that starts that session on this one's task list. Only you can start it; the model cannot.
 
 ### After compaction
 

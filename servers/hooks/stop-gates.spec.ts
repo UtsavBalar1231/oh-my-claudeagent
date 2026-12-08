@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { taskListIdFor } from "../../src/core/native-tasks.ts";
 import type { StopGate } from "../../src/core/stop-ledger.ts";
 import { dispatch, type Output, payloadOf } from "./registry.ts";
 import { findSession, touchSession } from "./session-state.ts";
@@ -328,10 +327,9 @@ describe("task continuation: the list it reads", () => {
     expect(await run.stop()).toEqual(CONTINUE);
   });
 
-  test("a marker that does not parse is logged and falls back to the list the mod names", async () => {
+  test("a marker that does not parse is logged and falls back to the session's own list", async () => {
     const run = await openRun();
     marked(run, "{torn");
-    writeTasks(taskListIdFor(run.root), FIRST_DONE, SECOND_OPEN);
     const errors = quietErrors();
     try {
       expect(await run.stop()).toEqual(CONTINUE);

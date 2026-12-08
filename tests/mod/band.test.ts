@@ -1,5 +1,9 @@
 import type { Args, Elements, On, RenderElement } from "claude-code";
 import { type Engine, type EngineCall, expect, mock, type Mounted, test } from "claude-code/testing";
+import { band } from "../../hooks/band.ts";
+import type { Host } from "../../hooks/host.ts";
+import { nextActions } from "../../src/core/next-actions.ts";
+import { parseTask } from "../../src/core/native-tasks.ts";
 import { displayWidth } from "../../src/core/ui-kit.ts";
 import { hostSpelling } from "./world.ts";
 
@@ -491,4 +495,22 @@ test("with no run, running agents draw no band and the engine's drawing stands",
   await $.agent.spawn({ ...SPAWN, tool_use_id: "toolu_2" });
   await band.redraw();
   expect(await texts(band)).toEqual(["engine band"]);
+});
+
+// The test kit cannot answer `session.load`, whose `{ id }` is core's alone, so the swap runs on a stand-in host.
+test("a session swapped in offers the task list while a run it took on is open, and nothing once none is", async () => {
+  const shown: unknown[] = [];
+  let tasks = [RUN_TASK].map(parseTask).filter((task) => task !== undefined);
+  const host = {
+    state: {
+      tasks: { get: async () => ({ value: { tasks } }) },
+      runs: { get: async () => ({ value: ["widget"] }) },
+      nextActions: { get: async () => ({ value: shown.at(-1) }), set: async (value: unknown) => void shown.push(value) },
+    },
+  } as unknown as Host;
+  const swapped = () => band["session.load"]?.post?.(host, { id: "s2" } as never, { id: "s2" } as never);
+  await swapped();
+  tasks = [];
+  await swapped();
+  expect(shown).toEqual([nextActions({ isRunOpen: true }), []]);
 });

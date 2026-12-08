@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **OpenCode's Code Mode may rerun OMCA's read tools:** the evidence, notepad, file and AST reads
   and `omca_health_check` declare `codemode: { idempotent: true }`, so Code Mode can stop one at a
   suspend and run it again on resume. The tools that write stay as they were.
+- **Mod markers last 30 days:** `.omca/state/mod/<session id>.json` now records the session's task
+  list, which a resumed session reads back, so the server deletes a marker after 30 days untouched
+  rather than one.
 
 ### Removed
 
@@ -48,7 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reason, so they still read as blocked and Claude Code clears the list. It also completes the
   ones an older run left behind. A run whose final task is itself blocked still clears only when
   its tasks are deleted.
-- **A run stays with the session that took it on:** a checkout's sessions share one task list, so
+- **A run stays with the session that took it on:** a checkout's sessions shared one task list, so
   a run planned in one session showed in the band of every later session there. The band and the
   per-turn task rows now follow a run only once the conversation's own task calls created or
   updated one of its tasks, and the run context given to the model and its subagents only once
@@ -63,6 +66,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the session keeps the names of the runs whose tasks its own calls created, started, completed or
   closed as blocked, and its continuation, the prompt footer and the workers' `[ACTIVE RUN]` note
   follow only those runs; the `/omca` panel still shows the checkout's run.
+- **Each session gets its own task list:** the mod named one task list per checkout, so every
+  Claude Code session in a checkout showed the others' tasks in its checklist, spinner, band and
+  `/tasklist`, and a session that had touched any task could be told to continue another
+  session's run. The mod now names the session's own list, also for a `claude` started from
+  inside another session, unless that session is on a list someone set. The list outlives
+  `/clear`, and `claude --resume` and `/resume` bring a session back to the list it used, except
+  the shared checkout list an older OMCA named, which a resumed session leaves for its own. A new
+  session starts with an empty list. To continue a run in a new session, start it with
+  `OMCA_TASK_LIST_OWNER= CLAUDE_CODE_TASK_LIST_ID=<id> claude`, which `/oh-my-claudeagent:handoff` now prints. A session already
+  running keeps the list it has until it exits. A run still open on the shared list stays there:
+  start a session on it with `OMCA_TASK_LIST_OWNER= CLAUDE_CODE_TASK_LIST_ID=omca-<checkout name>-<8 hex characters> claude`,
+  the name of its directory under `~/.claude/tasks/`.
+- **A resumed session without the mod gets the mod notice:** the server took any mod marker as
+  proof that the mod ran, so a session resumed after the mod was turned off got no notice and read
+  the task list an earlier launch recorded. It now counts only a marker written since it started,
+  and the mod rewrites the marker ahead of each prompt.
 
 ## [4.6.0] - 2026-12-01
 

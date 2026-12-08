@@ -6,7 +6,7 @@ import { bashGuard } from "./bash-guard.ts";
 import { blockerRows } from "./blocker-rows.ts";
 import { briefRows } from "./brief-rows.ts";
 import { completion } from "./completion.ts";
-import { dispatch, dispatchStream, featuresFor } from "./dispatch.ts";
+import { dispatch, dispatchStream, featuresFor, type Input } from "./dispatch.ts";
 import { footer } from "./footer.ts";
 import { keywordPaint } from "./keyword-paint.ts";
 import { type Host, type Options, reason } from "./host.ts";
@@ -41,6 +41,7 @@ function bindHost($: EngineInterface, options: Options): Host {
       HOMEPATH: () => $.env.get("HOMEPATH"),
       CLAUDE_CONFIG_DIR: () => $.env.get("CLAUDE_CONFIG_DIR"),
       CLAUDE_CODE_TASK_LIST_ID: () => $.env.get("CLAUDE_CODE_TASK_LIST_ID"),
+      OMCA_TASK_LIST_OWNER: () => $.env.get("OMCA_TASK_LIST_OWNER"),
       CLAUDE_CODE_ENABLE_TODO_TOOLS: () => $.env.get("CLAUDE_CODE_ENABLE_TODO_TOOLS"),
       CLAUDE_CODE_ENABLE_TASKS: () => $.env.get("CLAUDE_CODE_ENABLE_TASKS"),
       OMCA_GLYPHS: () => $.env.get("OMCA_GLYPHS"),
@@ -101,6 +102,7 @@ function bindHost($: EngineInterface, options: Options): Host {
     tool: { list: () => $.tool.list() },
     enableTaskTools: () => $.env.set("CLAUDE_CODE_ENABLE_TODO_TOOLS", "1"),
     nameTaskList: (id) => $.env.set("CLAUDE_CODE_TASK_LIST_ID", id),
+    ownTaskList: (owner) => $.env.set("OMCA_TASK_LIST_OWNER", owner),
     agent: { list: () => $.agent.list() },
     command: { register: (spec) => $.command.register(spec) },
     clock: {
@@ -203,6 +205,12 @@ const guardFailed = (reason: string): EventResult<"tool.check"> => ({
   reason: `OMCA's Bash guard failed, so the command was refused: ${reason}`,
 });
 
+const SESSION_LOAD = featuresFor("session.load", { taskTools, modMarker, taskList, band });
+
+/** The `session.load` hook, apart so a test can run it on a stand-in host: the test kit cannot raise the event, whose `{ id }` is core's alone. */
+export const loadSession = (host: Host, e: Input<"session.load">, next: (e: Input<"session.load">) => Promise<EventResult<"session.load">>) =>
+  dispatch(host, "session.load", SESSION_LOAD, e, next);
+
 export const register: Register = (on, pluginOptions) => {
   const options = readOptions(pluginOptions);
   const bash = featuresFor("tool.check", { bashGuard });
@@ -211,7 +219,7 @@ export const register: Register = (on, pluginOptions) => {
   const taskCall = featuresFor("tool.call", { taskList });
   const sendCall = featuresFor("tool.call", { briefRows });
   const sessionStart = featuresFor("session.start", { taskTools, refusalRecovery, pane, modMarker, band, serverCheck, keywordPaint, taskList, statusLine, agentsTracker });
-  const promptSubmit = featuresFor("prompt.submit", { refusalRecovery, keywordPaint });
+  const promptSubmit = featuresFor("prompt.submit", { refusalRecovery, keywordPaint, modMarker });
   const turnStart = featuresFor("turn.start", { refusalRecovery, footer, modMarker, serverCheck, taskRows });
   const engineServers = featuresFor("state.set engine.servers", { serverCheck });
   const turnStep = featuresFor("turn.step", { metrics, agentsTracker, briefRows, statusLine });
@@ -244,6 +252,7 @@ export const register: Register = (on, pluginOptions) => {
   on("tool.call", { tool: /^Task(?:Create|Update)$/ }, ($, e, next) => dispatch(bindHost($, options), "tool.call", taskCall, e, next)).catch((_$, e, next) => next(e));
   on("tool.call", { tool: /^SendMessage$/ }, ($, e, next) => dispatch(bindHost($, options), "tool.call", sendCall, e, next)).catch((_$, e, next) => next(e));
   on("session.start", ($, e, next) => dispatch(bindHost($, options), "session.start", sessionStart, e, next));
+  on("session.load", ($, e, next) => loadSession(bindHost($, options), e, next));
   on("prompt.submit", ($, e, next) => dispatch(bindHost($, options), "prompt.submit", promptSubmit, e, next));
   on("turn.start", ($, e, next) => dispatch(bindHost($, options), "turn.start", turnStart, e, next));
   on("state.set", { plugin: "engine", key: "servers" }, ($, e, next) =>
