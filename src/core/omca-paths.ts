@@ -7,6 +7,10 @@ export const LEDGER = ".omca/evidence/verification-evidence.json";
 export const statusPath = (root: string, sessionId: string): string | undefined =>
   isSafeId(sessionId) ? `${root}/.omca/state/session/${sessionId}.json` : undefined;
 
+/** The mod's marker for the session, or undefined when the id cannot name a file under `.omca/state/`. */
+export const markerPath = (root: string, sessionId: string): string | undefined =>
+  isSafeId(sessionId) ? `${root}/.omca/state/mod/${sessionId}.json` : undefined;
+
 export function verificationOf(status: unknown): { command: string; at: number; isLogged: boolean } | null {
   const verification = isRecord(status) ? status["verification"] : undefined;
   if (!isRecord(verification)) return null;

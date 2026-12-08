@@ -16,10 +16,9 @@
 //
 // Usage: bun scripts/qa/ci-smoke.ts
 // Exit: 0 pass, 1 a check failed, 2 the run could not be set up.
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { projectRoot } from "../../servers/io.ts";
-import { taskListDir, taskListIdFor } from "../../src/core/native-tasks.ts";
+import { taskListDir } from "../../src/core/native-tasks.ts";
 import { toPlatform } from "../../src/core/path.ts";
 import { isRecord } from "../../src/core/tool-input.ts";
 import {
@@ -159,10 +158,9 @@ async function taskRunSmoke({ checks, scratch }: Qa): Promise<void> {
   const plugin = scratch.plugin();
   const project = scratch.project();
   const configDir = scratch.dir("config");
-  const listId = taskListIdFor(projectRoot(realpathSync(project)));
-  const listDir = taskListDir(toPlatform(process.platform), configDir, listId);
-  const taskFile = join(listDir, `${TASK_ID}.json`);
   const sessionId = crypto.randomUUID();
+  const listDir = taskListDir(toPlatform(process.platform), configDir, sessionId);
+  const taskFile = join(listDir, `${TASK_ID}.json`);
 
   const logDir = scratch.dir("log");
   const script = taskRunScript(taskFile);
@@ -192,7 +190,7 @@ async function taskRunSmoke({ checks, scratch }: Qa): Promise<void> {
   const markerPath = join(project, ".omca", "state", "mod", `${sessionId}.json`);
   const marker: unknown = existsSync(markerPath) ? JSON.parse(readFileSync(markerPath, "utf8")) : undefined;
   const markedList = isRecord(marker) ? marker.task_list : undefined;
-  checks.check(markedList === listId, `task run: the mod marker's task_list is ${listId}, the id taskListIdFor gives the server's root`, `task run: the mod marker's task_list is ${JSON.stringify(markedList)}, taskListIdFor gives ${listId} (marker ${markerPath})`);
+  checks.check(markedList === sessionId, `task run: the mod marker's task_list is the session's own id, ${sessionId}`, `task run: the mod marker's task_list is ${JSON.stringify(markedList)}, not the session id ${sessionId} (marker ${markerPath})`);
 
   const listed = named(`${OMCA_TOOL}task_list`);
   const lines = listed[0]?.text.split(/\r?\n/) ?? [];

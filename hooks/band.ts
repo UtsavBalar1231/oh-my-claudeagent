@@ -129,6 +129,13 @@ export const band: Features = {
       return undefined;
     },
   },
+  // `/resume` can bring another run, which `task-list` has read by now.
+  "session.load": {
+    post: async (host) => {
+      await writeActions(host, nextActions({ isRunOpen: (await openRun(host)) !== undefined }));
+      return undefined;
+    },
+  },
   "turn.complete": {
     post: async (host, e) => {
       if (e.agentId !== undefined && (await stampsOf(host)) === readStamps) return undefined;

@@ -89,7 +89,7 @@ async function sync(host: Host, forgotten?: string): Promise<void> {
   }
   const hasTools = read.length > 0 || (await hasTaskTools(host));
   await update(host.state.tasks, (previous) => {
-    const tasks = withHistory(previous?.tasks ?? [], read, forgotten);
+    const tasks = withHistory(previous?.list === list ? previous.tasks : [], read, forgotten);
     if (error === null) synced = tasks;
     const next = { tasks, hasTools, isCleared: read.length === 0 && tasks.length > 0, error, list };
     return JSON.stringify(previous) === JSON.stringify(next) ? previous : next;
@@ -718,6 +718,13 @@ export const taskList: Features = {
       await host.command.register({ name: TASK_COMMAND, description: "See Claude's task list whole: what runs now, what comes next, what waits, what is done; full takes the whole window", argumentHint: "[full]", immediate: true });
       await sync(host);
       if ((await host.ui.panes()).some((pane) => pane.id === TASK_PANE)) startReading(host);
+      return undefined;
+    },
+  },
+  // `/resume` can move the session to another list.
+  "session.load": {
+    async post(host) {
+      await sync(host);
       return undefined;
     },
   },
