@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.7.0] - 2026-12-08
+
 ### Added
 
 - **Full-window panes:** `/omca full` (with `stats` or `doctor` too) and `/tasklist full` open
@@ -3832,6 +3834,7 @@ for multi-agent orchestration.
 - Shellcheck fixes applied across all hook scripts
 - Ruff fixes applied to Python MCP servers
 
+[4.7.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.6.0...v4.7.0
 [4.6.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.5.0...v4.6.0
 [4.5.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.4.0...v4.5.0
 [4.4.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.3.0...v4.4.0
