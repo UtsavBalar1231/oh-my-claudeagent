@@ -5,7 +5,7 @@ import { rotateLedger } from "./tools/evidence.ts";
 
 const DAY_MS = 24 * 3600 * 1000;
 const RECORD_MAX_AGE_MS = 90 * DAY_MS;
-const MARKER_MAX_AGE_MS = DAY_MS;
+const MARKER_MAX_AGE_MS = 30 * DAY_MS;
 const TEMP_MAX_AGE_MS = DAY_MS;
 
 function entriesOf(dir: string) {
@@ -45,7 +45,7 @@ export async function startWork(root: string, now = Date.now()): Promise<void> {
     ["evidence ledger rotation", () => rotateLedger(root, new Date(now))],
     ["delegation record prune", () => prune(join(omca, "metrics"), ".json", now - RECORD_MAX_AGE_MS, true)],
     ["mod marker prune", () => prune(join(omca, "state", "mod"), ".json", now - MARKER_MAX_AGE_MS, true)],
-    ["session status prune", () => prune(join(omca, "state", "session"), ".json", now - MARKER_MAX_AGE_MS, true)],
+    ["session status prune", () => prune(join(omca, "state", "session"), ".json", now - RECORD_MAX_AGE_MS, true)],
     // A crash between a temp file's create and its rename leaves the temp file behind, as does a
     // mod write whose move and removal were both refused. A lock directory may be empty while held,
     // so this sweep removes no directories.

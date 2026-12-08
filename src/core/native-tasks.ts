@@ -1,4 +1,3 @@
-import { sha256Hex } from "./sha256.ts";
 import { clean } from "./text.ts";
 import { joinPath, type Platform } from "./path.ts";
 import { isRecord } from "./tool-input.ts";
@@ -99,18 +98,6 @@ export const isOpen = (task: NativeTask): boolean => task.status !== "completed"
 /** The tasks that hold this one back: named in `blockedBy`, on the list and still open. */
 export const openBlockers = (task: NativeTask, tasks: readonly NativeTask[]): string[] =>
   task.blockedBy.filter((id) => tasks.some((other) => other.id === id && isOpen(other)));
-
-const rootSpelling = (root: string): string => {
-  const slashed = root.replaceAll("\\", "/").replace(/^[a-z]:/, (drive) => drive.toUpperCase());
-  const trimmed = slashed.replace(/\/+$/, "");
-  return trimmed === "" ? "/" : /^[A-Z]:$/.test(trimmed) ? `${trimmed}/` : trimmed;
-};
-
-/** The list a checkout's sessions share, so tasks outlive `/clear` and a new session. Both spellings of a Windows root name one list. */
-export function taskListIdFor(root: string): string {
-  const name = root.split(/[\\/]/).filter((part) => part !== "").at(-1) ?? "project";
-  return `omca-${name.replace(/[^a-zA-Z0-9_-]/g, "-")}-${sha256Hex(new TextEncoder().encode(rootSpelling(root))).slice(0, 8)}`;
-}
 
 /** A run's tasks still to do, and the first of them nothing holds back. */
 export function runState(tasks: readonly NativeTask[]): { name: string; open: readonly NativeTask[]; next: NativeTask | undefined; blocked: readonly NativeTask[] } | undefined {

@@ -2,7 +2,7 @@ import type { RenderElement } from "claude-code";
 import { type Band, bandView, BUTTON_GAP, type Span, type Tone } from "../src/core/band-model.ts";
 import { type NextAction, nextActions } from "../src/core/next-actions.ts";
 import { exitCodeOf, statusPath, verificationOf } from "../src/core/omca-paths.ts";
-import { type RunSummary, runSummary } from "../src/core/run-line.ts";
+import { ownTasks, type RunSummary, runSummary } from "../src/core/run-line.ts";
 import { fitEnd, type GlyphTier, glyphs, oneLine } from "../src/core/ui-kit.ts";
 import { TONE_KEYS } from "../src/core/visual.ts";
 import type { Features } from "./dispatch.ts";
@@ -87,8 +87,8 @@ async function clearActionsFor(host: Host, text: string): Promise<void> {
 }
 
 async function openRun(host: Host): Promise<RunSummary | undefined> {
-  const { value } = await host.state.tasks.get();
-  const run = value === undefined ? undefined : runSummary(value.tasks);
+  const [{ value }, { value: runs = [] }] = await Promise.all([host.state.tasks.get(), host.state.runs.get()]);
+  const run = value === undefined ? undefined : runSummary(ownTasks(value.tasks, runs));
   return run?.isOpen === true ? run : undefined;
 }
 
@@ -126,6 +126,13 @@ export const band: Features = {
       isBaselined = false;
       toastChanges(host, snapshot);
       await writeBand(host, snapshot.band);
+      return undefined;
+    },
+  },
+  // `/resume` can bring another run, which `task-list` has read by now.
+  "session.load": {
+    post: async (host) => {
+      await writeActions(host, nextActions({ isRunOpen: (await openRun(host)) !== undefined }));
       return undefined;
     },
   },

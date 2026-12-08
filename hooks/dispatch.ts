@@ -19,6 +19,7 @@ type Sites = {
   "tool.check": [Args<"tool.check">, EventResult<"tool.check">];
   "tool.call": [Args<"tool.call">, EventResult<"tool.call">];
   "session.start": [Args<"session.start">, EventResult<"session.start">];
+  "session.load": [Args<"session.load">, EventResult<"session.load">];
   "turn.start": [Args<"turn.start">, EventResult<"turn.start">];
   "turn.step": [Args<"turn.step">, EventResult<"turn.step">];
   "turn.complete": [Args<"turn.complete">, EventResult<"turn.complete">];

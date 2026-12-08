@@ -27,7 +27,7 @@ The demo uses real Claude Code sessions with scripted model replies.
 
 ## Requirements
 
-- Claude Code 2.1.333 or later
+- Claude Code 2.1.336 or later
 - bun 1.4.2 or later, on the `PATH` Claude Code starts with
 - `ast-grep` (or `sg`), optional, for the structural code search tools
 
@@ -41,7 +41,7 @@ Then run `/oh-my-claudeagent:omca-setup`. It checks the requirements and offers 
 sessions as OMCA's orchestrator and to use OMCA's status line. To try the orchestrator for one
 session, run `claude --agent oh-my-claudeagent:orchestrator`.
 
-For OpenCode 2.4.3 or later, see [OpenCode setup](docs/usage.md#use-it-from-opencode).
+For OpenCode 2.4.5 or later, see [OpenCode setup](docs/usage.md#use-it-from-opencode).
 
 ## Quick start
 
@@ -50,8 +50,9 @@ For OpenCode 2.4.3 or later, see [OpenCode setup](docs/usage.md#use-it-from-open
 /oh-my-claudeagent:start-work
 ```
 
-The run lives on the task list, so a new session in the same checkout picks it up with
-`/oh-my-claudeagent:start-work`.
+The run lives on the session's own task list, which outlives `/clear` and comes back with
+`claude --resume`. To continue it in a new session, start that session on the same list with the
+command `/oh-my-claudeagent:handoff` prints, then run `/oh-my-claudeagent:start-work`.
 
 ## Screenshots
 

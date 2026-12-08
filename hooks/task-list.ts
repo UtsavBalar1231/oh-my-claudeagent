@@ -2,11 +2,12 @@ import type { CommandRunResult, RenderElement, Timer } from "claude-code";
 import { namesTask } from "../src/core/evidence.ts";
 import { windowEnd } from "../src/core/list-window.ts";
 import { groupTasks, isOpen, type NativeTask, openBlockers, parseTask, runState, TASK_TOOLS_OFF, type TaskGroup, taskListDir, withHistory } from "../src/core/native-tasks.ts";
+import { isRecord } from "../src/core/tool-input.ts";
 import { arrange, COLUMN_GAP, displayWidth, fitEnd, formatWhen, type Glyphs, glyphs, KEYS, oneLine, padStart, usableColumns, wrapText } from "../src/core/ui-kit.ts";
 import { fitPieces, ON_SURFACE, type Piece, piecesWidth, redact, type ThemeKey, TONE_KEYS, widthTier, wrapPieces } from "../src/core/visual.ts";
 import type { Features, Input } from "./dispatch.ts";
 import { type Host, reason, resolvedSession, sessionOf, type State, update } from "./host.ts";
-import { blanks, bodyRows, dockColumns, INLINE_REQUEST_ROWS, keyButton, noticeRow, remoteTree, type View } from "./pane.ts";
+import { blanks, bodyRows, dockColumns, INLINE_REQUEST_ROWS, keyButton, noticeRow, remoteTree, seatOf, type View } from "./pane.ts";
 import { aimKeys, commitLayout, committedLayout, hasOverflow, markdownUnits, newLayout, resetOffset, scrollAt, scrollKeyed, ScrollRegion, type Unit } from "./regions.ts";
 import * as evidence from "./tabs/evidence.ts";
 import { hasTaskTools } from "./task-tools.ts";
@@ -88,11 +89,22 @@ async function sync(host: Host, forgotten?: string): Promise<void> {
   }
   const hasTools = read.length > 0 || (await hasTaskTools(host));
   await update(host.state.tasks, (previous) => {
-    const tasks = withHistory(previous?.tasks ?? [], read, forgotten);
+    const tasks = withHistory(previous?.list === list ? previous.tasks : [], read, forgotten);
     if (error === null) synced = tasks;
     const next = { tasks, hasTools, isCleared: read.length === 0 && tasks.length > 0, error, list };
     return JSON.stringify(previous) === JSON.stringify(next) ? previous : next;
   });
+}
+
+const createdId = (result: unknown): string | undefined => {
+  const task = isRecord(result) ? result.task : undefined;
+  return isRecord(task) && typeof task.id === "string" ? task.id : undefined;
+};
+
+// Sessions can share a list, one set by hand or handed on, so a run is this conversation's only once one of its own task calls wrote one of the run's tasks.
+async function takeRun(host: Host, id: string | undefined): Promise<void> {
+  const run = synced.find((task) => task.id === id)?.run ?? "";
+  if (run !== "") await update(host.state.runs, (runs = []) => (runs.includes(run) ? runs : [...runs, run]));
 }
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -693,7 +705,7 @@ function stopReading(): void {
 async function openPane(host: Host, e: Input<"command.run">): Promise<CommandRunResult> {
   await sessionOf(host);
   await sync(host);
-  const opened = await host.ui.open({ id: TASK_PANE, title: "Tasks", focus: true, closeOnEscape: true, backgroundColor: "transparent", rows: INLINE_REQUEST_ROWS, columns: dockColumns(e.presentation.columns) });
+  const opened = await host.ui.open({ id: TASK_PANE, title: "Tasks", focus: true, closeOnEscape: true, backgroundColor: "transparent", rows: INLINE_REQUEST_ROWS, columns: dockColumns(e.presentation.columns), ...seatOf(e.args.trim() === "full") });
   startReading(host);
   if (opened.isPlaced) return {};
   if (opened.reason.startsWith("no-surface")) return { text: "No surface is attached to this session, as under claude -p, so the task list is not drawn. Run /tasklist in a terminal or the Desktop app." };
@@ -703,16 +715,24 @@ async function openPane(host: Host, e: Input<"command.run">): Promise<CommandRun
 export const taskList: Features = {
   "session.start": {
     async post(host) {
-      await host.command.register({ name: TASK_COMMAND, description: "See Claude's task list whole: what runs now, what comes next, what waits, what is done", immediate: true });
+      await host.command.register({ name: TASK_COMMAND, description: "See Claude's task list whole: what runs now, what comes next, what waits, what is done; full takes the whole window", argumentHint: "[full]", immediate: true });
       await sync(host);
       if ((await host.ui.panes()).some((pane) => pane.id === TASK_PANE)) startReading(host);
       return undefined;
     },
   },
+  // `/resume` can move the session to another list.
+  "session.load": {
+    async post(host) {
+      await sync(host);
+      return undefined;
+    },
+  },
   // A completed list is deleted seconds later, so its last state is read as the call that finished it returns.
   "tool.call": {
-    async post(host, e) {
+    async post(host, e, result) {
       await sync(host, e.tool === "TaskUpdate" && e.status === "deleted" ? e.taskId : undefined);
+      if (result.isError !== true && result.deny === undefined) await takeRun(host, e.tool === "TaskUpdate" ? e.taskId : createdId(result.result));
       return undefined;
     },
   },

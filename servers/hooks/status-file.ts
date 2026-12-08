@@ -1,10 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type NativeTask, parseTask, runState, taskListDir, taskListIdFor, withHistory } from "../../src/core/native-tasks.ts";
+import { type NativeTask, parseTask, runState, taskListDir, withHistory } from "../../src/core/native-tasks.ts";
 import { LEDGER, statusPath as sessionStatusPath } from "../../src/core/omca-paths.ts";
 import { configDir, toPlatform } from "../../src/core/path.ts";
+import { ownTasks } from "../../src/core/run-line.ts";
 import { isSafeId } from "../../src/core/session-id.ts";
-import { isRecord } from "../../src/core/tool-input.ts";
+import { field, isRecord, text } from "../../src/core/tool-input.ts";
 import { gitWorktreeRoots, isMissing, writeFileAtomic } from "../io.ts";
 import { MAIN_THREAD, type Session } from "./session-state.ts";
 
@@ -19,7 +20,7 @@ export function statusPath(root: string, sessionId: string): string {
 export const ledgerPath = (root: string): string => join(root, LEDGER);
 
 /** The mod's marker for the session, or undefined when the id cannot name a file or the mod never wrote one. */
-export function readMarker(root: string, sessionId: string): Record<string, unknown> | undefined {
+function readMarker(root: string, sessionId: string): Record<string, unknown> | undefined {
   if (!isSafeId(sessionId)) return undefined;
   let text: string;
   try {
@@ -62,21 +63,34 @@ export function latestMarker(root: string, sessionId: string, after = -Infinity)
   return latest;
 }
 
-/** When the mod last marked the session, or undefined when it never has. */
-export const markerWrittenAt = (root: string, sessionId: string, after = -Infinity): number | undefined => writtenAtOf(latestMarker(root, sessionId, after));
+// The mod may mark a session a little before the client starts this server.
+const START_MARGIN_MS = 5 * 60_000;
+let liveSince = -Infinity;
 
-export type ReadOptions = { atPrompt?: boolean };
+/** Records when this server started: a marker written before it is an earlier process's, as a resumed session's from an earlier launch. */
+export function markServerStart(now: number): void {
+  liveSince = now - START_MARGIN_MS;
+}
 
-function taskListIdOf(root: string, sessionId: string, atPrompt: boolean): string {
+/** The session's newest marker written while this server runs, or undefined when the mod has not marked the session since it started. */
+export function liveMarker(root: string, sessionId: string): Record<string, unknown> | undefined {
+  const marker = latestMarker(root, sessionId, liveSince);
+  return (writtenAtOf(marker) ?? -Infinity) >= liveSince ? marker : undefined;
+}
+
+/** When the mod last marked the session while this server runs, or undefined when it has not. */
+export const markerWrittenAt = (root: string, sessionId: string): number | undefined => writtenAtOf(liveMarker(root, sessionId));
+
+function taskListIdOf(root: string, sessionId: string): string {
   let marker: Record<string, unknown> | undefined;
   try {
-    marker = latestMarker(root, sessionId);
+    marker = liveMarker(root, sessionId);
   } catch (error) {
     console.error(`omca: could not read the mod marker of session ${sessionId}:`, error);
   }
-  // With no marker, a prompt is a session's first, as after `/clear`: the mod is about to name the list as it always does.
-  // On any later event the mod is not running, and the client keeps tasks under the session id.
-  if (marker === undefined) return process.env.CLAUDE_CODE_TASK_LIST_ID || (atPrompt ? taskListIdFor(root) : sessionId);
+  // The mod marks a session as it starts, is swapped in or takes a prompt, so with no marker since
+  // this server started the mod is not running and the client keeps tasks under the session id.
+  if (marker === undefined) return process.env.CLAUDE_CODE_TASK_LIST_ID || sessionId;
   const named = marker.task_list;
   return typeof named === "string" && named !== "" ? named : sessionId;
 }
@@ -87,8 +101,8 @@ export type TaskList = { id: string; tasks: NativeTask[] };
  * The session's native task list and its tasks in id order, as `runState` needs them. The client deletes a
  * finished list on its own, so a missing directory is an empty list and a file gone or torn mid-read is skipped.
  */
-export function readTaskList(root: string, sessionId: string, { atPrompt = false }: ReadOptions = {}): TaskList {
-  const id = taskListIdOf(root, sessionId, atPrompt);
+export function readTaskList(root: string, sessionId: string): TaskList {
+  const id = taskListIdOf(root, sessionId);
   const config = configDir(process.env);
   if (config === undefined) return { id, tasks: [] };
   const dir = taskListDir(toPlatform(process.platform), config, id);
@@ -111,15 +125,25 @@ export function readTaskList(root: string, sessionId: string, { atPrompt = false
   return { id, tasks: withHistory([], tasks) };
 }
 
-export const readTasks = (root: string, sessionId: string, options: ReadOptions = {}): NativeTask[] => readTaskList(root, sessionId, options).tasks;
+export const readTasks = (root: string, sessionId: string): NativeTask[] => readTaskList(root, sessionId).tasks;
 
 export type OpenRun = { name: string; open: readonly NativeTask[]; next: NativeTask };
 
-/** The session's run while it has tasks still to do. Every open task may wait on another, and `next` then names the first. */
-export function readOpenRun(root: string, sessionId: string, options: ReadOptions = {}): OpenRun | undefined {
-  const run = runState(readTasks(root, sessionId, options));
+/** The run of `tasks` while it has tasks still to do. Every open task may wait on another, and `next` then names the first. */
+export function openRunOf(tasks: readonly NativeTask[]): OpenRun | undefined {
+  const run = runState(tasks);
   const next = run?.next ?? run?.open[0];
   return run === undefined || next === undefined ? undefined : { name: run.name, open: run.open, next };
+}
+
+/** The open run among those a session took on by starting or closing one of their tasks: sessions can share a list, so another session's run is not this one's. */
+export const takenRun = (root: string, session: Session | undefined): OpenRun | undefined =>
+  session?.takenRuns === undefined ? undefined : openRunOf(ownTasks(readTasks(root, session.id), [...session.takenRuns]));
+
+/** The task id of a TaskUpdate or TaskGet input, which the client may send as a string or a number. */
+export function taskIdOf(input: unknown): string {
+  const id = field(input, "taskId");
+  return typeof id === "number" && Number.isFinite(id) ? String(id) : text(id);
 }
 
 export const seconds = (ms: number): number => Math.floor(ms / 1000);
@@ -130,9 +154,29 @@ export function writeStatus(root: string, session: Session, now: number): void {
     session_id: session.id,
     last_hook_at: seconds(now),
     verification: session.verifications?.get(MAIN_THREAD) ?? null,
+    runs: [...(session.takenRuns ?? [])],
   };
   writeFileAtomic(statusPath(root, session.id), `${JSON.stringify(status)}\n`);
   session.stampedAt = now;
+}
+
+/**
+ * Gives a session this process has not seen the runs an earlier process wrote to its status file, so
+ * `--resume`, a plugin reload and an MCP reconnect keep them. It leaves `stampedAt` alone: `isResumed` reads it.
+ */
+export function restoreRuns(root: string, session: Session): void {
+  if (session.stampedAt !== undefined || session.takenRuns !== undefined) return;
+  let content: string;
+  try {
+    content = readFileSync(statusPath(root, session.id), "utf8");
+  } catch (error) {
+    if (isMissing(error)) return;
+    throw error;
+  }
+  const runs = field(JSON.parse(content), "runs");
+  if (!Array.isArray(runs)) return;
+  const names = runs.filter((name): name is string => typeof name === "string" && name !== "");
+  if (names.length > 0) session.takenRuns = new Set(names);
 }
 
 export function stampIfDue(root: string, session: Session, now: number): void {

@@ -20,7 +20,7 @@ A plan is a Markdown file anywhere on disk. The planner writes plans to the plan
 
 ## Tasks
 
-A run is a set of tasks in Claude Code's task list. Claude Code stores each task as `<config dir>/tasks/<list id>/<id>.json`, where the config dir is `CLAUDE_CONFIG_DIR` or `~/.claude`. The list id is `CLAUDE_CODE_TASK_LIST_ID`, which the mod sets at session start when nothing has, to `omca-<checkout name>-<8 hex characters of a hash of the checkout path>`, so one list serves every session in a checkout and its tasks outlive `/clear`. Claude Code deletes a list's files seconds after its last task completes.
+A run is a set of tasks in Claude Code's task list. Claude Code stores each task as `<config dir>/tasks/<list id>/<id>.json`, where the config dir is `CLAUDE_CONFIG_DIR` or `~/.claude`. The list id is `CLAUDE_CODE_TASK_LIST_ID`, which the mod sets at session start when nothing has, to the session's id, so each session keeps a list of its own whose tasks outlive `/clear`. A session that `claude --resume` or `/resume` brings back returns to the list its mod marker records as `own_task_list`, or, when that is null, to the list someone else named that it used. A marker without `own_task_list` is an older OMCA's, from when every session in a checkout shared one list, so a session resumed from it takes its own. A `claude` started from inside a session also takes its own when the mod named the session's list: the inherited `OMCA_TASK_LIST_OWNER` names the session the list was named for. A list someone set is inherited as it stands. A session resumed from a marker that names the old checkout-wide list as the one it used takes its own as well. Claude Code deletes a list's files seconds after its last task completes.
 
 OMCA reads these fields of a task file: `id`, `subject`, `description`, `activeForm`, `status` (`pending`, `in_progress` or `completed`), `owner`, `blocks`, `blockedBy` and `metadata`. A file that is not JSON, lacks `id`, `subject` or a known `status`, or carries `metadata._internal` is not a task. Three `metadata` keys are OMCA's:
 
@@ -34,7 +34,7 @@ Any other `metadata` key is shown as plain text on the task's page in the Tasks 
 
 ### Open, closed and blocked
 
-A task is open when its `status` is not `completed` and it has no `metadata.blocked`. A blocked task is closed for what runs next and is never counted as done. A task is held back by each id in its `blockedBy` that names a task still open.
+A task is open when its `status` is not `completed` and it has no `metadata.blocked`. A blocked task is closed for what runs next and is never counted as done. It stays blocked when its `status` is `completed`, which is how `/oh-my-claudeagent:start-work` leaves it at run close. A task is held back by each id in its `blockedBy` that names a task still open.
 
 | Question | pending or in progress | completed | blocked |
 | --- | --- | --- | --- |
@@ -130,7 +130,7 @@ When the server starts, and in OpenCode before each `omca_evidence_log` append, 
 
 ### What the gates accept
 
-- **Task continuation gate.** A session that touched a task cannot stop while its run has an open task, the final task included.
+- **Task continuation gate.** A session that took a run on, by starting or closing one of its tasks, cannot stop while that run has an open task, the final task included.
 - **Later code changes.** No gate reads `tree`. The Evidence tab shows a passing verdict as stale once a later entry carries a different `tree`, OpenCode's panel does the same, and at Stop a completion claim over a verdict whose `tree` differs from the working directory shows the user a message.
 - **TaskCompleted.** Completing a run's final task is refused until the ledger holds the passing `final_verification` entry for it. A missing ledger counts as no evidence, and a ledger the reader refuses blocks with a message. For any task, when the session ran a verification command within the last hour, the ledger must have been modified at or after the time that command finished, give or take 2 seconds, and must hold at least one well-formed entry. A malformed entry beside a good one does not block.
 
@@ -157,7 +157,7 @@ When the server starts, and in OpenCode before each `omca_evidence_log` append, 
       "verified_by": "orchestrator",
       "task_id": "3",
       "run": "checkout-flow",
-      "task_list": "omca-shop-1a2b3c4d"
+      "task_list": "3f6c1a52-8d0e-4b7a-9c21-5e4f7a90b1d3"
     }
   ]
 }

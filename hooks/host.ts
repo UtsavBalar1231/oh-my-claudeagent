@@ -32,6 +32,7 @@ export type Host = {
     HOMEPATH: Env;
     CLAUDE_CONFIG_DIR: Env;
     CLAUDE_CODE_TASK_LIST_ID: Env;
+    OMCA_TASK_LIST_OWNER: Env;
     CLAUDE_CODE_ENABLE_TODO_TOOLS: Env;
     CLAUDE_CODE_ENABLE_TASKS: Env;
     OMCA_GLYPHS: Env;
@@ -90,6 +91,7 @@ export type Host = {
   tool: { list: Engine["tool"]["list"] };
   enableTaskTools: () => ReturnType<Engine["env"]["set"]>;
   nameTaskList: (id: string) => ReturnType<Engine["env"]["set"]>;
+  ownTaskList: (owner: string) => ReturnType<Engine["env"]["set"]>;
   agent: { list: Engine["agent"]["list"] };
   command: { register: Engine["command"]["register"] };
   clock: {

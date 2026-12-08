@@ -26,9 +26,12 @@ root, as the `omca` server names its root, so a launch from a subdirectory reads
 
 The mod's only view of planned work is Claude Code's native task list. State is the task files under
 `<config dir>/tasks/<list id>/`; the mod has no plan file format, parser or registry, and it keeps
-OMCA's task view in one pane. The band shows a run line and its Task list button while a run has open
+OMCA's task view in one pane. Sessions can share a list, so the band and `task-rows` follow
+only the runs in the `runs` atom: the runs whose tasks the conversation's own task calls wrote, which
+`task-list` records after each call. The atom lasts with the transcript, so `--resume` brings it back and
+`/clear` starts without it. The band shows a run line and its Task list button while such a run has open
 tasks, with a status file error and nothing else: it carries no verification row. `task-rows`
-writes one transcript row per main turn that changed a run, since Claude Code draws nothing for the task
+writes one transcript row per main turn that changed such a run, since Claude Code draws nothing for the task
 tools' calls. The spinner carries no task facts.
 
 `mod-marker` and `metrics` write through `writeAtomic` in `host.ts`: a `.tmp` file beside the target,
@@ -40,13 +43,30 @@ stats the settings file for its `version` before reading, backs it up with `fs.c
 the backup. A path that is a link, or a stat with no `version`, takes a plain `fs.write`, since a
 conditional write follows no link and needs a version to hold.
 
-`task-tools` turns the task tools on and names the checkout's list at `session.start`, each only
-where nothing has set its variable, and the marker reports the list id as `task_list`.
+`task-tools` turns the task tools on and names the session's own list at `session.start`, each only
+where nothing has set its variable, and sets `OMCA_TASK_LIST_OWNER` to `<session id>:<list id>`
+beside a list it names. The variables outlive a reload of the mod, so a reload still knows its own
+list, and a process started from a session inherits them under a session id of its own, so it names
+its own list in place of the handed-down one. The marker reports the list in use as `task_list` and
+the list the mod named for the session as `own_task_list`, null while the session only used a list
+someone set; a resumed session takes back its own list, else the one it used, from the marker under
+its root or, when none is there, under another worktree of the repository. A marker without
+`own_task_list` is an older OMCA's, and the checkout-wide list such an OMCA named
+(`omca-<checkout name>-<8 hex characters>`) is never followed, since every session shared it. At
+`session.load`, a `/resume` of a saved session moves a list the mod named to that session's, while
+`/clear`, a branch and a rewind move only the owner variable. `mod-marker` writes the swapped-in
+session's marker there, and every session's marker at `prompt.submit`, ahead of the server's prompt
+hook, which counts no marker older than the server.
 
-`task-list` is its own pane, `tasklist`, opened by `/tasklist`, apart from the `omca` pane. The list
-reads into the `tasks` atom at `session.start`, after each `TaskCreate` and `TaskUpdate`, at each main
-`turn.complete`, and from a 2 s timer while the pane is open. It keeps finished tasks whose files
-Claude Code deleted. The head names the run, its done count and a progress bar. Rows group as
+`task-list` is its own pane, `tasklist`, opened by `/tasklist`, apart from the `omca` pane.
+`/tasklist full`, `/omca full` and `/omca full stats` (or `stats full`) open a pane with
+`placement: "full"`: the whole window in the fullscreen layout, and an ordinary inline pane
+elsewhere, where the props say `inline`. A pane's body takes the rows it is given in every
+placement but `inline`, so a full pane needs no code of its own; without the argument no
+`placement` is sent. The list reads into the `tasks` atom at `session.start` and `session.load`,
+after each `TaskCreate` and `TaskUpdate`, at each main `turn.complete`, and from a 2 s timer while
+the pane is open. It keeps finished tasks whose files Claude Code deleted, until the session moves
+to another list. The head names the run, its done count and a progress bar. Rows group as
 Running, Ready, Blocked, Waiting and Done under labeled rules, each with its state mark; the final
 task sits last in its group. A running row's aside is its owner and a waiting row's is its first open
 blocker; a blocked task's reason gets its own row. Done, other runs and run-less tasks fold to one row
@@ -150,7 +170,8 @@ that logs.
 on the `{ agentId: /./ }` registration beside `agents-tracker`, keeps a module record per agent of
 the calls that ran (a refused call adds nothing): the files a successful `Edit`, `Write` or
 `NotebookEdit` named, its last verification command through `shellReceipt` with the exit code from
-an error's `Exit code N` line, and whether a successful `evidence_log` followed that check. Its
+an error's `Exit code N` line (failed with no code when a successful result carries
+`hiddenRunFailure`), and whether a successful `evidence_log` followed that check. Its
 `agent.report` post appends one `[OMCA receipt]` line when the agent edited a file or ran a check
 (`receiptLine` in `src/core/report-receipt.ts`), and the `[POOR AGENT OUTPUT]` advice when a
 `completed` report other than `web-fetch`'s is empty or a stalled opening. `agent.report` fires once
@@ -204,11 +225,11 @@ the stored ones. A page holds at most 8 KiB of brief, 120 calls and 4 KiB of rep
 was written. The atom keeps the 20 most recently written pages, and the least recently written go
 until its JSON is at most 90,000 characters; a page too large alone drops its oldest calls.
 
-The `agents`, `lanes`, `pages` and `notices` atoms last with the transcript (`lasts: "transcript"`
+The `agents`, `lanes`, `pages`, `notices` and `runs` atoms last with the transcript (`lasts: "transcript"`
 on every write), so `--resume` brings them back. When an agent spawns or finishes, `agents` and
 `lanes` keep every open row and the newest finished rows that fit 80,000 characters in each, and
 drop the same agent ids from both. A kept value comes back as an engine `state.set` before
-`session.start`; the mod's `state.set` hook on the four keys denies one that lacks its atom's shape
+`session.start`; the mod's `state.set` hook on the five keys denies one that lacks its atom's shape
 (`isKeptShape`), so it reads as `undefined`, and passes OMCA's own writes unchecked. No kill switch
 or resolved session guards that check. After a kept `agents` value lands, and at each
 `session.start`, `reconcile` marks `gone` a row whose agent the engine does not list.
@@ -278,16 +299,17 @@ overflowing region, a row, a page (`bodyRows`) or an end (`contentRows`) at a ti
 
 - `UserPromptSubmit` and `UserPromptExpansion` route to the server's `keyword-detector` and
   `slash-mode-detector` handlers, and both to its `guidance` handler, which injects the
-  guidance template, the session id and the open run's context on a session's first prompt.
+  guidance template, the session id and the context of an open run the session took on, on a
+  session's first prompt, but not on a resumed session's.
 - The mod and the server each report when the other is missing. At `session.start`, on a change of
   the engine's `servers` value that shows OMCA's entry `failed`, `needs-auth` or `disabled` while no warning is
   pinned, and at a main `turn.start` where that value is `undefined`,
   the mod's `server-check.ts` asks the engine to connect the `omca` server and, when it finds it not connected, writes one line
   to the transcript: that bun is not on PATH, or the engine's reason with a pointer to `/mcp`.
   On the launch session's first prompt, the server's `mod-notice` handler answers with a
-  `systemMessage` when the mod has written no marker for the session. A session that `/clear`
-  starts is marked only at its first `turn.start`, after the prompt hook, so the handler never
-  judges it. `OMCA_DISABLED_HOOKS=mod-notice` silences the server's line.
+  `systemMessage` when the mod has written no marker for the session since the server started. It judges only the launch
+  session, the one the server's own environment names. `OMCA_DISABLED_HOOKS=mod-notice` silences
+  the server's line.
 - `SessionStart` for `clear` or `compact` routes to the server's `session-start` handler,
   which re-injects that context after a compaction and hands it back to the next prompt
   after `/clear`. The mod registers no `session.compact` hook: tasks persist across compaction

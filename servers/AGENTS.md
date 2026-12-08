@@ -43,14 +43,20 @@ by `plan_name`, which holds the run's name.
 
 A run lives on Claude Code's own task list, at `<config dir>/tasks/<list id>/<id>.json`, and no OMCA
 code writes those files. The mod writes the list's id into its marker as `task_list`, and
-`readTasks` in `hooks/status-file.ts` resolves it from there, falling back to the session id. A
+`readTasks` in `hooks/status-file.ts` resolves it from the newest marker written since the server
+started (`markServerStart`, with a 5-minute margin), searching every worktree of the repository.
+With no such marker it falls back to the server's own `CLAUDE_CODE_TASK_LIST_ID`, then the session
+id. A
 planned task has `metadata.run`; the last task of a run has `metadata.final: true` and is blocked by
 every other task; `metadata.blocked: "<why>"` closes a task without completing it. Two handlers
 enforce a run:
 
-- `stop-gates`' `task-continuation` gate continues a turn while the run has open tasks, only for a
-  session that `task-touch` saw use `TaskCreate` or `TaskUpdate`. That flag is in memory, so `/clear`
-  starts a session that must touch a task to pick the run up.
+- `stop-gates`' `task-continuation` gate continues a turn while a run the session took on has open
+  tasks. `task-touch` adds a task's run to the session's `takenRuns` when a `TaskUpdate` starts or
+  closes the task; a task in no run takes nothing, and `TaskCreate` takes nothing. The names are
+  written to the session's status file (`runs`) and read back by `restoreRuns` on the first call
+  for a session this process has not seen, so `--resume`, a plugin reload and an MCP reconnect
+  keep them. `/clear` starts a new session id and so starts with none.
 - `task-completed` blocks the final task until the ledger holds a passing `final_verification`
   whose `task_id` is that task's. `OMCA_DISABLED_HOOKS=final-verification` turns off this check alone.
 

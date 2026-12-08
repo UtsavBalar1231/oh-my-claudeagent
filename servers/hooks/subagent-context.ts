@@ -3,7 +3,8 @@ import { isHookDisabled } from "../../src/core/kill-switch.ts";
 import { REFUSAL_RULE } from "../../src/core/refusal.ts";
 import { activeRunLine } from "./guidance.ts";
 import type { Handler } from "./registry.ts";
-import { readOpenRun } from "./status-file.ts";
+import type { Session } from "./session-state.ts";
+import { takenRun } from "./status-file.ts";
 
 const HANDOFF = "emit a '## BLOCKING QUESTIONS' block at the end of your final response (Q1., Q2., lettered options A/B/C, Recommended: line) and return.";
 const AUTONOMOUS = `AskUserQuestion is not available here. Make autonomous decisions when possible; if you need user input, ${HANDOFF} The orchestrator will relay.`;
@@ -33,9 +34,8 @@ const LEAF_WORKER =
 const NEVER_STUB =
   "[NEVER STUB] Your report is the whole deliverable: put your complete findings in it, never a bare status word or a note that you are waiting.";
 
-function runLines(root: string, sessionId: unknown, canCheckpoint: boolean): string[] {
-  if (typeof sessionId !== "string") return [];
-  const run = readOpenRun(root, sessionId);
+function runLines(root: string, session: Session | undefined, canCheckpoint: boolean): string[] {
+  const run = takenRun(root, session);
   if (run === undefined) return [];
   return [
     activeRunLine(run),
@@ -47,7 +47,7 @@ function runLines(root: string, sessionId: unknown, canCheckpoint: boolean): str
   ];
 }
 
-export const handle: Handler = (payload, { root }) => {
+export const handle: Handler = (payload, { root, session }) => {
   if (isHookDisabled(process.env.OMCA_DISABLED_HOOKS, "subagent-context")) return;
   const type = typeof payload.agent_type === "string" ? payload.agent_type : "unknown";
   const name = omcaAgentName(type) ?? "";
@@ -58,7 +58,7 @@ export const handle: Handler = (payload, { root }) => {
     FILE_TOOLS,
     `[REFUSALS] ${REFUSAL_RULE}`,
     `[OMCA TOOLS] ${OMCA_TOOLS}`,
-    ...runLines(root, payload.session_id, EDITING.has(name) || isOrchestrator),
+    ...runLines(root, session, EDITING.has(name) || isOrchestrator),
     ...(EDITING.has(name) ? EDITING_GUIDANCE : []),
     ...(name === "orchestrator" ? [FINAL_TASK] : []),
     ...(isOrchestrator ? ORCHESTRATING_GUIDANCE : [LEAF_WORKER, NEVER_STUB]),

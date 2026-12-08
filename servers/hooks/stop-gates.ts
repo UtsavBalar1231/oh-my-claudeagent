@@ -8,7 +8,7 @@ import { field, isRecord, text } from "../../src/core/tool-input.ts";
 import { isMissing } from "../io.ts";
 import type { Context, Handler, Payload } from "./registry.ts";
 import type { Session } from "./session-state.ts";
-import { readOpenRun, seconds } from "./status-file.ts";
+import { seconds, takenRun } from "./status-file.ts";
 
 type Json = Readonly<Record<string, unknown>>;
 type Entries = Iterable<Json | undefined>;
@@ -157,13 +157,13 @@ const hasPendingWakeup = (crons: unknown): boolean => Array.isArray(crons) && cr
 const isFreshCompaction = (session: Session | undefined, now: number): boolean =>
   session?.compactedAt !== undefined && now - session.compactedAt < COMPACTION_FRESH_SECONDS * 1000;
 
-// A list outlives its session, so only a session that touched a task answers for the run: one that
-// starts beside an unfinished list picks the run up by touching it.
+// A list outlives its session and may hold another session's run, so a session answers only for the
+// runs it took on: one that starts beside an unfinished list picks a run up by starting or closing its task.
 const taskContinuation: Gate = async (turn) => {
   const { payload, context } = turn;
   const { root, session } = context;
-  if (session?.hasTouchedTask !== true) return undefined;
-  const run = readOpenRun(root, session.id);
+  if (session?.takenRuns === undefined) return undefined;
+  const run = takenRun(root, session);
   if (run === undefined) {
     settleRun(session);
     return undefined;

@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import { readFileSync } from "node:fs";
+import { markServerStart } from "./hooks/status-file.ts";
 import { OMCA_TOOLS } from "./hooks/subagent-context.ts";
 import { ensureStateDir, projectRoot } from "./io.ts";
 import { isRecord } from "../src/core/tool-input.ts";
@@ -154,6 +155,7 @@ for (const signal of SHUTDOWN_SIGNALS) process.on(signal, shutdown);
 
 const root = projectRoot(process.cwd());
 ensureStateDir(root);
+markServerStart(Date.now());
 void startWork(root);
 
 const feed = createDispatcher(checked, (line) => process.stdout.write(line));

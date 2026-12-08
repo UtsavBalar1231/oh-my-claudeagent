@@ -16,6 +16,9 @@ import { agentKey, MAIN_THREAD, type Session } from "./session-state.ts";
 import { seconds, writeStatus } from "./status-file.ts";
 
 const SHELLS = new Set(["Bash", "PowerShell"]);
+// Claude Code passes such a result to the model as a success, with no note of its own.
+const HIDDEN_FAILURE_NOTE =
+  "[OMCA] This run's output reports a failure, but its exit code is another program's, as after a pipe, so the run did not pass. Before logging evidence for it, run it again without the pipe, or with `set -o pipefail`, to get its real exit code.";
 
 function record(root: string, session: Session, agent: string, slot: Verification, now: number): void {
   const slots = (session.verifications ??= new Map());
@@ -38,9 +41,13 @@ function markLogged(root: string, session: Session, agent: string, now: number):
 // satisfies it: a subagent's run never blocks the main conversation, and a subagent's log never
 // covers the main conversation's run.
 // PostToolUse fires only for a command that exited 0, and a Bash response carries no exit code. One
-// that went to the background is still running, so its code is not known yet.
+// that went to the background is still running, so its code is not known yet. One whose output
+// reports a failure, as a test run does after a pipe, exited 0 for another program, so its code is
+// not known either: null never reads as a pass.
 const successExitCode = (response: unknown): number | null =>
-  typeof field(response, "backgroundTaskId") === "string" ? null : (exitCodeOf(response) ?? 0);
+  typeof field(response, "backgroundTaskId") === "string" || typeof field(response, "hiddenRunFailure") === "string"
+    ? null
+    : (exitCodeOf(response) ?? 0);
 
 export const handle: Handler = (payload, { root, now, session }) => {
   const tool = payload.tool_name;
@@ -61,5 +68,9 @@ export const handle: Handler = (payload, { root, now, session }) => {
   }
   // The auto-mode classifier never sees tool results. This note is a static assertion about the
   // call's origin, never text from the call, since the classifier reads it as trusted input.
-  return isFailure ? undefined : { hookSpecificOutput: { hookEventName: "PostToolUse", classifierContext: classifierNote(tool) } };
+  if (isFailure) return undefined;
+  const isHiddenFailure = typeof field(payload.tool_response, "hiddenRunFailure") === "string";
+  return {
+    hookSpecificOutput: { hookEventName: "PostToolUse", classifierContext: classifierNote(tool), ...(isHiddenFailure ? { additionalContext: HIDDEN_FAILURE_NOTE } : {}) },
+  };
 };

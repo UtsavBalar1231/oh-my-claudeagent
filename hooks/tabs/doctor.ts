@@ -42,10 +42,10 @@ export function scroll(by: number, contentRows: number): boolean {
   return true;
 }
 
-export const command: Subcommand = async (host, e) => {
+export const command: Subcommand = async (host, e, _args, isFull) => {
   first = 0;
   isPassingShown = false;
-  const answer = await open(host, e, "doctor");
+  const answer = await open(host, e, "doctor", isFull);
   await doctor.run(host);
   return answer;
 };

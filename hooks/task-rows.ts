@@ -1,5 +1,5 @@
 import type { NativeTask } from "../src/core/native-tasks.ts";
-import { changeRow, hasChanges, type RunSummary, runSummary, type TaskChanges, taskChanges } from "../src/core/run-line.ts";
+import { changeRow, hasChanges, ownTasks, type RunSummary, runSummary, type TaskChanges, taskChanges } from "../src/core/run-line.ts";
 import { isRecord } from "../src/core/tool-input.ts";
 import { glyphs } from "../src/core/ui-kit.ts";
 import type { Features } from "./dispatch.ts";
@@ -49,7 +49,8 @@ export const taskRows: Features = {
       const start = before;
       before = undefined;
       if (start === undefined || after === undefined) return undefined;
-      const summary = runSummary(after);
+      const { value: runs = [] } = await host.state.runs.get();
+      const summary = runSummary(ownTasks(after, runs));
       if (summary === undefined) return undefined;
       const changes = taskChanges(start, after, summary.name);
       if (!hasChanges(changes)) return undefined;

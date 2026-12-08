@@ -3,11 +3,11 @@ import { isSlashCommand, matchKeywordModes } from "../../src/core/keywords.ts";
 import { isRecord } from "../../src/core/tool-input.ts";
 import type { Handler } from "./registry.ts";
 import { announceOnce } from "./session-state.ts";
-import { readMarker } from "./status-file.ts";
+import { liveMarker } from "./status-file.ts";
 
 function keywordTriggersEnabled(root: string, sessionId: unknown): boolean {
   if (typeof sessionId !== "string") return false;
-  const options = readMarker(root, sessionId)?.options;
+  const options = liveMarker(root, sessionId)?.options;
   return isRecord(options) && options.enableKeywordTriggers === true;
 }
 

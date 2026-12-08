@@ -8,7 +8,7 @@ file is listed in the [reference](references.md).
 ### Install
 
 Install the plugin with the command in the [README](../README.md#install). OMCA needs Claude
-Code 2.1.333 or later and bun 1.4.2 or later. `ast-grep` (or `sg`) is optional: without it the
+Code 2.1.336 or later and bun 1.4.2 or later. `ast-grep` (or `sg`) is optional: without it the
 `ast_*` tools return an error and everything else works.
 
 Inside a session, run `/plugin marketplace add UtsavBalar1231/oh-my-claudeagent`, then
@@ -77,7 +77,7 @@ keeps its `.omca/` directory until you delete it.
 
 ### Use it from OpenCode
 
-The adapter supports OpenCode 2.4.3 or later in the 2.x release line. Add the package to
+The adapter supports OpenCode 2.4.5 or later in the 2.x release line. Add the package to
 `plugins` in `~/.config/opencode/opencode.json(c)`:
 
 ```jsonc
@@ -98,7 +98,7 @@ The adapter supports OpenCode 2.4.3 or later in the 2.x release line. Add the pa
 ```
 
 OpenCode checks the `#semver:^4.5.0` ref at startup and every 24 hours and installs a newer
-match within the range. The plugin refuses to load on OpenCode older than 2.4.3, so an
+match within the range. The plugin refuses to load on OpenCode older than 2.4.5, so an
 auto-updating install on an older OpenCode keeps the version it had.
 
 For a local checkout, use its `opencode/` directory as the plugin path. Published
@@ -144,17 +144,20 @@ list, so a new session picks up an open run. Stopping is OpenCode's own interrup
 the tasks stay. Each worktree has its own list. Only the OMCA coordinator changes the
 list: Build, Plan and child agents can read it. As on Claude Code, the coordinator cannot
 complete a task while its own last test, build or lint command has no `omca_evidence_log`
-after it; `OMCA_DISABLED_HOOKS=task-completed` turns that check off. OMCA's workers are told
-the open run's name, so their notes land in its notepad. List reads refuse a task file over
-256 KiB or a list over 1,000 tasks. Dashboard snapshots refuse state files over 4 MiB
-rather than allocating unbounded inputs.
+after it; `OMCA_DISABLED_HOOKS=task-completed` turns that check off. A coordinator takes a run
+on when it creates, starts or completes one of the run's tasks, or closes one as blocked. Its
+workers are then told that run's name, so their notes land in its notepad, and its continuation
+and prompt footer follow that run until it finishes. A session that has not taken the run on
+neither continues it nor shows it in its footer, and its workers are not told the run's name.
+List reads refuse a task file over 256 KiB or a list over 1,000 tasks. Dashboard snapshots
+refuse state files over 4 MiB rather than allocating unbounded inputs.
 
 The panel has five tabs, on keys 1 to 5: Tasks (the run, whether it continues, the next task,
 the session's running background jobs while a run is open, and recent checks; when the
 continuation waits on a job, it says so), Agents (native child sessions; selecting one opens it), Evidence, Notepad
 and Doctor. Up and down or j and k move through a list, Enter opens the row, r refreshes and
-Esc closes. The prompt footer shows the run's progress and when continuation is paused or
-stopped. Markers use Nerd Font glyphs; set `OMCA_GLYPHS=unicode` or `ascii` in the environment
+Esc closes. In a session that took the run on, the prompt footer shows the run's progress and
+when continuation is paused or stopped. Markers use Nerd Font glyphs; set `OMCA_GLYPHS=unicode` or `ascii` in the environment
 OpenCode starts with when the terminal font has none. The interface uses the current theme and
 leaves native tabs, the composer and permission prompts in place. Headless clients use the
 same tools without the panel.
@@ -213,7 +216,11 @@ After the review the skill creates the run in Claude Code's task list, one task 
 work. Every task of a run carries `metadata.run`, the run's name, and names the tasks it waits on
 in `blockedBy`. The last task is the final verification and carries `metadata.final: true`. A task
 that cannot be finished carries `metadata.blocked: "<why>"`, which closes it without completing
-it, so it never counts as done and does not hold the run open.
+it, so it never counts as done and does not hold the run open. When the final task is completed,
+`/oh-my-claudeagent:start-work` also completes each task closed as blocked and keeps its
+`metadata.blocked`, so the task still reads as blocked and Claude Code clears the finished list.
+A run whose final task is itself closed as blocked cannot complete without a verdict, so its
+list clears only when its tasks are deleted.
 
 To research before planning, ask `/oh-my-claudeagent:plan` to help you understand or research
 the problem. Planner interviews you and returns its findings with no plan file and no tasks.
@@ -222,16 +229,31 @@ the problem. Planner interviews you and returns its findings with no plan file a
 
 A run lives in Claude Code's task list, not in the plan file. At session start OMCA sets
 `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` and `CLAUDE_CODE_TASK_LIST_ID` when nothing has set them, with
-one list for each checkout, so the tasks outlive `/clear` and a new session in the same checkout
-can pick the run up with `/oh-my-claudeagent:start-work`. Set `CLAUDE_CODE_TASK_LIST_ID` yourself
-to use another list.
+one list for each session. The tasks outlive `/clear`, and `claude --resume` or `/resume` brings a
+session back to its list. A new session starts with an empty list, so sessions working side by
+side in one checkout never see each other's tasks. A `claude` started from inside a session gets a
+list of its own too, unless that session is on a list someone set. To continue a run in a new
+session, start it with `OMCA_TASK_LIST_OWNER= CLAUDE_CODE_TASK_LIST_ID=<id> claude`, the command
+`/oh-my-claudeagent:handoff` prints with the id filled in. Set `CLAUDE_CODE_TASK_LIST_ID` yourself
+to use another list; in a shell a session started, clear `OMCA_TASK_LIST_OWNER` as well, as that
+command does.
+
+A run belongs to the conversation that took it on. The band and the task rows follow a run once
+one of the conversation's own task calls created or updated one of its tasks, and the run context
+OMCA gives the model and its subagents, and the stop that keeps the session working, follow a run
+once one of the session's own task calls started or closed one of its tasks. The server keeps
+those run names across `--resume`, a plugin reload and an MCP reconnect, and a session answers
+only for them, not for another run on the same list. A fork runs under a new session id, so the
+server knows none of them there until the fork starts or closes a task. A session that joins a
+list shows none of them for an open run until `/oh-my-claudeagent:start-work` takes it on;
+`/tasklist` lists every task on the list.
 
 Run `/oh-my-claudeagent:start-work`. The session reads the run's tasks, hands each open task to
 an executor agent (in parallel where `blockedBy` allows it), records a verification for each,
 and marks the task completed. With several open runs, add the run's name to pick one. Add
 `--worktree <path>` to have every task work in an existing git worktree.
 
-To resume after an interruption, or from a new session, run `/oh-my-claudeagent:start-work` again.
+To resume after an interruption, or in a session on the run's list, run `/oh-my-claudeagent:start-work` again.
 It continues from the first open task. `/loop` cannot run `start-work` for you, because only you
 can start it.
 
@@ -254,11 +276,16 @@ been logged, and the run's final task cannot close until
 it. `evidence_log` records the task's run and list with the verdict, so a verdict for task `#3` of
 one list never closes task `#3` of another.
 
+A test, build or type-check run whose output reports a failure while its exit code is another
+program's, as after `| tail`, is not a pass. Claude Code marks such a Bash result, and OMCA then
+records the run with no exit code, draws it as failed in the check row and the receipt, and tells
+the model to run it again for its real exit code before logging evidence. Nothing is refused on it.
+
 ### Hand off a long session
 
 When the context is long, run `/oh-my-claudeagent:handoff`. It gathers git state, the open tasks and
-the notepad into a block you paste as the first message of a new session. Only you can start it;
-the model cannot.
+the notepad into a block you paste as the first message of a new session, and prints the command
+that starts that session on this one's task list. Only you can start it; the model cannot.
 
 ### After compaction
 
@@ -325,11 +352,12 @@ the work happens:
   `follow-up · <size>`. After a reload or `--resume` the header shows the size alone. `ctrl+o`
   draws the same row, and `OMCA_DISABLED_HOOKS=brief-rows` turns it off.
 - **A turn that changed a run.** Claude Code draws nothing for its task tools, so under the turn
-  line of a turn that created or updated a run's tasks OMCA adds one row: the run's name, done of
-  total, then only that turn's changes, each with its mark: `+26 tasks`, `✓ #5` completed,
-  `◐ #6 #7` started, `⊗ #8 blocked` closed as blocked and `◆ final done`, then `/tasklist`. A list
-  names three ids, then how many more. As the window narrows, whole parts leave from the end; the
-  run's name and the ids are never cut. A subagent's turn adds no row.
+  line of a turn that created or updated tasks of a run the conversation took on, OMCA adds one
+  row: the run's name, done of total, then only that turn's changes, each with its mark:
+  `+26 tasks`, `✓ #5` completed, `◐ #6 #7` started, `⊗ #8 blocked` closed as blocked and
+  `◆ final done`, then `/tasklist`. A list names three ids, then how many more. As the window
+  narrows, whole parts leave from the end; the run's name and the ids are never cut. A subagent's
+  turn adds no row.
 - **A call OMCA refused or held.** In the normal view, a refusal OMCA issues draws as a row of its
   own in place of Claude Code's error text, which names every plugin with a check hook:
   - `OMCA guard refused · <title>`, with what to do instead beneath it, for a command the guard
@@ -361,8 +389,9 @@ the next group of agents takes back one still held. `OMCA_DISABLED_HOOKS=notify`
 
 ### The band
 
-The band sits above the prompt. While a run has open tasks, its line names the run with a short
-progress bar, done of total, the running tasks and how many were closed as blocked, as in
+The band sits above the prompt. While a run this conversation took on has open tasks, its line
+names the run with a short progress bar, done of total, the running tasks and how many were closed
+as blocked, as in
 `◆ dotman-rewrite ━━━━────────── 5/27 · ◐ #6 #7 · ⊗ 1`. As the band narrows, that line drops the
 bar, then the running tasks, then the blocked count. A line also appears when the session status
 file cannot be read. With neither, the band draws nothing. A verification run's logged or unlogged
@@ -378,7 +407,11 @@ Set the `showBand` option to `false` to hide OMCA's.
 
 ### The pane
 
-`/omca` opens the OMCA pane on its Agents tab. Each tab has a digit key:
+`/omca` opens the OMCA pane on its Agents tab. Add `full`, as in `/omca full` or
+`/omca full stats`, to open it over the whole window in the fullscreen layout; Escape closes it,
+and typing text sends the pane back to its usual place and the text to the prompt. Outside the
+fullscreen layout `full` opens the pane as usual. `/tasklist full` does the same for the Tasks
+pane. Each tab has a digit key:
 
 1. **Agents**: a lane for each running subagent. When the pane has room for every one, a lane
    opens with the agent's mini mascot beside four rows: its name, state and elapsed time; its
@@ -434,8 +467,9 @@ A toast appears when a verification fails. It sits on the notification bar under
 failure replaces the older one.
 
 OMCA's finished-agent rows, the Agents tab's lanes and agent pages come back after `--resume`,
-a fork, a rewind and compaction. The per-turn task rows come back after `--resume`. An agent still
-running when the session exited reads as gone after a resume.
+a fork, a rewind and compaction. The per-turn task rows, and which runs the conversation took on,
+come back after `--resume`. An agent still running when the session exited reads as gone after a
+resume.
 
 #### Mascots
 
@@ -606,7 +640,7 @@ server's whole normalized name followed by `__*`. A shorter prefix such as
 
 `/omca doctor` opens the Doctor page and runs its checks:
 
-- the OMCA version that is loaded, and whether Claude Code meets the 2.1.333 floor;
+- the OMCA version that is loaded, and whether Claude Code meets the 2.1.336 floor;
 - whether bun 1.4.2 or later is on the session's `PATH`;
 - when a hook last reached the `omca` server;
 - whether `ast-grep` or `sg` is on `PATH`;
@@ -651,7 +685,9 @@ a time across all three rows, least useful first: extra directories, lines chang
 limit, the 7 day limit, the cache state, the pull request, the worktree, the vim mode, the agent,
 the directory, the 5 hour limit, the cost and duration, the branch, then the context bar. The model always
 stays. No segment is cut in half, and a terminal under 60 columns gets one
-compact line.
+compact line. The context bar's percentage counts against the auto-compact window, as `/context`
+does, so 100% is where Claude Code compacts; the `200k` or `1M` beside it is the model's whole
+window.
 
 The usage limits appear for Claude.ai Pro, Max and Ultra subscribers. The cost shows only when they are
 absent and the cost is above zero, since a subscription is not billed by the token. Behind a
@@ -682,8 +718,8 @@ missing. Make bun reachable from the app's `PATH`, for example
 by linking it into a directory the app searches, and restart the app.
 
 The Code tab in Desktop runs its own bundled copy of Claude Code, and OMCA loads there only when
-that copy is 2.1.333 or later; `/status` in a Code-tab session shows its version. A copy from
-2.1.323 to 2.1.332 lists OMCA as not loaded. An older copy loads the agents, skills, MCP tools and
+that copy is 2.1.336 or later; `/status` in a Code-tab session shows its version. A copy from
+2.1.323 to 2.1.335 lists OMCA as not loaded. An older copy loads the agents, skills, MCP tools and
 stop gates without the mod (the guard, transcript rows, band, pane and toasts). Desktop for Linux is a beta for
 Debian and Ubuntu that updates through the package manager, so a newer bundled copy arrives with
 the app's own update. When `/plugin` in a Desktop session does not list OMCA, name the plugin's
@@ -739,7 +775,7 @@ the tool again; do not skip the evidence.
 **The band, the pane and the guard are gone.** The mod is not running. On the first prompt of a
 session the `omca` server shows a message once when that happens, saying the Bash guard, band and
 pane are off. Run `/plugin` and check that OMCA is listed under mods active. A Claude Code older
-than 2.1.323 loads OMCA without its mod; from 2.1.323 to 2.1.332 it does not load OMCA at all.
+than 2.1.323 loads OMCA without its mod; from 2.1.323 to 2.1.335 it does not load OMCA at all.
 Mods are off when `disableAllHooks` is set in any settings file, when
 Claude Code starts with `--safe-mode` or `--bare`, when your organization sets
 `allowManagedModsOnly` or `allowManagedHooksOnly`, when Anthropic turns them off remotely, or

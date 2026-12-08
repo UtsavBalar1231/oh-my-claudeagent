@@ -12,7 +12,7 @@ Call `health_check` first, loading it if needed: `ToolSearch({query: "select:mcp
 
 Load the task tools, which are deferred here: `ToolSearch({query: "select:TaskCreate,TaskUpdate,TaskList,TaskGet", max_results: 4})`.
 
-This command runs in the main session at depth 0, so orchestration is real: parallel fan-out to `executor`, escalation to `build-fixer`, `explorer` or `researcher` as needed. A run lives on Claude Code's task list, which outlives compaction, `/clear` and a new session.
+This command runs in the main session at depth 0, so orchestration is real: parallel fan-out to `executor`, escalation to `build-fixer`, `explorer` or `researcher` as needed. A run lives on the session's Claude Code task list, which outlives compaction and `/clear` and comes back with `claude --resume`; a new session starts on its own list unless `CLAUDE_CODE_TASK_LIST_ID` names this one.
 
 The platform's Workflow tool is not a substitute. Its agents never call `evidence_log` and never reach the task list.
 
@@ -38,11 +38,13 @@ The task tools do not return metadata, so read the runs with OMCA's `task_list` 
 2. Call `TaskGet` on that final task. Its description gives the path of the run's plan document.
 3. Leave alone the tasks under `In no run:`.
 
+A run whose `[final]` task is completed is finished, not open. When `task_list` still shows tasks of a finished run as `[closed as blocked]` with an open status, an older run left them, and they keep Claude Code from clearing the list. Complete them as the final task step 7 describes.
+
 Then choose:
 
 - **One open run**: take it.
 - **Several open runs**: take the one the argument names, either the run's name or the path of its plan document, whose basename is the run's name. With no such argument, ask with `AskUserQuestion`, giving each run's name and its completed and total task counts.
-- **None**: say there is no open run, tell the user to run `/oh-my-claudeagent:plan`, and stop. An argument that names no open run gets the same answer, with the open runs listed.
+- **None**: say there is no open run on this session's task list, tell the user to run `/oh-my-claudeagent:plan`, and stop. Add that a run another session started stays on that session's list: `claude --resume` returns to it, and `/oh-my-claudeagent:handoff` in that session prints the command that starts a new session on it. A run an older OMCA kept on the checkout's shared list, a directory named `omca-<checkout name>-<8 hex characters>` under the config directory's `tasks/`, comes back with `OMCA_TASK_LIST_OWNER= CLAUDE_CODE_TASK_LIST_ID=<that name> claude`; pass the same variables again to resume that session. An argument that names no open run gets the same answer, with the open runs listed.
 
 Before the first delegation:
 
@@ -56,7 +58,7 @@ Tell the user which run this is and how many of its tasks are complete.
 
 ## The loop
 
-1. A task closed as blocked keeps its last status (`pending` or `in_progress`) in `TaskList`, so read the run with OMCA's `task_list`, loading it if needed: `ToolSearch({query: "select:mcp__plugin_oh-my-claudeagent_omca__task_list", max_results: 1})`. It prints `[closed as blocked: <why>]` and `[waiting on #N]`. Take the run's lowest-id tasks that show `[pending]` with no `[closed as blocked]` and no `[waiting on]`. The final task comes last: a task closed as blocked does not hold it back. When `task_list` is missing, take the `issues` section of the notepad as the record of the blocked tasks and skip them.
+1. While the run is open, a task closed as blocked keeps its last status (`pending` or `in_progress`) in `TaskList`, so read the run with OMCA's `task_list`, loading it if needed: `ToolSearch({query: "select:mcp__plugin_oh-my-claudeagent_omca__task_list", max_results: 1})`. It prints `[closed as blocked: <why>]` and `[waiting on #N]`. Take the run's lowest-id tasks that show `[pending]` with no `[closed as blocked]` and no `[waiting on]`. The final task comes last: a task closed as blocked does not hold it back. When `task_list` is missing, take the `issues` section of the notepad as the record of the blocked tasks and skip them.
 2. Run tasks together when they do not depend on each other and their files do not overlap. Otherwise run them one at a time.
 3. Mark each task `in_progress` with `TaskUpdate`, then delegate it to `executor` with the prompt below, one task per delegation. Executors never touch the list: a subagent running in the background has no task tools, and subagents run in the background here.
 4. Review each result and rerun its checks (see Verify after every delegation), and log evidence.
@@ -196,7 +198,10 @@ Once every other task of the run is completed or closed as blocked:
    )
    ```
 
-6. Complete the final task with `TaskUpdate`. Completing it is refused until its verdict is logged. Claude Code empties the list seconds after its last task completes, so collect the task subjects your report needs first.
+6. Complete the final task with `TaskUpdate`. Completing it is refused until its verdict is logged.
+7. Complete each task of the run still closed as blocked, with `TaskUpdate` and `status: "completed"`, and leave its `metadata.blocked` as it is. `task_list` still shows it `[closed as blocked: <why>]`, and it is still never done. Claude Code clears a list about 5 seconds after it sees every task completed, so a task left open here keeps the finished list on screen. A final task closed as blocked cannot be completed without a passing verdict, so a run whose final task is itself blocked clears only when its tasks are deleted.
+
+Claude Code empties the list seconds after every task is completed, so collect the task subjects your report needs before step 6.
 
 A blocker cites a requirement or exclusion that the evidence fails. A concern that cites neither is a note: it goes in the final report and leaves the verdict COMPLETE.
 
@@ -212,7 +217,7 @@ Once a task verifies, delegate the next one in the same breath, without checking
 
 After completing each task, write the user a short note: which task finished, what verified it, and what runs next. Claude Code collapses thinking by default, so this note is the only progress a user sees during a long run.
 
-While a run this session has touched still has open tasks, stopping continues the session with the next task. A turn that asks the user, or a pause the user asked for, does not count as stalled. These endings stop work you still owe, so do not end a turn on one: a summary that announces the next step, an offer to continue, a list of decisions that block nothing, or a report because a milestone landed. Make the reversible call, note it, and keep going.
+While a run this session took on still has open tasks, stopping continues the session with the next task. A turn that asks the user, or a pause the user asked for, does not count as stalled. These endings stop work you still owe, so do not end a turn on one: a summary that announces the next step, an offer to continue, a list of decisions that block nothing, or a report because a milestone landed. Make the reversible call, note it, and keep going.
 
 Pause only when the run needs clarification that blocks every remaining task, or every remaining task needs something deliberately protected from you (a permission denial, a user's refusal). Say what is protected and what would unblock it; do not route around it.
 
@@ -252,9 +257,9 @@ TaskUpdate({taskId: "7", metadata: {"blocked": "`bun test src/orders` fails with
 notepad_write(plan_name="<run>", section="issues", content="#7 closed as blocked: <the gap>. Tried: <what was tried>.")
 ```
 
-`TaskList` keeps printing that task with its last status, and its id stays in its dependents' `[blocked by]`. `task_list` marks it `[closed as blocked: <why>]`, and the notepad entry is the record when that tool is missing. A task closed as blocked is never done, and work that needs it cannot go ahead. Close each task that depends on it the same way, with `needs task #7`, then continue with the independent tasks. An unattended run therefore reaches the final task and reports what it could not do, rather than stalling on the first gap. The final report names every blocked task, its gap and what would unblock it.
+While the run is open, `TaskList` keeps printing that task with its last status, and its id stays in its dependents' `[blocked by]`. `task_list` marks it `[closed as blocked: <why>]`, and the notepad entry is the record when that tool is missing. Once the final task is completed, the task is completed too, with its blocked reason kept (see Final task, step 7). A task closed as blocked is never done, and work that needs it cannot go ahead. Close each task that depends on it the same way, with `needs task #7`, then continue with the independent tasks. An unattended run therefore reaches the final task and reports what it could not do, rather than stalling on the first gap. The final report names every blocked task, its gap and what would unblock it.
 
-`TaskUpdate` with `metadata: {"blocked": null}` reopens a task.
+While the run is open, `TaskUpdate` with `metadata: {"blocked": null}` reopens a task.
 
 ## Critical rules
 
