@@ -261,6 +261,18 @@ test("the band follows the run this conversation took on, past another run left 
   await mounted.unmount();
 });
 
+test("a task call that failed takes no run on, as one refused on another session's run", async ($, on) => {
+  on("tool.call", { tool: "TaskUpdate" }, () => ({ result: "Task not found", text: "Task not found", isError: true }) as never);
+  const { w } = setup(on);
+  put(w, ...SEEDED);
+  await start($);
+  await update($, "9");
+  await turn($);
+  const mounted = await band($);
+  expect(textOf(await mounted.drawn())).not.toContain(RUN);
+  await mounted.unmount();
+});
+
 test("with no open run the band draws no run line and offers no task list", async ($, on) => {
   const { w } = setup(on);
   put(w, ...SEEDED.map((task) => ({ ...task, status: "completed", metadata: task.id === "10" ? { final: true } : {} })));

@@ -725,7 +725,7 @@ export const taskList: Features = {
   "tool.call": {
     async post(host, e, result) {
       await sync(host, e.tool === "TaskUpdate" && e.status === "deleted" ? e.taskId : undefined);
-      await takeRun(host, e.tool === "TaskUpdate" ? e.taskId : createdId(result.result));
+      if (result.isError !== true && result.deny === undefined) await takeRun(host, e.tool === "TaskUpdate" ? e.taskId : createdId(result.result));
       return undefined;
     },
   },
