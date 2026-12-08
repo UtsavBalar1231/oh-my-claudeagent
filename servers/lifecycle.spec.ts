@@ -62,11 +62,11 @@ describe("start-up work", () => {
     expect(files(root, ".omca/metrics")).toEqual(["s-mixed/a3.json"]);
   });
 
-  test("mod markers older than 24 hours go and newer ones stay", async () => {
+  test("mod markers older than 30 days go and newer ones stay", async () => {
     const root = project();
-    put(root, ".omca/state/mod/old.json", "{}", 25 * HOUR_MS);
-    put(root, ".omca/state/mod/new.json", "{}", 23 * HOUR_MS);
-    put(root, ".omca/state/mod/old.json.bak", "{}", 25 * HOUR_MS);
+    put(root, ".omca/state/mod/old.json", "{}", 31 * DAY_MS);
+    put(root, ".omca/state/mod/new.json", "{}", 29 * DAY_MS);
+    put(root, ".omca/state/mod/old.json.bak", "{}", 31 * DAY_MS);
     await startWork(root, NOW);
     expect(files(root, ".omca/state/mod")).toEqual(["new.json", "old.json.bak"]);
   });
@@ -112,7 +112,7 @@ describe("start-up work", () => {
 
   test("a file that cannot be removed is logged and the entries after it are still pruned", async () => {
     const root = project();
-    for (const name of ["a", "b", "c"]) put(root, `.omca/state/mod/${name}.json`, "{}", 25 * HOUR_MS);
+    for (const name of ["a", "b", "c"]) put(root, `.omca/state/mod/${name}.json`, "{}", 31 * DAY_MS);
     put(root, ".omca/metrics/s-1/locked.json", "{}", 91 * DAY_MS);
     put(root, ".omca/metrics/s-1/free.json", "{}", 91 * DAY_MS);
     const real = fs.rmSync;
@@ -140,7 +140,7 @@ describe("start-up work", () => {
   test("a step that fails is logged and the steps after it still run", async () => {
     const root = project();
     put(root, ".omca/evidence/verification-evidence.json", "{not json");
-    put(root, ".omca/state/mod/old.json", "{}", 25 * HOUR_MS);
+    put(root, ".omca/state/mod/old.json", "{}", 31 * DAY_MS);
     const errors = spyOn(console, "error").mockImplementation(() => {});
     try {
       await startWork(root, NOW);

@@ -5,7 +5,7 @@ import { rotateLedger } from "./tools/evidence.ts";
 
 const DAY_MS = 24 * 3600 * 1000;
 const RECORD_MAX_AGE_MS = 90 * DAY_MS;
-const MARKER_MAX_AGE_MS = DAY_MS;
+const MARKER_MAX_AGE_MS = 30 * DAY_MS;
 const TEMP_MAX_AGE_MS = DAY_MS;
 
 function entriesOf(dir: string) {
