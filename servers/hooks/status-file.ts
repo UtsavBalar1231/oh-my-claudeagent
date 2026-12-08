@@ -136,7 +136,7 @@ export function openRunOf(tasks: readonly NativeTask[]): OpenRun | undefined {
   return run === undefined || next === undefined ? undefined : { name: run.name, open: run.open, next };
 }
 
-/** The open run among those a session took on by starting or closing one of their tasks: a checkout's sessions share one list, so another session's run is not this one's. */
+/** The open run among those a session took on by starting or closing one of their tasks: sessions can share a list, so another session's run is not this one's. */
 export const takenRun = (root: string, session: Session | undefined): OpenRun | undefined =>
   session?.takenRuns === undefined ? undefined : openRunOf(ownTasks(readTasks(root, session.id), [...session.takenRuns]));
 

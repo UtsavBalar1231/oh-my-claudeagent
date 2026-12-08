@@ -50,8 +50,9 @@ For OpenCode 2.4.5 or later, see [OpenCode setup](docs/usage.md#use-it-from-open
 /oh-my-claudeagent:start-work
 ```
 
-The run lives on the task list, so a new session in the same checkout picks it up with
-`/oh-my-claudeagent:start-work`.
+The run lives on the session's own task list, which outlives `/clear` and comes back with
+`claude --resume`. To continue it in a new session, start that session on the same list with the
+command `/oh-my-claudeagent:handoff` prints, then run `/oh-my-claudeagent:start-work`.
 
 ## Screenshots
 

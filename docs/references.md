@@ -161,7 +161,8 @@ server's `omca_hook` tool, which dispatches through `servers/hooks/registry.ts`.
 | --- | --- |
 | `tool.check` for Bash, PowerShell and Monitor | The destructive-command guard, which denies or stays silent and never asks; a Monitor command is read as bash |
 | `session.start` | Registers `/omca`, writes the session's mod marker, draws the band's first state, and writes a transcript line when the `omca` server is not connected, naming a missing bun or the server's error, with a status line under the prompt until it connects |
-| `prompt.submit` | Tracks user-origin submissions and cancels a pending refusal recovery when new user input arrives; notes which keyword modes have fired so the prompt stops underlining them |
+| `session.load` | Writes the mod marker of the session swapped in by `/clear`, `/resume`, a branch or a rewind, reads its task list into `/tasklist`, and sets the band's Task list button for its run. On `/resume` of a saved session, moves `CLAUDE_CODE_TASK_LIST_ID` to that session's list when the mod named the current one; on any swap, moves `OMCA_TASK_LIST_OWNER` to the session swapped in |
+| `prompt.submit` | Rewrites the session's mod marker ahead of the server's prompt hook. Tracks user-origin submissions and cancels a pending refusal recovery when new user input arrives; notes which keyword modes have fired so the prompt stops underlining them |
 | `turn.start`, `turn.complete` | The turn's tokens, cost and verification receipt for its closing line, a finished agent's notice, the band and its Task list button, the notification sent when the last agent of a wave ends, the pane's refresh. At a main turn's start, the mod asks whether the `omca` server is still connected, and one that has stopped gets the same transcript line and status line. A main turn you started in an interactive session that still ends in a `reasoning_extraction` refusal, after Claude Code's own retry, gets at most one follow-up prompt from OMCA; the refusal itself stands |
 | `agent.spawn`, `turn.step` | The Agents tab, delegation records, and the agent and effort a brief row names. `agent.spawn` also adds the agent to the wave whose last `turn.complete` sends the "Agents done" notification |
 | `tool.call` | A subagent's tool calls, kept for its page on the Agents tab; only a subagent's call reaches that hook, and a main-loop call skips it. Main's `SendMessage` is the one main-loop call the mod notes, for the brief rows |
@@ -176,8 +177,10 @@ The mod reads these environment variables: `CLAUDE_AFK_TIMEOUT_MS`,
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `CLAUDE_CODE_EFFORT_LEVEL`, `CLAUDE_CODE_ENABLE_TASKS`,
 `CLAUDE_CODE_ENABLE_TODO_TOOLS`, `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, `CLAUDE_CODE_TASK_LIST_ID`,
 `CLAUDE_CONFIG_DIR`, `DISABLE_GROWTHBOOK`, `DISABLE_TELEMETRY`, `DO_NOT_TRACK`, `HOME`, `HOMEDRIVE`,
-`HOMEPATH`, `OMCA_DISABLED_HOOKS`, `OMCA_GLYPHS` and `USERPROFILE`. At `session.start` it sets
-`CLAUDE_CODE_ENABLE_TODO_TOOLS` and `CLAUDE_CODE_TASK_LIST_ID` when nothing has set them.
+`HOMEPATH`, `OMCA_DISABLED_HOOKS`, `OMCA_GLYPHS`, `OMCA_TASK_LIST_OWNER` and `USERPROFILE`. At
+`session.start` it sets `CLAUDE_CODE_ENABLE_TODO_TOOLS` and `CLAUDE_CODE_TASK_LIST_ID` when nothing
+has set them, or the list when the mod named it for another session's process, and
+`OMCA_TASK_LIST_OWNER` beside a list it names.
 
 An observed user submission cancels a follow-up before it is queued. If user input races a
 follow-up already queued, neither competing turn qualifies for another automatic recovery.
@@ -255,7 +258,8 @@ session. `all` or `*` turns off every one. Set it in the environment Claude Code
 | Variable | Effect |
 | --- | --- |
 | `CLAUDE_CODE_ENABLE_TODO_TOOLS` | Set to `1` by the mod at session start when nothing has set it, which brings `TaskCreate` and `TaskUpdate` to every model. Another value keeps the task tools off, and `health_check` then reports `task_tools_absent` |
-| `CLAUDE_CODE_TASK_LIST_ID` | Set by the mod at session start when nothing has set it, to a list named for the checkout, so a run's tasks outlive `/clear` and a new session in the same checkout. Set it yourself to use another list |
+| `CLAUDE_CODE_TASK_LIST_ID` | Set by the mod at session start when nothing has set it, to the session's own list, so a run's tasks outlive `/clear` and come back with `claude --resume` and `/resume`, and a new session starts with an empty list. A `claude` started from inside a session names its own list too, unless that session is on a list someone set. Set it yourself to use another list, such as the one `/oh-my-claudeagent:handoff` names; in a shell a session started, clear `OMCA_TASK_LIST_OWNER` as well |
+| `OMCA_TASK_LIST_OWNER` | Set by the mod beside a list it names, as `<session id>:<list id>`. A process started from a session inherits it with the list, and its mod, finding another session there, names a list of its own. Clear it to keep a list you set in a shell a session started: `OMCA_TASK_LIST_OWNER= CLAUDE_CODE_TASK_LIST_ID=<id> claude`, the command `/oh-my-claudeagent:handoff` prints, does |
 | `OMCA_COMMENT_GATE` | `advise` (default) lets a write through with a note; `deny` blocks it; `off` skips the check. The check reads comments in a Write or Edit. It flags AI attribution or authorship comments and bare `TODO: implement` placeholders, which `deny` always blocks, and context-free TODO or FIXME comments and decorative separator lines, which `deny` blocks once per file and finding. A `@allow` on a comment line or `comment-gate-disable-file` in the first five lines exempts it |
 | `OMCA_GLYPHS` | The glyph set of the pane, band, transcript rows and status line: `nerd` (default, Nerd Font icons; the status line's cache and clock icons and its rings need Nerd Fonts v3), `unicode` (no Nerd Font needed) or `ascii` (plain text) |
 | `CLAUDE_CODE_EFFORT_LEVEL` | Read by the doctor. A level other than `auto` or `unset`, which send no level, runs every agent at it, whatever the agent declares, and the doctor warns |
@@ -334,7 +338,7 @@ OMCA keeps its state in the project's `.omca/` directory, which it gitignores ex
 | `.omca/evidence/verification-evidence.json` | `evidence_log` | The append-only evidence log. Older entries move to a monthly archive file when it grows past 1 MiB or 1,000 entries |
 | `.omca/notepads/<plan>/<section>.md` | `notepad_write`, `notepad_compact` | Plan notepads |
 | `.omca/state/session/<session id>.json` | the server | The last hook call, the main conversation's last verification command with whether it logged evidence for it, and `runs`, the names of the runs the session took on |
-| `.omca/state/mod/<session id>.json` | the mod | Proof the mod ran this session, and its options. `health_check` and the first-prompt notice read it from any worktree of the repository |
+| `.omca/state/mod/<session id>.json` | the mod | Proof the mod ran this session, its options, the task list it uses (`task_list`) and the list the mod named for it (`own_task_list`, null while it only used a list someone set). `health_check` and the first-prompt notice read it from any worktree of the repository, and the server counts only a marker written since it started. The server finds the session's task list through it, and a resumed session takes its list back from it |
 | `.omca/metrics/<session id>/<agent id>.json` | the mod | One record per delegation, read by the Stats page |
 | `.omca/logs/file-access.jsonl` | `file_read` | One line per call |
 | `.omca/state/hook-trace.jsonl` | the server, with `OMCA_HOOK_TRACE=1` | One line per hook call |

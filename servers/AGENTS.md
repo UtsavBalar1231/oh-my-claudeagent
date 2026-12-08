@@ -43,7 +43,10 @@ by `plan_name`, which holds the run's name.
 
 A run lives on Claude Code's own task list, at `<config dir>/tasks/<list id>/<id>.json`, and no OMCA
 code writes those files. The mod writes the list's id into its marker as `task_list`, and
-`readTasks` in `hooks/status-file.ts` resolves it from there, falling back to the session id. A
+`readTasks` in `hooks/status-file.ts` resolves it from the newest marker written since the server
+started (`markServerStart`, with a 5-minute margin), searching every worktree of the repository.
+With no such marker it falls back to the server's own `CLAUDE_CODE_TASK_LIST_ID`, then the session
+id. A
 planned task has `metadata.run`; the last task of a run has `metadata.final: true` and is blocked by
 every other task; `metadata.blocked: "<why>"` closes a task without completing it. Two handlers
 enforce a run:

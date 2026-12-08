@@ -29,7 +29,7 @@ const isBlocked = (task: NativeTask): boolean => task.blockedReason !== "";
 const isRunning = (task: NativeTask): boolean => task.status === "in_progress" && !isBlocked(task);
 const isDone = (task: NativeTask): boolean => task.status === "completed" && !isBlocked(task);
 
-/** The tasks of `runs`, the runs a session took on: a checkout's sessions share one list, so another session's run is not this one's. */
+/** The tasks of `runs`, the runs a session took on: sessions can share a list, so another session's run is not this one's. */
 export const ownTasks = (tasks: readonly NativeTask[], runs: readonly string[]): NativeTask[] => tasks.filter((task) => runs.includes(task.run));
 
 /** The run `runState` names, counted over all its tasks; undefined when the list holds no run. */

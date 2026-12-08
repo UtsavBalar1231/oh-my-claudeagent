@@ -26,16 +26,18 @@ PowerShell calls, and the tail of the transcript when a session tries to stop. I
 `git` for its drift check, and its guard runs read-only `git` (the status, a `git clean` dry run,
 the stash list and the branch refs) in the repository a destructive git command would change. Its mod reads your settings file, a few environment variables and the
 session's task list under `tasks/` in Claude Code's config directory (`CLAUDE_CONFIG_DIR`, or
-`~/.claude`), and writes none of them. It sets two variables for
-the session when nothing has set them: `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` and
-`CLAUDE_CODE_TASK_LIST_ID`, a list named for the checkout.
+`~/.claude`), and writes none of them. It sets three variables for
+the session: `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` and `CLAUDE_CODE_TASK_LIST_ID`, a list named for
+the session, when nothing has set them, and `OMCA_TASK_LIST_OWNER`, which names the session and
+that list.
 
 OMCA keeps its state in the project's `.omca/` directory:
 
 - The evidence ledger and notepads stay until you remove them. The evidence
   ledger rotates into monthly archive files once it passes 1 MiB or 1,000 entries.
 - Session status files, which name the runs a session took on, are deleted after 90 days
-  untouched, so a resumed session finds them. Mod markers are deleted after a day untouched.
+  untouched. Mod markers, which hold the plugin version, its options and the session's task list
+  ids, are deleted after 30 days untouched. A resumed session finds both.
 - Delegation records are deleted after 90 days.
 - Temporary `*.tmp` files are deleted after a day.
 - The `file_read` tool's log of the files it read stays until you remove it.

@@ -101,7 +101,7 @@ const createdId = (result: unknown): string | undefined => {
   return isRecord(task) && typeof task.id === "string" ? task.id : undefined;
 };
 
-// A checkout's sessions share one list, so a run is this conversation's only once one of its own task calls wrote one of the run's tasks.
+// Sessions can share a list, one set by hand or handed on, so a run is this conversation's only once one of its own task calls wrote one of the run's tasks.
 async function takeRun(host: Host, id: string | undefined): Promise<void> {
   const run = synced.find((task) => task.id === id)?.run ?? "";
   if (run !== "") await update(host.state.runs, (runs = []) => (runs.includes(run) ? runs : [...runs, run]));
