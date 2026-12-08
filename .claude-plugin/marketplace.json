@@ -17,7 +17,7 @@
         "source": "url",
         "url": "https://github.com/UtsavBalar1231/oh-my-claudeagent.git",
         "ref": "plugin",
-        "sha": "33ac5b4bce316576aea39b0485ab16d38753cd4b"
+        "sha": "1ded0dcad124ce078303178f23326ec95517b20f"
       },
       "description": "Claude Code, with receipts. Plans with you, hands each task to a specialist agent, and keeps a session from calling work done until a verification is logged. Its hooks run in every session, a guard holds destructive shell commands for review, and setup can point your status line at OMCA.",
       "version": "4.7.0",
