@@ -14,9 +14,9 @@ const REMOTE = `git -C ${ROOT} remote get-url origin`;
 const DIRTY = ["# branch.oid 0123456789abcdef", "# branch.head feature/line", "1 .M N... 100644 100644 100644 a b src/a.ts", "1 M. N... 100644 100644 100644 a b src/b.ts", "? new.ts", "? other.ts"].join("\n");
 
 type Git = Partial<Record<string, Partial<ProcessRunResult> | "reject">>;
-type Setup = { env?: Record<string, string>; settings?: Record<string, unknown>; git?: Git; rateLimits?: SessionRateLimit[]; agentType?: string; model?: string; promptCache?: SessionPromptCache };
+type Setup = { env?: Record<string, string>; settings?: Record<string, unknown>; git?: Git; rateLimits?: SessionRateLimit[]; agentType?: string; model?: string; promptCache?: SessionPromptCache; compactionWindow?: number | null };
 
-function engine(on: On, { env = {}, settings = {}, git = { [STATUS]: { stdout: DIRTY }, [REMOTE]: { stdout: "git@github.com:acme/app.git\n" } }, rateLimits = [], agentType, model = "Opus 5.5", promptCache }: Setup = {}) {
+function engine(on: On, { env = {}, settings = {}, git = { [STATUS]: { stdout: DIRTY }, [REMOTE]: { stdout: "git@github.com:acme/app.git\n" } }, rateLimits = [], agentType, model = "Opus 5.5", promptCache, compactionWindow = 200_000 }: Setup = {}) {
   const ran: { argv: string; env: Record<string, string> | undefined }[] = [];
   on("process.run", (_$, e, next) => {
     const argv = e.argv.join(" ");
@@ -30,11 +30,16 @@ function engine(on: On, { env = {}, settings = {}, git = { [STATUS]: { stdout: D
   on("session.cwd", () => ({ value: ROOT }));
   on("session.model", () => (fresh.calls++, { value: model }));
   on("session.info", () => ({ value: { transcriptPath: "", ...(agentType === undefined ? {} : { agentType }) } as never }));
-  const fresh = { calls: 0, promptCache };
-  on("session.usage", () => ({
+  const fresh = { calls: 0, promptCache, breakdowns: 0 };
+  on("session.usage", (_$, e) => ({
     value: {
       startedAt: STARTED_MS - 125_000,
-      context: { window: 200_000, percent: 34 },
+      context: {
+        window: 200_000,
+        tokens: 68_000,
+        percent: 34,
+        ...(e?.breakdown === undefined ? {} : (fresh.breakdowns++, { breakdown: (compactionWindow === null ? {} : { rawMaxTokens: compactionWindow }) as never })),
+      },
       rateLimits,
       cost: { usd: 1.5 },
       ...(fresh.promptCache === undefined ? {} : { promptCache: fresh.promptCache }),
@@ -69,6 +74,20 @@ test("with no command set it draws OMCA's line from the engine's figures", async
   expect(text).toContain("> work");
   expect(ran.map(({ argv }) => argv).sort()).toEqual([REMOTE, STATUS].sort());
   expect(ran[0]?.env).toEqual({ LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0" });
+});
+
+test("the context figure counts against the auto-compact window, read once for the session's model", async ($, on) => {
+  const { fresh } = engine(on, { compactionWindow: 160_000 });
+  expect(await draw($)).toContain("43%");
+  expect(await draw($, { columns: 180 })).toContain("43%");
+  expect(fresh.breakdowns).toBe(1);
+});
+
+test("a breakdown that names no auto-compact window counts against the whole window and is read again on the next draw", async ($, on) => {
+  const { fresh } = engine(on, { compactionWindow: null });
+  expect(await draw($)).toContain("34%");
+  expect(await draw($, { columns: 180 })).toContain("34%");
+  expect(fresh.breakdowns).toBe(2);
 });
 
 test("the session's subscription windows draw their limits and take the cost's place", async ($, on) => {

@@ -41,7 +41,7 @@ Run each command and compare the version it prints:
 claude --version
 ```
 
-PASS at 2.1.333 or later. Otherwise FAIL and **stop**: OMCA's mod needs Claude Code 2.1.333 or later.
+PASS at 2.1.336 or later. Otherwise FAIL and **stop**: OMCA's mod needs Claude Code 2.1.336 or later.
 
 ```bash
 bun --version
@@ -99,7 +99,7 @@ Claude Code starts each session as the agent the `agent` setting names, and it d
 
 ### Phase 5: status line
 
-The `statuslineMode` plugin option is `${user_config.statuslineMode}`. Claude Code substitutes the option into this file only when the user has set it, so when that still reads as a placeholder instead of `off` or `on`, the default `on` applies. When it is `off`, skip this phase. Without this phase the mod still draws OMCA's status line in a terminal where no `statusLine` is set; the command this phase installs adds the vim mode, worktree, pull request, lines changed, extra directories, which the mod cannot read.
+The `statuslineMode` plugin option is `${user_config.statuslineMode}`; Claude Code fills in the default `on` when the user has not set it. When it is `off`, skip this phase. Without this phase the mod still draws OMCA's status line in a terminal where no `statusLine` is set; the command this phase installs adds the vim mode, worktree, pull request, lines changed, extra directories, which the mod cannot read.
 
 1. Preview the change:
 
@@ -123,7 +123,7 @@ The launcher runs the renderer of the enabled plugin install that Claude Code re
 
 ### Phase 6: force-style opt-out
 
-The `disableForceOrchestrationStyle` option is `${user_config.disableForceOrchestrationStyle}`; a placeholder means the default `false`. When it is not `true`, skip this phase.
+The `disableForceOrchestrationStyle` option is `${user_config.disableForceOrchestrationStyle}`, `false` unless the user set it. When it is not `true`, skip this phase.
 
 Only the installed cache copy is edited, because a `--plugin-dir` checkout is tracked source. When `${CLAUDE_PLUGIN_ROOT}` lies under `plugins/cache/` in the user settings directory, Read `${CLAUDE_PLUGIN_ROOT}/output-styles/omca-default.md`. If its frontmatter has the line `force-for-plugin: true`, remove that line with Edit and report that the user's own `outputStyle` now takes precedence. If the line is already gone, report that. If Edit refuses the path because `permissions.blockWritesOutsideWorkingDirectories` is on, report that the opt-out needs that setting off for this one edit, and end the phase. A plugin update restores the line, so this phase has to run again after each update. Outside the cache, report that the opt-out applies only to an installed copy.
 
@@ -131,7 +131,7 @@ Only the installed cache copy is edited, because a `--plugin-dir` checkout is tr
 
 ```
 === oh-my-claudeagent setup ===
-Claude Code  PASS 2.1.333
+Claude Code  PASS 2.1.336
 bun          PASS 1.4.2
 ast-grep     PASS 0.44.0 | WARN not found
 Runtime      PASS | <runtime>: <runtime_reason>

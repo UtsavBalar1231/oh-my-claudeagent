@@ -535,7 +535,7 @@ declare module 'claude-code' {
         mode: "new" | "replace"
         /** What a yes sets off, a sentence each, in order. */
         steps: string[]
-        /** What the person is warned of, a sentence each: a file sent although its name is one a secret hides under, and that other entries stay behind unnamed. */
+        /** What the person is warned of, a sentence each, in this order: that a yes replaces the plugin of this name on the shelf, a file sent although its name is one a secret hides under, and that other entries stay behind unnamed. */
         warnings: string[]
         /** The manifest a yes writes into the folder first, if any. */
         writes?: {
@@ -938,6 +938,17 @@ declare module 'claude-code' {
       harnessTailCount?: number
       /** @internal The note that ends a web fetch agent's content when it saved no file, written for the model. A client may leave out a last block that equals it */
       savedFilesNote?: string
+      /** @internal The run stopped at its turn limit */
+      turnLimit?: {
+        /** The limit the run stopped at */
+        turns: number
+        /** Claude Code's note on it for the model. Where the result holds it, it is one whole line: a client that says the run stopped at its limit may leave out the first line that equals it */
+        note: string
+      }
+      /** @internal The run ended without the report that it owed, and this is Claude Code's note on that for the model. Where `content` holds it, it is one whole line: a client that says no report came may leave out the first line that equals it */
+      noReportNote?: string
+      /** @internal The leading harness blocks of `content` that are advice for the model. A client that tells of turnLimit and noReportNote itself may leave them out. It shows the other leading harness blocks, which can be warnings */
+      adviceNotes?: string[]
       /** @internal Fingerprint binding the harness section counts to the exact content they were computed against; a hook rewrite invalidates the counts rather than misplacing rewritten bytes */
       harnessSectionHash?: string
       agentType?: string
@@ -985,6 +996,8 @@ declare module 'claude-code' {
         fallback_credit?: unknown
       }
       toolsUsed?: string[]
+      /** @internal The tools-used line the tool_result holds above the report (withToolsUsedNote). It stays out of content, which clients draw, because it is for the model */
+      toolsUsedLine?: string
       toolStats?: {
         readCount: number
         searchCount: number
@@ -1150,6 +1163,7 @@ declare module 'claude-code' {
         overflow?: boolean
         dropped?: number
         unavailable?: boolean
+        user_none?: boolean
       }
       design_systems_note?: string
       design_system?: {
@@ -1197,6 +1211,7 @@ declare module 'claude-code' {
       iconDropped?: true
       audience?: string
       folder_audience?: "others" | "unknown"
+      outsiders_invited?: true
       seq?: number
       unchanged?: true
       merged_over?: {
@@ -1243,6 +1258,7 @@ declare module 'claude-code' {
         url: string
         favicon?: string
         updatedAt?: string
+        lastViewedAt?: string
         rel?: "mine" | "shared"
         external?: true
         role?: "editor" | "commenter" | "reader" | "viewer"
@@ -1342,6 +1358,7 @@ declare module 'claude-code' {
         overflow?: boolean
         dropped?: number
         unavailable?: boolean
+        user_none?: boolean
       }
     } | {
       quickstart: {
@@ -1409,6 +1426,7 @@ declare module 'claude-code' {
           overflow?: boolean
           dropped?: number
           unavailable?: boolean
+          user_none?: boolean
         }
         design_systems_note?: string
         design_systems_off?: boolean
@@ -1463,6 +1481,7 @@ declare module 'claude-code' {
       foreign?: true
       cursor?: string
       outside_org?: boolean
+      outsiders_invited?: true
       page_owns_threads?: boolean
       names?: {}
       threads: {
@@ -1953,19 +1972,6 @@ declare module 'claude-code' {
         }[]
         issuesDropped?: number
         renderError?: string
-      }
-    } | {
-      emulatorPreview: {
-        file: string
-        outcome: string
-        pictures: {
-          path: string
-          base64?: string
-        }[]
-        marks?: string[]
-        errors?: string[]
-        outline?: string
-        stopped?: string
       }
     }
     ArtifactCheck: {
@@ -2044,6 +2050,7 @@ declare module 'claude-code' {
         overflow?: boolean
         dropped?: number
         unavailable?: boolean
+        user_none?: boolean
       }
       design_systems_note?: string
       design_system?: {
@@ -2091,6 +2098,7 @@ declare module 'claude-code' {
       iconDropped?: true
       audience?: string
       folder_audience?: "others" | "unknown"
+      outsiders_invited?: true
       seq?: number
       unchanged?: true
       merged_over?: {
@@ -2137,6 +2145,7 @@ declare module 'claude-code' {
         url: string
         favicon?: string
         updatedAt?: string
+        lastViewedAt?: string
         rel?: "mine" | "shared"
         external?: true
         role?: "editor" | "commenter" | "reader" | "viewer"
@@ -2236,6 +2245,7 @@ declare module 'claude-code' {
         overflow?: boolean
         dropped?: number
         unavailable?: boolean
+        user_none?: boolean
       }
     } | {
       quickstart: {
@@ -2303,6 +2313,7 @@ declare module 'claude-code' {
           overflow?: boolean
           dropped?: number
           unavailable?: boolean
+          user_none?: boolean
         }
         design_systems_note?: string
         design_systems_off?: boolean
@@ -2357,6 +2368,7 @@ declare module 'claude-code' {
       foreign?: true
       cursor?: string
       outside_org?: boolean
+      outsiders_invited?: true
       page_owns_threads?: boolean
       names?: {}
       threads: {
@@ -2847,19 +2859,6 @@ declare module 'claude-code' {
         }[]
         issuesDropped?: number
         renderError?: string
-      }
-    } | {
-      emulatorPreview: {
-        file: string
-        outcome: string
-        pictures: {
-          path: string
-          base64?: string
-        }[]
-        marks?: string[]
-        errors?: string[]
-        outline?: string
-        stopped?: string
       }
     }
     ArtifactComments: {
@@ -2938,6 +2937,7 @@ declare module 'claude-code' {
         overflow?: boolean
         dropped?: number
         unavailable?: boolean
+        user_none?: boolean
       }
       design_systems_note?: string
       design_system?: {
@@ -2985,6 +2985,7 @@ declare module 'claude-code' {
       iconDropped?: true
       audience?: string
       folder_audience?: "others" | "unknown"
+      outsiders_invited?: true
       seq?: number
       unchanged?: true
       merged_over?: {
@@ -3031,6 +3032,7 @@ declare module 'claude-code' {
         url: string
         favicon?: string
         updatedAt?: string
+        lastViewedAt?: string
         rel?: "mine" | "shared"
         external?: true
         role?: "editor" | "commenter" | "reader" | "viewer"
@@ -3130,6 +3132,7 @@ declare module 'claude-code' {
         overflow?: boolean
         dropped?: number
         unavailable?: boolean
+        user_none?: boolean
       }
     } | {
       quickstart: {
@@ -3197,6 +3200,7 @@ declare module 'claude-code' {
           overflow?: boolean
           dropped?: number
           unavailable?: boolean
+          user_none?: boolean
         }
         design_systems_note?: string
         design_systems_off?: boolean
@@ -3251,6 +3255,7 @@ declare module 'claude-code' {
       foreign?: true
       cursor?: string
       outside_org?: boolean
+      outsiders_invited?: true
       page_owns_threads?: boolean
       names?: {}
       threads: {
@@ -3741,19 +3746,6 @@ declare module 'claude-code' {
         }[]
         issuesDropped?: number
         renderError?: string
-      }
-    } | {
-      emulatorPreview: {
-        file: string
-        outcome: string
-        pictures: {
-          path: string
-          base64?: string
-        }[]
-        marks?: string[]
-        errors?: string[]
-        outline?: string
-        stopped?: string
       }
     }
     ArtifactData: {
@@ -3832,6 +3824,7 @@ declare module 'claude-code' {
         overflow?: boolean
         dropped?: number
         unavailable?: boolean
+        user_none?: boolean
       }
       design_systems_note?: string
       design_system?: {
@@ -3879,6 +3872,7 @@ declare module 'claude-code' {
       iconDropped?: true
       audience?: string
       folder_audience?: "others" | "unknown"
+      outsiders_invited?: true
       seq?: number
       unchanged?: true
       merged_over?: {
@@ -3925,6 +3919,7 @@ declare module 'claude-code' {
         url: string
         favicon?: string
         updatedAt?: string
+        lastViewedAt?: string
         rel?: "mine" | "shared"
         external?: true
         role?: "editor" | "commenter" | "reader" | "viewer"
@@ -4024,6 +4019,7 @@ declare module 'claude-code' {
         overflow?: boolean
         dropped?: number
         unavailable?: boolean
+        user_none?: boolean
       }
     } | {
       quickstart: {
@@ -4091,6 +4087,7 @@ declare module 'claude-code' {
           overflow?: boolean
           dropped?: number
           unavailable?: boolean
+          user_none?: boolean
         }
         design_systems_note?: string
         design_systems_off?: boolean
@@ -4145,6 +4142,7 @@ declare module 'claude-code' {
       foreign?: true
       cursor?: string
       outside_org?: boolean
+      outsiders_invited?: true
       page_owns_threads?: boolean
       names?: {}
       threads: {
@@ -4636,19 +4634,6 @@ declare module 'claude-code' {
         issuesDropped?: number
         renderError?: string
       }
-    } | {
-      emulatorPreview: {
-        file: string
-        outcome: string
-        pictures: {
-          path: string
-          base64?: string
-        }[]
-        marks?: string[]
-        errors?: string[]
-        outline?: string
-        stopped?: string
-      }
     }
     AskUserQuestion: {
       /** The questions that were asked */
@@ -4709,7 +4694,7 @@ declare module 'claude-code' {
       isImage?: boolean
       /** ID of the background task if command is running in background */
       backgroundTaskId?: string
-      /** @internal Path of the background task's output file on the machine that keeps the command, when that is not this process */
+      /** @internal Path of the background task's output file, on the machine that runs the command */
       backgroundOutputPath?: string
       /** True if the user manually backgrounded the command with Ctrl+B */
       backgroundedByUser?: boolean
@@ -4719,7 +4704,7 @@ declare module 'claude-code' {
       backgroundedByPlugin?: true
       /** @internal True if the command was moved to the background so a message queued for the model could reach it */
       backgroundedToDeliverMessage?: boolean
-      /** @internal True if that message was a subagent's message or report, and the command had run for a minute, or was a person's, and the command waited by sleeping */
+      /** @internal True if nobody asked for that move: a subagent's message or report behind a minute-old command, or a person's behind a command that sleeps or, in a Project, is a minute old */
       backgroundedForAgentReport?: true
       /** Set when the command hit its timeout and was auto-backgrounded; the timeout value in ms */
       timedOutAfterMs?: number
@@ -4775,7 +4760,7 @@ declare module 'claude-code' {
           changed?: boolean
         }
       }
-      /** @internal Per-file diff of the working-tree changes this command made, for rendering and for PostToolUse Bash hooks (changedFiles: absolute paths of every changed file known, shown or not, at most 200; cut when shorter than files.length + moreFiles); not surfaced to the model. */
+      /** @internal Per-file diff of the working-tree changes this command made, for rendering and for PostToolUse Bash hooks (changedFiles: absolute paths of every changed file known, shown or not, at most 200; cut when shorter than files.length + moreFiles; changedLines: the lines added and removed in each of them, at the same index, null where not counted; createdFiles and deletedFiles: those of them known to be new or gone; the copy sent to clients also has screened, see bash_edit_diff on the user message); not surfaced to the model. */
       bashEditDiff?: {
         files: {
           filePath: string
@@ -4791,12 +4776,20 @@ declare module 'claude-code' {
         }[]
         moreFiles: number
         changedFiles?: string[]
+        changedLines?: Array<{
+          added: number
+          removed: number
+        } | null>
+        createdFiles?: string[]
+        deletedFiles?: string[]
         unavailable?: true
         skipped?: true
         shared?: true
       }
-      /** @internal The image files that went to the model with this result, for rendering. */
+      /** @internal The image files that went to the model with this result, for rendering. Only old results hold it. */
       viewedImagePaths?: string[]
+      /** @internal Set when the output of a test run, a build, a type check or a linter reports a failure and the exit code can be another program's, as after a pipe: 'tests' for failed tests, 'other' for the rest, such as coverage or a file that did not load. Read from printed text, for rendering. */
+      hiddenRunFailure?: "tests" | "other"
     }
     ClaudeDesign: {
       operation: string
@@ -5241,6 +5234,8 @@ declare module 'claude-code' {
       new_source: string
       /** The previous cell source (replace/delete only). Enables cell-relative diff rendering without re-reading the notebook. */
       old_source?: string
+      /** The type that the cell had (replace/delete only). A type that nbformat does not define counts as raw. */
+      old_cell_type?: "code" | "markdown" | "raw"
       /** The ID of the cell that was edited */
       cell_id?: string
       /** The type of the cell */
@@ -5328,7 +5323,7 @@ declare module 'claude-code' {
       method: "project_read"
       notice?: string
       path: string
-      /** @internal Lowercase hex SHA-256 of the UTF-8 bytes of a text doc's whole text; never on a project_read that delivered only part of the doc. Set where docVersionsOffered; also, while tengu_lovely_rain is on, on a project_read that saved the whole text to a file, and on a project_write by local_path in a conversation (not a script's inner call); always on a project_write with edits. A later checked write by path looks for this hash. */
+      /** @internal Lowercase hex SHA-256 of the UTF-8 bytes of a text doc's whole text; never on a project_read that delivered only part of the doc. Set where docVersionsOffered; also on a project_read that saved a doc's whole text to a file, and on a project_write by local_path in a conversation (not a script's inner call); always on a project_write with edits. A later checked write by path looks for this hash. */
       version?: string
       file_kind?: string
       content?: string
@@ -5360,7 +5355,7 @@ declare module 'claude-code' {
       notice?: string
       path: string
       doc_uuid: string
-      /** @internal Lowercase hex SHA-256 of the UTF-8 bytes of a text doc's whole text; never on a project_read that delivered only part of the doc. Set where docVersionsOffered; also, while tengu_lovely_rain is on, on a project_read that saved the whole text to a file, and on a project_write by local_path in a conversation (not a script's inner call); always on a project_write with edits. A later checked write by path looks for this hash. */
+      /** @internal Lowercase hex SHA-256 of the UTF-8 bytes of a text doc's whole text; never on a project_read that delivered only part of the doc. Set where docVersionsOffered; also on a project_read that saved a doc's whole text to a file, and on a project_write by local_path in a conversation (not a script's inner call); always on a project_write with edits. A later checked write by path looks for this hash. */
       version?: string
       replaced: boolean
       present_to_user?: boolean
@@ -5476,7 +5471,7 @@ declare module 'claude-code' {
         originalSize: number
         /** Number of pages extracted */
         count: number
-        /** Directory containing extracted page images */
+        /** Temporary directory containing extracted page images. Do not rely on it after the call and the PostToolUse hooks that it waits for */
         outputDir: string
       }
       /** Document page number of the first extracted page (1 when no range was requested); labels the page images in the model-facing tool_result */
@@ -5494,6 +5489,8 @@ declare module 'claude-code' {
         /** @internal The page's text layer. Set only when the call named no page range and the PDF was too large to read whole */
         text?: string
       }>
+      /** @internal Each page's text layer, in page order, '' for a page with none. Set only when the call named no page range and the PDF was too long to read whole; there are then no page images */
+      pageTexts?: string[]
     }
     ReadCloudSession: {
       ok: boolean
@@ -5698,6 +5695,7 @@ declare module 'claude-code' {
         upload_error?: string
         upload_error_code?: string
         upload_suspected_limit_bytes?: number
+        upload_auth_denial?: "token_revoked"
         scaled?: {
           width: number
           height: number
@@ -5731,6 +5729,7 @@ declare module 'claude-code' {
         upload_error?: string
         upload_error_code?: string
         upload_suspected_limit_bytes?: number
+        upload_auth_denial?: "token_revoked"
         scaled?: {
           width: number
           height: number

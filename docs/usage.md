@@ -8,7 +8,7 @@ file is listed in the [reference](references.md).
 ### Install
 
 Install the plugin with the command in the [README](../README.md#install). OMCA needs Claude
-Code 2.1.333 or later and bun 1.4.2 or later. `ast-grep` (or `sg`) is optional: without it the
+Code 2.1.336 or later and bun 1.4.2 or later. `ast-grep` (or `sg`) is optional: without it the
 `ast_*` tools return an error and everything else works.
 
 Inside a session, run `/plugin marketplace add UtsavBalar1231/oh-my-claudeagent`, then
@@ -77,7 +77,7 @@ keeps its `.omca/` directory until you delete it.
 
 ### Use it from OpenCode
 
-The adapter supports OpenCode 2.4.3 or later in the 2.x release line. Add the package to
+The adapter supports OpenCode 2.4.5 or later in the 2.x release line. Add the package to
 `plugins` in `~/.config/opencode/opencode.json(c)`:
 
 ```jsonc
@@ -98,7 +98,7 @@ The adapter supports OpenCode 2.4.3 or later in the 2.x release line. Add the pa
 ```
 
 OpenCode checks the `#semver:^4.5.0` ref at startup and every 24 hours and installs a newer
-match within the range. The plugin refuses to load on OpenCode older than 2.4.3, so an
+match within the range. The plugin refuses to load on OpenCode older than 2.4.5, so an
 auto-updating install on an older OpenCode keeps the version it had.
 
 For a local checkout, use its `opencode/` directory as the plugin path. Published
@@ -620,7 +620,7 @@ server's whole normalized name followed by `__*`. A shorter prefix such as
 
 `/omca doctor` opens the Doctor page and runs its checks:
 
-- the OMCA version that is loaded, and whether Claude Code meets the 2.1.333 floor;
+- the OMCA version that is loaded, and whether Claude Code meets the 2.1.336 floor;
 - whether bun 1.4.2 or later is on the session's `PATH`;
 - when a hook last reached the `omca` server;
 - whether `ast-grep` or `sg` is on `PATH`;
@@ -665,7 +665,9 @@ a time across all three rows, least useful first: extra directories, lines chang
 limit, the 7 day limit, the cache state, the pull request, the worktree, the vim mode, the agent,
 the directory, the 5 hour limit, the cost and duration, the branch, then the context bar. The model always
 stays. No segment is cut in half, and a terminal under 60 columns gets one
-compact line.
+compact line. The context bar's percentage counts against the auto-compact window, as `/context`
+does, so 100% is where Claude Code compacts; the `200k` or `1M` beside it is the model's whole
+window.
 
 The usage limits appear for Claude.ai Pro, Max and Ultra subscribers. The cost shows only when they are
 absent and the cost is above zero, since a subscription is not billed by the token. Behind a
@@ -696,8 +698,8 @@ missing. Make bun reachable from the app's `PATH`, for example
 by linking it into a directory the app searches, and restart the app.
 
 The Code tab in Desktop runs its own bundled copy of Claude Code, and OMCA loads there only when
-that copy is 2.1.333 or later; `/status` in a Code-tab session shows its version. A copy from
-2.1.323 to 2.1.332 lists OMCA as not loaded. An older copy loads the agents, skills, MCP tools and
+that copy is 2.1.336 or later; `/status` in a Code-tab session shows its version. A copy from
+2.1.323 to 2.1.335 lists OMCA as not loaded. An older copy loads the agents, skills, MCP tools and
 stop gates without the mod (the guard, transcript rows, band, pane and toasts). Desktop for Linux is a beta for
 Debian and Ubuntu that updates through the package manager, so a newer bundled copy arrives with
 the app's own update. When `/plugin` in a Desktop session does not list OMCA, name the plugin's
@@ -753,7 +755,7 @@ the tool again; do not skip the evidence.
 **The band, the pane and the guard are gone.** The mod is not running. On the first prompt of a
 session the `omca` server shows a message once when that happens, saying the Bash guard, band and
 pane are off. Run `/plugin` and check that OMCA is listed under mods active. A Claude Code older
-than 2.1.323 loads OMCA without its mod; from 2.1.323 to 2.1.332 it does not load OMCA at all.
+than 2.1.323 loads OMCA without its mod; from 2.1.323 to 2.1.335 it does not load OMCA at all.
 Mods are off when `disableAllHooks` is set in any settings file, when
 Claude Code starts with `--safe-mode` or `--bare`, when your organization sets
 `allowManagedModsOnly` or `allowManagedHooksOnly`, when Anthropic turns them off remotely, or
