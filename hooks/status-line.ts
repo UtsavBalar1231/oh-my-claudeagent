@@ -25,18 +25,20 @@ let stepped = false;
 let drawn: { at: number; columns: number; maxRows: number; text: string } | undefined;
 let cached: { root: string; at: number; info: Promise<GitInfo> } | undefined;
 // The settings command's percentage counts against the auto-compact window, as /context does. Only
-// a breakdown names that window, and a breakdown costs an estimate, so it is read once per model.
+// a breakdown names that window, and a breakdown costs an estimate, so it is read once per model;
+// a read that names no window is tried again on the next draw.
 let compaction: { model: string; window: number; tokens: Promise<number> } | undefined;
 
 async function readCompactionWindow(host: Host, window: number): Promise<number> {
   try {
     const { context } = await host.session.usage({ breakdown: "summary" });
-    return context.breakdown?.rawMaxTokens ?? window;
+    const raw = context.breakdown?.rawMaxTokens;
+    if (raw !== undefined) return raw;
   } catch (error) {
-    compaction = undefined;
     host.log(`status-line: reading the auto-compact window failed: ${reason(error)}`);
-    return window;
   }
+  compaction = undefined;
+  return window;
 }
 
 function compactionWindowOf(host: Host, model: string, window: number): Promise<number> {

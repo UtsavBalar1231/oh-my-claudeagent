@@ -14,7 +14,7 @@ const REMOTE = `git -C ${ROOT} remote get-url origin`;
 const DIRTY = ["# branch.oid 0123456789abcdef", "# branch.head feature/line", "1 .M N... 100644 100644 100644 a b src/a.ts", "1 M. N... 100644 100644 100644 a b src/b.ts", "? new.ts", "? other.ts"].join("\n");
 
 type Git = Partial<Record<string, Partial<ProcessRunResult> | "reject">>;
-type Setup = { env?: Record<string, string>; settings?: Record<string, unknown>; git?: Git; rateLimits?: SessionRateLimit[]; agentType?: string; model?: string; promptCache?: SessionPromptCache; compactionWindow?: number };
+type Setup = { env?: Record<string, string>; settings?: Record<string, unknown>; git?: Git; rateLimits?: SessionRateLimit[]; agentType?: string; model?: string; promptCache?: SessionPromptCache; compactionWindow?: number | null };
 
 function engine(on: On, { env = {}, settings = {}, git = { [STATUS]: { stdout: DIRTY }, [REMOTE]: { stdout: "git@github.com:acme/app.git\n" } }, rateLimits = [], agentType, model = "Opus 5.5", promptCache, compactionWindow = 200_000 }: Setup = {}) {
   const ran: { argv: string; env: Record<string, string> | undefined }[] = [];
@@ -38,7 +38,7 @@ function engine(on: On, { env = {}, settings = {}, git = { [STATUS]: { stdout: D
         window: 200_000,
         tokens: 68_000,
         percent: 34,
-        ...(e?.breakdown === undefined ? {} : (fresh.breakdowns++, { breakdown: { rawMaxTokens: compactionWindow } as never })),
+        ...(e?.breakdown === undefined ? {} : (fresh.breakdowns++, { breakdown: (compactionWindow === null ? {} : { rawMaxTokens: compactionWindow }) as never })),
       },
       rateLimits,
       cost: { usd: 1.5 },
@@ -81,6 +81,13 @@ test("the context figure counts against the auto-compact window, read once for t
   expect(await draw($)).toContain("43%");
   expect(await draw($, { columns: 180 })).toContain("43%");
   expect(fresh.breakdowns).toBe(1);
+});
+
+test("a breakdown that names no auto-compact window counts against the whole window and is read again on the next draw", async ($, on) => {
+  const { fresh } = engine(on, { compactionWindow: null });
+  expect(await draw($)).toContain("34%");
+  expect(await draw($, { columns: 180 })).toContain("34%");
+  expect(fresh.breakdowns).toBe(2);
 });
 
 test("the session's subscription windows draw their limits and take the cost's place", async ($, on) => {
