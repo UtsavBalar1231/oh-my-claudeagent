@@ -7,7 +7,7 @@ import { arrange, COLUMN_GAP, displayWidth, fitEnd, formatWhen, type Glyphs, gly
 import { fitPieces, ON_SURFACE, type Piece, piecesWidth, redact, type ThemeKey, TONE_KEYS, widthTier, wrapPieces } from "../src/core/visual.ts";
 import type { Features, Input } from "./dispatch.ts";
 import { type Host, reason, resolvedSession, sessionOf, type State, update } from "./host.ts";
-import { blanks, bodyRows, dockColumns, INLINE_REQUEST_ROWS, keyButton, noticeRow, remoteTree, type View } from "./pane.ts";
+import { blanks, bodyRows, dockColumns, INLINE_REQUEST_ROWS, keyButton, noticeRow, remoteTree, seatOf, type View } from "./pane.ts";
 import { aimKeys, commitLayout, committedLayout, hasOverflow, markdownUnits, newLayout, resetOffset, scrollAt, scrollKeyed, ScrollRegion, type Unit } from "./regions.ts";
 import * as evidence from "./tabs/evidence.ts";
 import { hasTaskTools } from "./task-tools.ts";
@@ -705,7 +705,7 @@ function stopReading(): void {
 async function openPane(host: Host, e: Input<"command.run">): Promise<CommandRunResult> {
   await sessionOf(host);
   await sync(host);
-  const opened = await host.ui.open({ id: TASK_PANE, title: "Tasks", focus: true, closeOnEscape: true, backgroundColor: "transparent", rows: INLINE_REQUEST_ROWS, columns: dockColumns(e.presentation.columns) });
+  const opened = await host.ui.open({ id: TASK_PANE, title: "Tasks", focus: true, closeOnEscape: true, backgroundColor: "transparent", rows: INLINE_REQUEST_ROWS, columns: dockColumns(e.presentation.columns), ...seatOf(e.args.trim() === "full") });
   startReading(host);
   if (opened.isPlaced) return {};
   if (opened.reason.startsWith("no-surface")) return { text: "No surface is attached to this session, as under claude -p, so the task list is not drawn. Run /tasklist in a terminal or the Desktop app." };
@@ -715,7 +715,7 @@ async function openPane(host: Host, e: Input<"command.run">): Promise<CommandRun
 export const taskList: Features = {
   "session.start": {
     async post(host) {
-      await host.command.register({ name: TASK_COMMAND, description: "See Claude's task list whole: what runs now, what comes next, what waits, what is done", immediate: true });
+      await host.command.register({ name: TASK_COMMAND, description: "See Claude's task list whole: what runs now, what comes next, what waits, what is done; full takes the whole window", argumentHint: "[full]", immediate: true });
       await sync(host);
       if ((await host.ui.panes()).some((pane) => pane.id === TASK_PANE)) startReading(host);
       return undefined;

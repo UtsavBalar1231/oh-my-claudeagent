@@ -24,6 +24,9 @@ import { createTask, TASK_STATUSES, tasksLock, updateTask } from "./tasks.ts";
 import { READ_ONLY_AGENTS } from "./workflows.ts";
 
 const DIRECT = new Set(["evidence_log", "notepad_write"]);
+// Code Mode may stop an idempotent call at a suspend and run it again on resume.
+const codemodeOf = (tool: Tool): boolean | { idempotent: true } =>
+  DIRECT.has(tool.name) ? false : tool.annotations.idempotentHint === true ? { idempotent: true } : true;
 const MAX_AST_FILES = 100;
 const COORDINATOR_AGENT = "omca";
 const TASK_FIELDS = {
@@ -192,7 +195,7 @@ export async function registerTools(ctx: Plugin.Context, changed: (sessionID: st
     name: tool.name,
     description: description(tool),
     input: schema(tool),
-    options: { namespace: "omca", codemode: !DIRECT.has(tool.name) },
+    options: { namespace: "omca", codemode: codemodeOf(tool) },
     execute: async (input, context) => {
       if (!isRecord(input)) throw new Error("Tool input must be an object");
       const scope = await requestScope(ctx, context, input, `omca_${tool.name}`);
@@ -282,7 +285,7 @@ export async function registerTools(ctx: Plugin.Context, changed: (sessionID: st
     name: "health_check",
     description: "Read checkout-local native OMCA health. Historical ledger evidence is not native verified completion.",
     input: { type: "object", properties: {}, additionalProperties: false },
-    options: { namespace: "omca", codemode: true },
+    options: { namespace: "omca", codemode: { idempotent: true } },
     execute: async (input, context) => {
       const scope = await requestScope(ctx, context, isRecord(input) ? input : {}, "omca_health_check");
       const state = await snapshot(scope, context);

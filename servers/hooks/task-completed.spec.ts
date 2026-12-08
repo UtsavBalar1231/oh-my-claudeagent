@@ -381,6 +381,15 @@ describe("a run's final task", () => {
     expect(await closing(root, sessionId, "1")).toEqual({});
   });
 
+  test("a task closed as blocked completes with no final verification when it is not final", async () => {
+    const { root, sessionId } = listed();
+    writeFileSync(
+      join(config, "tasks", sessionId, "2.json"),
+      JSON.stringify({ id: "2", subject: "Call the vendor", description: "", blocks: [], blockedBy: [], status: "pending", metadata: { run: "test-run", blocked: "the vendor API is down" } }),
+    );
+    expect(await closing(root, sessionId, "2")).toEqual({});
+  });
+
   test("a task id not on the list and a payload with an empty task id close", async () => {
     const { root, sessionId } = listed();
     expect(await closing(root, sessionId, "99")).toEqual({});

@@ -31,6 +31,16 @@ describe("shellReceipt", () => {
     expect(shellReceipt(call("just lint", { isErrored: true, output }))).toEqual({ command: "just lint", state: "fail", exitCode: 1, summary: "1 problem (1 error)" });
   });
 
+  test.each(["tests", "other"])("a run whose output reports a hidden %p failure is a failure with no exit code", (hiddenRunFailure) => {
+    const output = { stdout: "0 pass\n1 fail\n", stderr: "", hiddenRunFailure };
+    expect(shellReceipt(call("bun test | tail -5", { output }))).toEqual({ command: "bun test | tail -5", state: "fail", exitCode: null, summary: "1 fail" });
+  });
+
+  test("a run with no hidden failure field still passes, and a non-zero exit keeps its code", () => {
+    expect(shellReceipt(call("bun test", { output: { stdout: "1 pass\n", stderr: "" } }))).toMatchObject({ state: "pass", exitCode: 0 });
+    expect(shellReceipt(call("bun test", { isErrored: true, output: "Exit code 1\n1 fail" }))).toMatchObject({ state: "fail", exitCode: 1 });
+  });
+
   test("colors and links in the output are dropped from the summary", () => {
     const stdout = "\u001b[32m✓\u001b[0m 40 passed \u001b]8;;https://x.test\u0007report\u001b]8;;\u0007\n";
     expect(shellReceipt(call("bun test", { output: { stdout, stderr: "" } }))?.summary).toBe("✓ 40 passed report");

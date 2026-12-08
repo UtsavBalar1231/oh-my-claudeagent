@@ -216,7 +216,11 @@ After the review the skill creates the run in Claude Code's task list, one task 
 work. Every task of a run carries `metadata.run`, the run's name, and names the tasks it waits on
 in `blockedBy`. The last task is the final verification and carries `metadata.final: true`. A task
 that cannot be finished carries `metadata.blocked: "<why>"`, which closes it without completing
-it, so it never counts as done and does not hold the run open.
+it, so it never counts as done and does not hold the run open. When the final task is completed,
+`/oh-my-claudeagent:start-work` also completes each task closed as blocked and keeps its
+`metadata.blocked`, so the task still reads as blocked and Claude Code clears the finished list.
+A run whose final task is itself closed as blocked cannot complete without a verdict, so its
+list clears only when its tasks are deleted.
 
 To research before planning, ask `/oh-my-claudeagent:plan` to help you understand or research
 the problem. Planner interviews you and returns its findings with no plan file and no tasks.
@@ -264,6 +268,11 @@ been logged, and the run's final task cannot close until
 `evidence_log(evidence_type="final_verification", ..., exit_code=0, task_id="<id>")` is logged for
 it. `evidence_log` records the task's run and list with the verdict, so a verdict for task `#3` of
 one list never closes task `#3` of another.
+
+A test, build or type-check run whose output reports a failure while its exit code is another
+program's, as after `| tail`, is not a pass. Claude Code marks such a Bash result, and OMCA then
+records the run with no exit code, draws it as failed in the check row and the receipt, and tells
+the model to run it again for its real exit code before logging evidence. Nothing is refused on it.
 
 ### Hand off a long session
 
@@ -391,7 +400,11 @@ Set the `showBand` option to `false` to hide OMCA's.
 
 ### The pane
 
-`/omca` opens the OMCA pane on its Agents tab. Each tab has a digit key:
+`/omca` opens the OMCA pane on its Agents tab. Add `full`, as in `/omca full` or
+`/omca full stats`, to open it over the whole window in the fullscreen layout; Escape closes it,
+and typing text sends the pane back to its usual place and the text to the prompt. Outside the
+fullscreen layout `full` opens the pane as usual. `/tasklist full` does the same for the Tasks
+pane. Each tab has a digit key:
 
 1. **Agents**: a lane for each running subagent. When the pane has room for every one, a lane
    opens with the agent's mini mascot beside four rows: its name, state and elapsed time; its

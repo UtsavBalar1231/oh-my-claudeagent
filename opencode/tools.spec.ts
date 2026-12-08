@@ -71,7 +71,8 @@ const taskFile = (root: string, id: string) => join(root, ".omca", "state", "tas
 test("registers stable native names with direct workflow tools and no plan tools", async () => {
   const f = await fake();
   for (const name of ["evidence_log", "notepad_write", "task_create", "task_update", "task_list", "task_get"]) expect(f.tools.get(`omca_${name}`)?.options?.codemode).toBe(false);
-  for (const name of ["evidence_read", "notepad_read", "file_read", "ast_search"]) expect(f.tools.get(`omca_${name}`)?.options?.codemode).toBe(true);
+  for (const name of ["evidence_read", "notepad_read", "file_read", "ast_search", "health_check"]) expect(f.tools.get(`omca_${name}`)?.options?.codemode).toEqual({ idempotent: true });
+  for (const name of ["notepad_compact", "ast_replace"]) expect(f.tools.get(`omca_${name}`)?.options?.codemode).toBe(true);
   for (const name of ["boulder_write", "boulder_progress"]) expect(f.tools.has(`omca_${name}`)).toBe(false);
   for (const tool of f.tools.values()) {
     const input = tool.input as { properties: Record<string, unknown> };

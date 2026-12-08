@@ -9,9 +9,10 @@ export type Subcommand = (
   host: Host,
   e: Input<"command.run">,
   args: string,
+  isFull: boolean,
 ) => CommandRunResult | undefined | Promise<CommandRunResult | undefined>;
 
-export const USAGE = "Usage: /omca [stats|doctor]";
+export const USAGE = "Usage: /omca [full] [stats|doctor]";
 
 const SUBCOMMANDS = new Map<string, Subcommand>([
   ["", pane.command],
@@ -24,13 +25,20 @@ export function split(args: string): { name: string; rest: string } {
   return { name: match?.[1] ?? "", rest: match?.[2] ?? "" };
 }
 
+/** `full` leads the arguments or ends them, so `/omca full stats` and `/omca stats full` ask alike. */
+export function takeFull(args: string): { isFull: boolean; name: string; rest: string } {
+  const first = split(args);
+  if (first.name === "full") return { isFull: true, ...split(first.rest) };
+  return first.rest === "full" ? { isFull: true, name: first.name, rest: "" } : { isFull: false, ...first };
+}
+
 export const router: Features = {
   "command.run": {
     async pre(host, e) {
-      const { name, rest } = split(e.args);
+      const { isFull, name, rest } = takeFull(e.args);
       const subcommand = SUBCOMMANDS.get(name);
       if (subcommand === undefined) return { answer: { text: `Unknown /omca subcommand "${name}". ${USAGE}` } };
-      const answer = await subcommand(host, e, rest);
+      const answer = await subcommand(host, e, rest, isFull);
       return answer === undefined ? undefined : { answer };
     },
   },

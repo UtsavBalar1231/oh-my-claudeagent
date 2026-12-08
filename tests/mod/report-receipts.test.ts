@@ -52,6 +52,15 @@ test("a passing check with evidence logged after it says both", async ($, on) =>
   expect(text).toBe(`${REPORT}\n\n${HEAD}last check \`just test\` passed, with evidence logged after it.`);
 });
 
+test("a check whose output reports a failure the exit code hid is never read as passed", async ($, on) => {
+  const { answer } = engine(on);
+  answer(`toolu_${calls + 1}`, { result: { stdout: "0 pass\n1 fail\n", stderr: "", interrupted: false, hiddenRunFailure: "tests" }, text: "0 pass\n1 fail" });
+  await call($, "rr12", { tool: "Bash", command: "just test | tail -5" });
+
+  const { text } = (await report($, "rr12", REPORT)) as { text: string };
+  expect(text).toBe(`${REPORT}\n\n${HEAD}last check \`just test | tail -5\` failed, with no evidence logged after it.`);
+});
+
 test("a check moved to the background is never read as passed", async ($, on) => {
   const { answer } = engine(on);
   answer(`toolu_${calls + 1}`, { result: { stdout: "", stderr: "", interrupted: false, backgroundTaskId: "b1" }, text: "Command running in background with ID: b1" });

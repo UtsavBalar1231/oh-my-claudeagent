@@ -54,6 +54,34 @@ test("/tasklist opens its own pane, Tasks, focused and closable by Esc", async (
   expect(w.opened).toEqual([{ id: "tasklist", title: "Tasks", focus: true, closeOnEscape: true, backgroundColor: "transparent", rows: 12, columns: 56 }]);
 });
 
+test("/tasklist asks for the full seat only with the full argument", async ($, on) => {
+  const w = world(on, filesOf(...WORK));
+  await $.command.run(tasklist());
+  await $.command.run({ ...tasklist(), args: "full" });
+
+  expect(w.opened.map((open) => (open as { placement?: string }).placement)).toEqual([undefined, "full"]);
+});
+
+test("a full task list draws every row it is given, an inline one folds at its clamp", async ($, on) => {
+  const many = Array.from({ length: 14 }, (_, index): Fields => ({ id: String(index + 1), subject: `Task number ${index + 1}` }));
+  world(on, filesOf(...many));
+  await $.command.run(tasklist());
+  const dock = pane("terminal", { columns: 120, rows: 40, placement: "dock" });
+  const drawnAt = async (placement: "full" | "inline", bodyRows: number) => {
+    const ui = await $.ui.mount({ ...dock, requestId: "tasklist", props: { ...dock.props, placement, scroll: { offset: 0, bodyRows } } });
+    const lines = await shown(ui);
+    await ui.unmount();
+    return lines;
+  };
+
+  const full = await drawnAt("full", 38);
+  expect(full.filter((line) => line.includes("Task number"))).toHaveLength(14);
+  expect(full.some((line) => line.includes("more"))).toBe(false);
+  const inline = await drawnAt("inline", 0);
+  expect(inline.filter((line) => line.includes("Task number")).length).toBeLessThan(14);
+  expect(inline.some((line) => /↓ \d+ more/.test(line))).toBe(true);
+});
+
 test("/tasklist says why when no surface is attached or the pane is not placed", async ($, on) => {
   const w = world(on);
   w.unplaced = "no-surface";
@@ -203,6 +231,19 @@ test("a task closed as blocked sits under Blocked whatever its status, with why 
   const page = spreadRows(await ui.drawn()).map((line) => line.trimEnd());
   expect(page).toContain("⊗ Blocked · executor");
   expect(page.join(" ").replace(/ +/g, " ")).toContain(why.replace(/ +/g, " "));
+  await ui.unmount();
+});
+
+test("a task completed with a blocked reason still sits under Blocked and counts as blocked, not done", async ($, on) => {
+  world(on, filesOf({ id: "1", subject: "Call the vendor", status: "completed", metadata: { run: "auth-rewrite", blocked: "the vendor API is down" } }, { id: "2", subject: "Ship", status: "completed", metadata: { run: "auth-rewrite" } }));
+  const ui = await open($);
+  const lines = await shown(ui);
+  expect(lines[0]).toMatch(/^auth-rewrite {2}1 of 2 done$/);
+  expect(lines[2]).toBe("⊗ 1 blocked");
+  const at = lines.indexOf("Blocked ─");
+  expect(lines[at + 1]).toBe("⊗ #1  Call the vendor");
+  expect(lines[at + 2]).toBe("  the vendor API is down");
+  expect(lines.findIndex((line) => line.startsWith("Done ✓ 1"))).toBeGreaterThan(at);
   await ui.unmount();
 });
 

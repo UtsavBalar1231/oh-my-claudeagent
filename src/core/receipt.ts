@@ -51,6 +51,8 @@ export function shellReceipt(call: GroupCall): ShellReceipt | null {
   const { output } = call;
   if (!call.isErrored) {
     const said = isRecord(output) ? lines(text(field(output, "stdout"))) : [];
+    // The output reports a failure that a pipe hid from the exit code, so the run is no pass.
+    if (typeof field(output, "hiddenRunFailure") === "string") return { command, state: "fail", exitCode: null, summary: said.at(-1) ?? "" };
     return { command, state: "pass", exitCode: 0, summary: said.at(-1) ?? "" };
   }
   const said = typeof output === "string" ? lines(output) : isRecord(output) ? lines(`${text(field(output, "stdout"))}\n${text(field(output, "stderr"))}`) : [];

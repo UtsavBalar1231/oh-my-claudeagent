@@ -83,9 +83,9 @@ export async function load(host: Host): Promise<void> {
   }
 }
 
-export const command: Subcommand = async (host, e) => {
+export const command: Subcommand = async (host, e, _args, isFull) => {
   await load(host);
-  return open(host, e, "stats");
+  return open(host, e, "stats", isFull);
 };
 
 type Column = { header: string; width: number; cell: (row: StatsRow, view: View, most: number) => Piece[] };

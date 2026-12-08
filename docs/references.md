@@ -98,7 +98,7 @@ done. With the advisor off, they escalate to architect.
 | consolidate-memory | `/oh-my-claudeagent:consolidate-memory` | Merges agent memories and notepad learnings |
 | omca-setup | `/oh-my-claudeagent:omca-setup [--uninstall]` | Checks requirements and sets up the status line |
 
-The mod adds its own commands: `/omca [stats | doctor]` opens the pane, and `/tasklist` opens the Tasks pane.
+The mod adds its own commands: `/omca [full] [stats | doctor]` opens the pane, and `/tasklist [full]` opens the Tasks pane; `full` opens either over the whole window in the fullscreen layout.
 
 ### Keyword triggers
 

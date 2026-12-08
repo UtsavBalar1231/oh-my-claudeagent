@@ -46,10 +46,15 @@ conditional write follows no link and needs a version to hold.
 `task-tools` turns the task tools on and names the checkout's list at `session.start`, each only
 where nothing has set its variable, and the marker reports the list id as `task_list`.
 
-`task-list` is its own pane, `tasklist`, opened by `/tasklist`, apart from the `omca` pane. The list
-reads into the `tasks` atom at `session.start`, after each `TaskCreate` and `TaskUpdate`, at each main
-`turn.complete`, and from a 2 s timer while the pane is open. It keeps finished tasks whose files
-Claude Code deleted. The head names the run, its done count and a progress bar. Rows group as
+`task-list` is its own pane, `tasklist`, opened by `/tasklist`, apart from the `omca` pane.
+`/tasklist full`, `/omca full` and `/omca full stats` (or `stats full`) open a pane with
+`placement: "full"`: the whole window in the fullscreen layout, and an ordinary inline pane
+elsewhere, where the props say `inline`. A pane's body takes the rows it is given in every
+placement but `inline`, so a full pane needs no code of its own; without the argument no
+`placement` is sent. The list reads into the `tasks` atom at `session.start`, after each
+`TaskCreate` and `TaskUpdate`, at each main `turn.complete`, and from a 2 s timer while the pane
+is open. It keeps finished tasks whose files Claude Code deleted. The head names the run, its
+done count and a progress bar. Rows group as
 Running, Ready, Blocked, Waiting and Done under labeled rules, each with its state mark; the final
 task sits last in its group. A running row's aside is its owner and a waiting row's is its first open
 blocker; a blocked task's reason gets its own row. Done, other runs and run-less tasks fold to one row
@@ -153,7 +158,8 @@ that logs.
 on the `{ agentId: /./ }` registration beside `agents-tracker`, keeps a module record per agent of
 the calls that ran (a refused call adds nothing): the files a successful `Edit`, `Write` or
 `NotebookEdit` named, its last verification command through `shellReceipt` with the exit code from
-an error's `Exit code N` line, and whether a successful `evidence_log` followed that check. Its
+an error's `Exit code N` line (failed with no code when a successful result carries
+`hiddenRunFailure`), and whether a successful `evidence_log` followed that check. Its
 `agent.report` post appends one `[OMCA receipt]` line when the agent edited a file or ran a check
 (`receiptLine` in `src/core/report-receipt.ts`), and the `[POOR AGENT OUTPUT]` advice when a
 `completed` report other than `web-fetch`'s is empty or a stalled opening. `agent.report` fires once

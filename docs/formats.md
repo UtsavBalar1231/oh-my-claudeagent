@@ -34,7 +34,7 @@ Any other `metadata` key is shown as plain text on the task's page in the Tasks 
 
 ### Open, closed and blocked
 
-A task is open when its `status` is not `completed` and it has no `metadata.blocked`. A blocked task is closed for what runs next and is never counted as done. A task is held back by each id in its `blockedBy` that names a task still open.
+A task is open when its `status` is not `completed` and it has no `metadata.blocked`. A blocked task is closed for what runs next and is never counted as done. It stays blocked when its `status` is `completed`, which is how `/oh-my-claudeagent:start-work` leaves it at run close. A task is held back by each id in its `blockedBy` that names a task still open.
 
 | Question | pending or in progress | completed | blocked |
 | --- | --- | --- | --- |

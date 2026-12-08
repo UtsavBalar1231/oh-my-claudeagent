@@ -201,7 +201,10 @@ export const dockColumns = (terminal: number): number =>
 
 export const INLINE_REQUEST_ROWS = INLINE_ROWS;
 
-export async function open(host: Host, e: Input<"command.run">, tab: Tab): Promise<CommandRunResult> {
+/** The seat the `full` argument asks for: the whole window in the fullscreen layout; elsewhere the engine seats the pane inline and its props say so. */
+export const seatOf = (isFull: boolean): { placement?: "full" } => (isFull ? { placement: "full" } : {});
+
+export async function open(host: Host, e: Input<"command.run">, tab: Tab, isFull = false): Promise<CommandRunResult> {
   await sessionOf(host);
   now = await host.clock.now();
   await refresh(host, tab);
@@ -209,7 +212,7 @@ export async function open(host: Host, e: Input<"command.run">, tab: Tab): Promi
   const columns = dockColumns(e.presentation.columns);
   // The first drawing must already know whether the person prefers reduced motion.
   await mascots.ensure(host);
-  const opened = await host.ui.open({ id: PANE, title: "OMCA", focus: true, closeOnEscape: true, backgroundColor: "transparent", rows: INLINE_ROWS, columns });
+  const opened = await host.ui.open({ id: PANE, title: "OMCA", focus: true, closeOnEscape: true, backgroundColor: "transparent", rows: INLINE_ROWS, columns, ...seatOf(isFull) });
   isOpen = true;
   await start(host);
   if (opened.isPlaced) return {};
@@ -219,7 +222,7 @@ export async function open(host: Host, e: Input<"command.run">, tab: Tab): Promi
   return { text: `The OMCA pane is open but not drawn yet: ${opened.reason}` };
 }
 
-export const command: Subcommand = (host, e) => open(host, e, "agents");
+export const command: Subcommand = (host, e, _args, isFull) => open(host, e, "agents", isFull);
 
 export function noticeRow(
   view: View,
@@ -474,8 +477,8 @@ export const pane: Features = {
     async post(host) {
       await host.command.register({
         name: "omca",
-        description: "Open the OMCA pane: agents, evidence and notepad, or its stats and doctor pages",
-        argumentHint: "[stats|doctor]",
+        description: "Open the OMCA pane: agents, evidence and notepad, or its stats and doctor pages; full takes the whole window",
+        argumentHint: "[full] [stats|doctor]",
         immediate: true,
       });
       await sessionOf(host);
