@@ -148,7 +148,7 @@ describe("run context", () => {
 
   test("blocking questions: notepad sections list excludes questions", async () => {
     writeTasks(SESSION, { id: "1", subject: "Parse" });
-    await takeRun();
+    await takeRun(SESSION, "1");
     const context = await contextOf(omca("explorer"));
     expect(context).toContain("learnings, issues, decisions, problems");
     expect(context).not.toContain("learnings, issues, decisions, problems, questions");
@@ -156,7 +156,7 @@ describe("run context", () => {
 
   test("read-only workers relay checkpoints while editing workers may append them", async () => {
     writeTasks(SESSION, { id: "1", subject: "Parse" });
-    await takeRun();
+    await takeRun(SESSION, "1");
     const readonly = await contextOf(omca("explorer"));
     expect(readonly).toContain("primary to checkpoint");
     expect(readonly).not.toContain("Use notepad_write(");
