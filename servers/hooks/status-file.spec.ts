@@ -2,10 +2,9 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { taskListIdFor } from "../../src/core/native-tasks.ts";
 import { dispatch } from "./registry.ts";
 import { findSession, touchSession } from "./session-state.ts";
-import { ledgerPath, openRunOf, readTasks, STAMP_INTERVAL_MS, statusPath } from "./status-file.ts";
+import { ledgerPath, markServerStart, openRunOf, readTasks, STAMP_INTERVAL_MS, statusPath } from "./status-file.ts";
 
 const NOW = 1_786_000_000_000;
 const NOW_S = NOW / 1000;
@@ -233,14 +232,14 @@ describe("the native task list", () => {
     return readTasks(root, sessionId).map(({ id }) => id);
   };
 
-  test("with no marker on any other event, it reads the session's own list unless the environment names one", () => {
+  test("with no marker, it reads the list the environment names, else the session's own", () => {
     const root = project();
     const sessionId = crypto.randomUUID();
-    listFile(taskListIdFor(root), "1.json", stored("1"));
+    listFile("named-at-launch", "1.json", stored("1"));
     listFile(sessionId, "2.json", stored("2"));
     delete process.env.CLAUDE_CODE_TASK_LIST_ID;
     expect(readTasks(root, sessionId).map(({ id }) => id)).toEqual(["2"]);
-    process.env.CLAUDE_CODE_TASK_LIST_ID = taskListIdFor(root);
+    process.env.CLAUDE_CODE_TASK_LIST_ID = "named-at-launch";
     expect(readTasks(root, sessionId).map(({ id }) => id)).toEqual(["1"]);
   });
 
@@ -292,6 +291,23 @@ describe("the native task list", () => {
     writeFileSync(join(root, ".omca", "state", "mod", `${unnamed}.json`), JSON.stringify({ written_at: NOW, task_list: null }));
     expect(ids(root, named)).toEqual(["1"]);
     expect(ids(root, unnamed)).toEqual(["3"]);
+  });
+
+  test("a marker written well before the server started is an earlier process's, so its list is not followed", () => {
+    const root = project();
+    const sessionId = crypto.randomUUID();
+    listFile("from-last-launch", "1.json", stored("1"));
+    listFile(sessionId, "2.json", stored("2"));
+    mkdirSync(join(root, ".omca", "state", "mod"), { recursive: true });
+    writeFileSync(join(root, ".omca", "state", "mod", `${sessionId}.json`), JSON.stringify({ written_at: NOW - 3_600_000, task_list: "from-last-launch" }));
+    try {
+      markServerStart(NOW);
+      expect(ids(root, sessionId)).toEqual(["2"]);
+      markServerStart(NOW - 3_600_000 + 60_000);
+      expect(ids(root, sessionId)).toEqual(["1"]);
+    } finally {
+      markServerStart(-Infinity);
+    }
   });
 
   test("an id that could climb out of the tasks directory is cut to a safe name", () => {

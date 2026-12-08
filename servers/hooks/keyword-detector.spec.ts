@@ -6,6 +6,7 @@ import { guidanceTemplate } from "./guidance.ts";
 import { handle } from "./keyword-detector.ts";
 import { dispatch, type Output, type Payload } from "./registry.ts";
 import { touchSession } from "./session-state.ts";
+import { markServerStart } from "./status-file.ts";
 import { handle as slashHandle } from "./slash-mode-detector.ts";
 
 const NOW = 1_786_000_000_000;
@@ -87,6 +88,16 @@ describe("the enableKeywordTriggers option", () => {
   test("a marker with the option on lets the phrase through", async () => {
     const { root, sessionId } = enabled();
     expect(await submit(root, sessionId, "handoff please")).toEqual(announced(BANNERS.handoff));
+  });
+
+  test("a marker an earlier launch wrote does not enable the session, since the mod may not run now", async () => {
+    const { root, sessionId } = enabled();
+    markServerStart(NOW + 3_600_000);
+    try {
+      await silent(root, sessionId, "handoff please");
+    } finally {
+      markServerStart(-Infinity);
+    }
   });
 
   test("another session's marker does not enable this session", async () => {

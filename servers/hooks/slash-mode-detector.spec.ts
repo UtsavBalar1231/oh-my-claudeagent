@@ -45,7 +45,7 @@ const expand = async (sessionId: string, commandName: string | undefined): Promi
 
 function enableKeywords(sessionId: string): void {
   mkdirSync(join(ROOT, ".omca", "state", "mod"), { recursive: true });
-  writeFileSync(join(ROOT, ".omca", "state", "mod", `${sessionId}.json`), JSON.stringify({ options: { enableKeywordTriggers: true } }));
+  writeFileSync(join(ROOT, ".omca", "state", "mod", `${sessionId}.json`), JSON.stringify({ written_at: NOW, options: { enableKeywordTriggers: true } }));
 }
 
 const activated: Output = { hookSpecificOutput: { hookEventName: "UserPromptExpansion", additionalContext: BANNER } };

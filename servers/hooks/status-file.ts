@@ -20,7 +20,7 @@ export function statusPath(root: string, sessionId: string): string {
 export const ledgerPath = (root: string): string => join(root, LEDGER);
 
 /** The mod's marker for the session, or undefined when the id cannot name a file or the mod never wrote one. */
-export function readMarker(root: string, sessionId: string): Record<string, unknown> | undefined {
+function readMarker(root: string, sessionId: string): Record<string, unknown> | undefined {
   if (!isSafeId(sessionId)) return undefined;
   let text: string;
   try {
@@ -63,17 +63,33 @@ export function latestMarker(root: string, sessionId: string, after = -Infinity)
   return latest;
 }
 
-/** When the mod last marked the session, or undefined when it never has. */
-export const markerWrittenAt = (root: string, sessionId: string, after = -Infinity): number | undefined => writtenAtOf(latestMarker(root, sessionId, after));
+// The mod may mark a session a little before the client starts this server.
+const START_MARGIN_MS = 5 * 60_000;
+let liveSince = -Infinity;
+
+/** Records when this server started: a marker written before it is an earlier process's, as a resumed session's from an earlier launch. */
+export function markServerStart(now: number): void {
+  liveSince = now - START_MARGIN_MS;
+}
+
+/** The session's newest marker written while this server runs, or undefined when the mod has not marked the session since it started. */
+export function liveMarker(root: string, sessionId: string): Record<string, unknown> | undefined {
+  const marker = latestMarker(root, sessionId, liveSince);
+  return (writtenAtOf(marker) ?? -Infinity) >= liveSince ? marker : undefined;
+}
+
+/** When the mod last marked the session while this server runs, or undefined when it has not. */
+export const markerWrittenAt = (root: string, sessionId: string): number | undefined => writtenAtOf(liveMarker(root, sessionId));
 
 function taskListIdOf(root: string, sessionId: string): string {
   let marker: Record<string, unknown> | undefined;
   try {
-    marker = latestMarker(root, sessionId);
+    marker = liveMarker(root, sessionId);
   } catch (error) {
     console.error(`omca: could not read the mod marker of session ${sessionId}:`, error);
   }
-  // With no marker the mod is not running, and the client keeps tasks under the session id.
+  // The mod marks a session as it starts, is swapped in or takes a prompt, so with no marker since
+  // this server started the mod is not running and the client keeps tasks under the session id.
   if (marker === undefined) return process.env.CLAUDE_CODE_TASK_LIST_ID || sessionId;
   const named = marker.task_list;
   return typeof named === "string" && named !== "" ? named : sessionId;
