@@ -20,7 +20,6 @@ export type RefusalKind =
   | "final-kept"
   | "final-unlogged"
   | "completion-held"
-  | "verification-unlogged"
   | "ledger-invalid"
   | "comment";
 
@@ -41,7 +40,6 @@ const TASK_TAILS = new Map<string, Omit<Refusal, "taskId">>([
 const TASK_REASON = new RegExp(
   `^Task #(\\S+) (?:'[^\\n]*?' )?is the final task of run '[^\\n]*?'(${[...TASK_TAILS.keys()].map(escaped).join("|")})`,
 );
-const UNLOGGED_REASON = /^You ran `[\s\S]*? at \d{2}:\d{2} but logged no evidence after it\. Log the real result with evidence_log/;
 
 // Where the engine puts a hook's reason: the plugin list is the comma-separated names of every plugin with a
 // `tool.check` hook, and a task hook's reason follows `TaskCompleted hook feedback:` on the next line.
@@ -79,13 +77,6 @@ function headAt(text: string): Refusal | undefined {
   const [, taskId, taskTail] = TASK_REASON.exec(text) ?? [];
   const tail = TASK_TAILS.get(taskTail ?? "");
   if (taskId !== undefined && tail !== undefined) return { ...tail, taskId };
-  if (UNLOGGED_REASON.test(text)) {
-    return {
-      kind: "verification-unlogged",
-      title: "completion held: a verification ran and is not logged",
-      remedy: "log the real result with evidence_log, including a non-zero exit_code if it failed",
-    };
-  }
   return undefined;
 }
 

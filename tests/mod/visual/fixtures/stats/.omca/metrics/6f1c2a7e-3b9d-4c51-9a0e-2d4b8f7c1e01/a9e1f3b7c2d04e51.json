@@ -11,5 +11,10 @@
   "output_tokens": 18400,
   "estimated_cost_usd": 1.008,
   "outcome": "completed",
-  "evidence_logged": true
+  "evidence_logged": true,
+  "checks_run": 1,
+  "checks_failed": 0,
+  "last_check_exit": 0,
+  "task_id": "2",
+  "reopened": true
 }

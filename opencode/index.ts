@@ -14,7 +14,7 @@ import { AUTOMATION_TOOLS, checkAgentTool, checkDelegation, checkEdit, checkShel
 import { generate, parseModelRef } from "./lib.ts"
 import { Omca } from "./rpc.ts"
 import { operationScope } from "./permissions.ts"
-import { createChecks } from "./checks.ts"
+import { recordCheck } from "./checks.ts"
 import { COMMAND_SOURCE, createContinuation } from "./continuation.ts"
 import { currentRun, readSnapshot, readTaskFiles, rootOf, TASKS_DIR } from "./state.ts"
 import { registerTools } from "./tools.ts"
@@ -143,7 +143,6 @@ async function setup(ctx: Context) {
     load: (sessionID) => ctx.storage.get(`continuation/${sessionID}`),
     save: (sessionID, record) => record === undefined ? ctx.storage.remove(`continuation/${sessionID}`) : ctx.storage.set(`continuation/${sessionID}`, record),
   })
-  const checks = createChecks()
   // A checkout's sessions share its task list, so a run is a session's once it, or the coordinator that started it, took it on.
   const takenRuns = (session: { readonly parentID?: string | undefined }, sessionID: string) => continuation.takenRuns(session.parentID ?? sessionID)
   const runNotes = new Map<string, string | null>()
@@ -198,7 +197,7 @@ async function setup(ctx: Context) {
       console.error("omca: could not publish state invalidation; refresh OMCA to reload saved state", error)
     }
   }
-  await registerTools(ctx, changed, continuation.touch, checks)
+  await registerTools(ctx, changed, continuation.touch)
 
   {
     const commands = data.commands.map(({ name, description, template }) => ({
@@ -311,7 +310,18 @@ async function setup(ctx: Context) {
     if (event.tool === "shell" && event.status === "completed") {
       const input = (event.input ?? {}) as Record<string, unknown>
       const output = event.result.output as { exitCode?: unknown } | undefined
-      checks.ran(event.sessionID, String(input.command ?? ""), typeof output?.exitCode === "number" ? output.exitCode : null)
+      const content = event.result.content
+      try {
+        const { location } = await sessionAt(event.sessionID)
+        await recordCheck(rootOf(location.directory), {
+          sessionID: event.sessionID, messageID: event.messageID, callID: event.id, agent: event.agent,
+          command: String(input.command ?? ""),
+          exitCode: typeof output?.exitCode === "number" ? output.exitCode : null,
+          output: typeof content === "string" ? content : (content ?? []).map((part) => part.type === "text" ? part.text : "").join(""),
+        })
+      } catch (error) {
+        console.error("omca: could not log the shell run in the evidence ledger", error)
+      }
     }
     await changed(event.sessionID)
     try {

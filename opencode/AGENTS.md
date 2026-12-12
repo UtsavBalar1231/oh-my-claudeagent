@@ -77,10 +77,14 @@ host evicting an idle location, keeps it. A hook that rejects fails the session,
 catches every error.
 `OMCA_DISABLED_HOOKS=task-continuation` (or `stop-gates`) turns it off.
 
-`checks.ts` holds each session's last test, build or lint run, recorded from the `shell`
-result in `execute.after` and cleared by that session's `omca_evidence_log`; `omca_task_update`
-refuses a completion while it is unlogged, as Claude Code's `task-completed` gate does. The
-record is in memory, so a reload clears it and the check fails open. A checkout's sessions
+`checks.ts` logs each finished plain test, build or lint `shell` command (`plainCheckType` in
+`src/core/verification.ts`), seen in `execute.after`, in the checkout's evidence ledger, as Claude
+Code's `verification-recorder` does: `origin: "observed"`, the agent as `verified_by`, and the
+tail of the output with secrets masked. A run still in the background has no exit code and logs
+nothing, nor does a command that is not plain or a run by the plan agent. It writes only
+OMCA-owned paths, the append rotates the ledger when it is over its cap, and it asks for no
+permission, since the shell call itself was approved.
+`OMCA_DISABLED_HOOKS=verification-recorder` turns it off. A checkout's sessions
 share its list, so a run is a session's only while `continuation.ts` holds its name in the armed
 record: from the session's own task create, start, completion or blocked close until its runs
 finish. The record stores `runs`, and one stored without them reads as disarmed. `decide` reads

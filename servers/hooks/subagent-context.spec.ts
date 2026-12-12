@@ -61,7 +61,7 @@ const COMMON =
   "\n[OMCA TOOLS] `evidence_log` and `notepad_write` are always available. Load any other omca tool with ToolSearch first, by its full name: `select:mcp__plugin_oh-my-claudeagent_omca__ast_search`. A guessed prefix finds nothing.";
 const EDITING_GUIDANCE =
   "\n[EDITS] Change an existing file with Edit, which touches only the lines that need it, rather than rewriting it with Write or a shell heredoc. Read the file before you Edit it, so old_string matches its current content." +
-  "\n[VERIFICATION] Record each build, test, or lint run with evidence_log, including its real exit code. Write .omca/evidence/verification-evidence.json only through that tool, never by hand or through a shell redirect: the TaskCompleted gate reads it as the audit trail.";
+  "\n[VERIFICATION] OMCA logs a plain build, test, or lint command it recognizes when it finishes. Log any other check with evidence_log and its real exit code: one in a pipe, list or script, a runner OMCA does not recognize, a manual check, or a background run once it ends. Write .omca/evidence/verification-evidence.json only through OMCA, never by hand or through a shell redirect: the TaskCompleted gate reads it as the audit trail.";
 const FINAL_TASK = "\n[FINAL TASK] A run's final task completes only after a passing final_verification entry names it: evidence_log(..., task_id=<its id>).";
 const ORCHESTRATING_GUIDANCE =
   "\n[ANTI-DUPLICATION] Do not duplicate an active delegate's search. Continue non-overlapping work, and build on its delivered findings rather than repeating its search. A background launch acknowledgement is not a result; wait for the actual task notification. Do not poll the child's transcript or send holding messages." +

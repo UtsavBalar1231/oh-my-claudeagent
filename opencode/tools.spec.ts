@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { tools as astTools } from "../servers/tools/ast.ts";
 import { LEDGER } from "../src/core/omca-paths.ts";
 import { withLock } from "../servers/io.ts";
-import { createChecks } from "./checks.ts";
+import { recordCheck } from "./checks.ts";
 import { registerTools } from "./tools.ts";
 
 const dirs: string[] = [];
@@ -47,15 +47,14 @@ async function fake() {
       },
     },
   } as unknown as Plugin.Context;
-  const checks = createChecks();
-  await registerTools(ctx, async (sessionID) => { changes.push(sessionID); }, async (sessionID, root, run) => { touches.push([sessionID, root, run]); }, checks);
+  await registerTools(ctx, async (sessionID) => { changes.push(sessionID); }, async (sessionID, root, run) => { touches.push([sessionID, root, run]); });
   const progress: Record<string, unknown>[] = [];
   const call = async (name: string, input: Record<string, unknown> = {}, sessionID = "ses_a", agent = "build", id: string = crypto.randomUUID(), signal = new AbortController().signal, messageID = "msg_1") => {
     const tool = tools.get(`omca_${name}`);
     if (!tool) throw new Error(`Missing native tool ${name}`);
     return tool.execute(input, { sessionID, agent, messageID, id, signal, progress: async (update: Record<string, unknown>) => { progress.push(update); reportProgress(update); } } as unknown as ToolContext);
   };
-  return { a, b, locations, agents, assertions, changes, touches, tools, progress, call, checks, deny: (fn: typeof permission) => { permission = fn; }, onProgress: (fn: typeof reportProgress) => { reportProgress = fn; } };
+  return { a, b, locations, agents, assertions, changes, touches, tools, progress, call, deny: (fn: typeof permission) => { permission = fn; }, onProgress: (fn: typeof reportProgress) => { reportProgress = fn; } };
 }
 
 const note = { plan_name: "native", section: "learnings", content: "session-specific" };
@@ -269,23 +268,12 @@ test("the final task refuses completion until a passing verdict names it, end to
   expect((await coordinate(f, "task_update", { taskId: "2", status: "completed" })).content).toBe("Task #2 [completed] Do it");
 });
 
-test("completing a task waits for evidence after the session's own last check, and only its own", async () => {
+test("a failing check the recorder logged does not hold the session's task completion", async () => {
   const f = await fake();
   await coordinate(f, "task_create", newTask("work"));
-  await coordinate(f, "task_create", newTask("work"));
-  f.checks.ran("ses_a", "cd web && bun test", 1);
-  f.checks.ran("ses_b", "just ci", 0);
-  await expect(coordinate(f, "task_update", { taskId: "1", status: "completed" })).rejects.toThrow(/^You ran `cd web && bun test` at \d\d:\d\d but logged no evidence after it\. Log the real result with omca_evidence_log, including a non-zero exit_code if it failed\. Example: omca_evidence_log\(evidence_type="test", command="cd web && bun test"/);
-  expect(JSON.parse(readFileSync(taskFile(f.a, "1"), "utf8")).status).toBe("pending");
-  expect((await coordinate(f, "task_update", { taskId: "1", status: "in_progress" })).content).toBe("Task #1 [in_progress] Do it");
-  await f.call("evidence_log", evidence, "ses_b", "omca-executor");
-  await expect(coordinate(f, "task_update", { taskId: "1", status: "completed" })).rejects.toThrow("logged no evidence");
-  await coordinate(f, "evidence_log", evidence);
+  const run = { sessionID: "ses_a", messageID: "msg_1", callID: "call_1", agent: "omca", command: "cd web && bun test", exitCode: 1, output: "1 fail" };
+  expect(await recordCheck(f.a, run)).toBe(true);
   expect((await coordinate(f, "task_update", { taskId: "1", status: "completed" })).content).toBe("Task #1 [completed] Do it");
-  f.checks.ran("ses_a", "bun run lint", 0);
-  process.env.OMCA_DISABLED_HOOKS = "task-completed";
-  restores.push(() => { delete process.env.OMCA_DISABLED_HOOKS; });
-  expect((await coordinate(f, "task_update", { taskId: "2", status: "completed" })).content).toBe("Task #2 [completed] Do it");
 });
 
 test("a read-only specialist reads a file outside the checkout without an audit entry or an edit approval", async () => {

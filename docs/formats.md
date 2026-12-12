@@ -2,7 +2,7 @@
 
 This page describes the formats OMCA reads and writes across sessions: plan documents, the task metadata it reads from Claude Code's task list, the evidence ledger and notepads. Each section ends with a worked example.
 
-The ledger and the notepads are written only by the `omca` server's tools (`evidence_log`, `notepad_write`, `notepad_compact`). Every write replaces the whole file atomically under a lock file beside it, so a reader never sees a half-written file. No hook stops a direct edit, and a file edited into an unreadable shape stops the gates that read it. A plan document is the exception: you or the model write it, and OMCA never reads it. The tasks belong to Claude Code, which writes them; OMCA only reads them.
+The ledger and the notepads are written only by the `omca` server's tools (`evidence_log`, `notepad_write`, `notepad_compact`) and its verification recorder, which logs each check run it sees. Every write replaces the whole file atomically under a lock file beside it, so a reader never sees a half-written file. No hook stops a direct edit, and a file edited into an unreadable shape stops the gates that read it. A plan document is the exception: you or the model write it, and OMCA never reads it. The tasks belong to Claude Code, which writes them; OMCA only reads them.
 
 One JSON Schema (draft 2020-12) describes the ledger:
 
@@ -90,7 +90,7 @@ A task given up on states why:
 
 ## Evidence ledger
 
-The ledger is `.omca/evidence/verification-evidence.json`. Only `evidence_log` writes it. It is append-only and never cleared automatically. Its schema is [`evidence-ledger.v1.schema.json`](schemas/evidence-ledger.v1.schema.json).
+The ledger is `.omca/evidence/verification-evidence.json`. Two writers append to it through the same locked writer: the verification recorder, which logs a plain check it recognizes when it finishes, and `evidence_log`, which records final verdicts and every check the recorder does not log. It is append-only and never cleared automatically. Its schema is [`evidence-ledger.v1.schema.json`](schemas/evidence-ledger.v1.schema.json).
 
 ### Document
 
@@ -118,6 +118,10 @@ The writer keeps any other top-level key it finds and writes `version` first.
 
 Lengths are counted in characters, not bytes. `evidence_log` rejects an unknown `type` and a non-integer `exit_code`.
 
+A plain check is one line whose last `&&` segment starts with a runner the recorder knows, such as `just test`, `bun test`, `pytest` or `tsc`, with no pipe, `;`, `||`, background `&`, heredoc, `$(` or backticks, and not a form that runs nothing such as `--version`, `--help`, `--collect-only`, `--no-run` or `--list`; output redirection to a file is allowed. Only such a command's exit code is the check's own. For any other command that names a runner the recorder writes nothing and tells the model to run the check plainly or log it with `evidence_log`. A runner the recorder does not know, such as `python -m pytest`, `npx vitest` or `mvn test`, or one behind an environment assignment or a wrapper such as `timeout`, is not logged either.
+
+An entry the recorder writes has `type` `test`, `lint` or `build` from the last runner (a typecheck such as `tsc` or `just typecheck` is a `build`, and a runner that checks everything, such as `just ci`, is a `test`), the line of the command that ran the check cut to 200 characters, the exit code, the last 2,000 characters of the output (the error text on a failure) with secrets masked, and `verified_by` set to the subagent's type or `main` for the main conversation. It has no `tree`. A command still running in the background has no exit code yet, and neither has an interrupted one, so the recorder writes nothing for them. The recorder waits at most 3 seconds for the ledger lock. The OpenCode adapter writes the same entries from its tool hook, with `verified_by` set to the agent, `origin: "observed"` and a `provenance` object, and skips the plan agent's runs. `OMCA_DISABLED_HOOKS=verification-recorder` turns the recorder off in both.
+
 ### Reading
 
 One reader parses every ledger. It refuses text that is not JSON, not an object, whose `entries` is present and not a list, or whose `version` is present and not 1. It returns the well-formed entries in file order and skips the rest. An entry is well-formed when `type` is a known type, `command` is a string, `exit_code` is a number and `timestamp` parses as a date. A missing `output_snippet` reads as empty. A skipped entry stays in the file, because the writer preserves every entry it reads.
@@ -126,7 +130,7 @@ One reader parses every ledger. It refuses text that is not JSON, not an object,
 
 ### Rotation
 
-When the server starts, and in OpenCode before each `omca_evidence_log` append, the live ledger is checked. If the file is over 1 MiB or holds more than 1,000 entries, all but the newest 500 entries move to `verification-evidence.<yyyymm>.json` in the same directory, named for the current UTC month. The archive is written first, so a crash duplicates entries and never loses one. An archive has the same format as the ledger, with `version` first, and a month's later rotations append to it. The gates and `evidence_read` read the live file only.
+When the server starts, and before every append, the live ledger is checked. If the file is over 1 MiB or holds more than 1,000 entries, all but the newest 500 entries move to `verification-evidence.<yyyymm>.json` in the same directory, named for the current UTC month. The archive is written first, so a crash duplicates entries and never loses one. An archive has the same format as the ledger, with `version` first, and a month's later rotations append to it. The gates and `evidence_read` read the live file only.
 
 ### What the gates accept
 
@@ -216,6 +220,12 @@ The mod writes one JSON file per delegation to `.omca/metrics/<session id>/<agen
 
 `estimated_cost_usd` is Claude Code's own `/cost` figure for the agent, read when its turn ends, or `null` where Claude Code lists no cost for the agent. It is an estimate, not a bill, and it includes fast mode, long prompts, the advisor and web search. It starts over at `/clear` and `/resume`.
 
+`checks_run` counts the verification commands (build, test, lint and typecheck runners) the delegated agent ran to a known exit code, `checks_failed` the ones that exited non-zero, and `last_check_exit` is the exit code of the last of them, or `null` when it ran none. A check counts only when it finished with a code: a pass is 0, and a failed run reports its code on an `Exit code N` line. A run sent to the background, an interrupted run, a call refused before it ran and an error with no exit line change nothing, so `last_check_exit` keeps the code of the last check that finished. A failure a pipe hid from the exit code (the output reports it, the exit code says 0) counts as run and failed and stores `1`, so it can never read as a pass. Quoted mentions such as `echo "npm test"` are not checks.
+
+`task_id` is the id of the run task the delegation worked on, or `null`. It is set when exactly one task that is `in_progress` when the agent spawns, among those the conversation's own `TaskCreate` and `TaskUpdate` calls wrote, has its subject in the prompt the agent was spawned with. A completed task whose subject the prompt quotes, such as a finished blocker, is not a candidate. `reopened` starts `false` and turns `true` when the main conversation later moves that task from `completed` back to `in_progress` with an update that succeeds; the newest finished record with that `task_id` in the session takes the mark. A first start, a repeat mark on a task already in progress and a failed update mark nothing.
+
+A record written before these fields existed lacks them, and readers treat each as unknown: the Stats page leaves such a record out of its `held` share rather than counting it as a failure.
+
 A record of an executor that finished:
 
 ```json
@@ -232,6 +242,11 @@ A record of an executor that finished:
   "output_tokens": 3904,
   "estimated_cost_usd": 0.1356,
   "outcome": "completed",
-  "evidence_logged": true
+  "evidence_logged": true,
+  "checks_run": 3,
+  "checks_failed": 1,
+  "last_check_exit": 0,
+  "task_id": "4",
+  "reopened": false
 }
 ```

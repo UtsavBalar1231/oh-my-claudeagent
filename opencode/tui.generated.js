@@ -234,30 +234,6 @@ function arrange(segments, room, gap) {
 // opencode/rpc.ts
 import { Rpc } from "@opencode/plugin/rpc";
 
-// src/core/visual.ts
-var TONE_KEYS = {
-  ok: "success",
-  fail: "error",
-  warn: "warning",
-  active: "claude",
-  shimmer: "claudeShimmer",
-  info: "permission",
-  plan: "planMode",
-  muted: "inactive",
-  rule: "subtle",
-  focus: "selectionBg",
-  raised: "userMessageBackground",
-  track: "subtle"
-};
-var CHIP_TONES = ["ok", "fail", "warn", "active", "info", "muted"];
-var CHIP_TEXT = "inverseText";
-var ON_SURFACE = "text";
-var DRAWN_PAIRS = [
-  ...CHIP_TONES.map((tone) => ({ fg: CHIP_TEXT, bg: TONE_KEYS[tone], isShortBold: true })),
-  { fg: ON_SURFACE, bg: TONE_KEYS.raised, isShortBold: false },
-  { fg: ON_SURFACE, bg: TONE_KEYS.focus, isShortBold: false }
-];
-
 // src/core/verification.ts
 var EXT = String.raw`(?:\.(?:cmd|exe))?`;
 var RUNNER = new RegExp(String.raw`(^|[;&|(])\s*(just${EXT}\s+((test|lint)(-[A-Za-z0-9_]+)*|ci|fmt-check|typecheck|build|validate|check)|(npm|pnpm|yarn|bun)${EXT}\s+(test|run\s+(test|lint|build))|pytest${EXT}|cargo${EXT}\s+(test|build|check|clippy)|go${EXT}\s+(test|build|vet)|make${EXT}\s+(test|check|lint)|bats${EXT}|tsc${EXT}|ruff${EXT}\s+check|shellcheck${EXT}|uv${EXT}\s+run\s[^;&|]*pytest)([^-A-Za-z0-9_]|$)`);
@@ -267,6 +243,8 @@ function blankQuotedSpans(command) {
 function isVerificationCommand(command) {
   return RUNNER.test(blankQuotedSpans(command));
 }
+var LINT_RUNNER = new RegExp(String.raw`^(?:just${EXT}\s+(?:lint|fmt-check)|\S+\s+run\s+lint|cargo${EXT}\s+clippy|go${EXT}\s+vet|make${EXT}\s+lint|ruff|shellcheck)`);
+var BUILD_RUNNER = new RegExp(String.raw`^(?:just${EXT}\s+(?:typecheck|build)|\S+\s+run\s+build|cargo${EXT}\s+(?:build|check)|go${EXT}\s+build|tsc)`);
 
 // opencode/rpc.ts
 var holds = (job) => job.kind !== "shell" || isVerificationCommand(job.command ?? "");

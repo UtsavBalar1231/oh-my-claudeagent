@@ -18,7 +18,7 @@ export const OMCA_TOOLS =
 
 const EDITING_GUIDANCE = [
   "[EDITS] Change an existing file with Edit, which touches only the lines that need it, rather than rewriting it with Write or a shell heredoc. Read the file before you Edit it, so old_string matches its current content.",
-  "[VERIFICATION] Record each build, test, or lint run with evidence_log, including its real exit code. Write .omca/evidence/verification-evidence.json only through that tool, never by hand or through a shell redirect: the TaskCompleted gate reads it as the audit trail.",
+  "[VERIFICATION] OMCA logs a plain build, test, or lint command it recognizes when it finishes. Log any other check with evidence_log and its real exit code: one in a pipe, list or script, a runner OMCA does not recognize, a manual check, or a background run once it ends. Write .omca/evidence/verification-evidence.json only through OMCA, never by hand or through a shell redirect: the TaskCompleted gate reads it as the audit trail.",
 ];
 const ORCHESTRATING_GUIDANCE = [
   "[ANTI-DUPLICATION] Do not duplicate an active delegate's search. Continue non-overlapping work, and build on its delivered findings rather than repeating its search. A background launch acknowledgement is not a result; wait for the actual task notification. Do not poll the child's transcript or send holding messages.",

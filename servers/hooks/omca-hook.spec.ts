@@ -81,21 +81,21 @@ const NOTE =
   "repository's own verification runners (test, lint, build, or typecheck).\"}}";
 
 describe("omca_hook over stdio", () => {
-  test("an entry-shaped PostToolUse call records the verification, and TaskCompleted then blocks", async () => {
+  test("an entry-shaped PostToolUse call logs the verification, and TaskCompleted then lets the task close", async () => {
     const server = startServer(true);
     const sessionId = crypto.randomUUID();
     expect(await server.hook(bashCall(sessionId, "bun test"))).toBe(NOTE);
     const status = JSON.parse(readFileSync(join(server.project, ".omca", "state", "session", `${sessionId}.json`), "utf8"));
-    expect(status.verification).toMatchObject({ command: "bun test", exit_code: 0, evidence_logged: false });
+    expect(status.verification).toMatchObject({ command: "bun test", exit_code: 0, evidence_logged: true });
+    const ledger = JSON.parse(readFileSync(join(server.project, ".omca", "evidence", "verification-evidence.json"), "utf8"));
+    expect(ledger.entries).toEqual([expect.objectContaining({ type: "test", command: "bun test", exit_code: 0, output_snippet: "10 passed", verified_by: "main" })]);
 
-    const completed = JSON.parse(await server.hook({ ...bashCall(sessionId, ""), event: "TaskCompleted", tool_name: "", tool_input: "", tool_response: "" }));
-    expect(completed.decision).toBe("block");
-    expect(completed.reason).toStartWith("You ran `bun test` at ");
+    expect(await server.hook({ ...bashCall(sessionId, ""), event: "TaskCompleted", tool_name: "", tool_input: "", tool_response: "" })).toBe("{}");
 
     const trace = readFileSync(join(server.project, ".omca", "state", "hook-trace.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(trace.map(({ at, ...rest }) => [typeof at === "string" && !Number.isNaN(Date.parse(at)), rest])).toEqual([
       [true, { event: "PostToolUse", session_id: sessionId, agent_id: "", agent_type: "", tool_name: "Bash", output: "context" }],
-      [true, { event: "TaskCompleted", session_id: sessionId, agent_id: "", agent_type: "", tool_name: "", output: "block" }],
+      [true, { event: "TaskCompleted", session_id: sessionId, agent_id: "", agent_type: "", tool_name: "", output: "empty" }],
     ]);
   });
 

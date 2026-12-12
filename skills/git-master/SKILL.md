@@ -43,4 +43,4 @@ The shell cannot answer an editor or credential prompt. For commands that open a
 
 Use `git log -S` for an added or removed string, `git log -G` for changed matching lines, `git blame` for ownership, and `git log --follow -- <path>` for file history. Run bisect only when requested and account for its checkout changes first.
 
-Attach requested PR evidence through the PR upload flow. Do not commit temporary evidence images or repurpose release artifacts. Log any build, test, or lint runs with `evidence_log` and their real exit codes.
+Attach requested PR evidence through the PR upload flow. Do not commit temporary evidence images or repurpose release artifacts.

@@ -1,7 +1,6 @@
 import type { On } from "claude-code";
 import { type Engine, expect, test } from "claude-code/testing";
 import { POOR_OUTPUT } from "../../src/core/report-receipt.ts";
-import { EVIDENCE_LOG_TOOL } from "../../src/core/verification.ts";
 import { world } from "./world.ts";
 
 const HEAD = "[OMCA receipt] What this agent's tool calls did, as OMCA saw them, not as the agent reports: ";
@@ -28,7 +27,7 @@ function call($: Engine, agentId: string | undefined, input: Record<string, unkn
 const report = ($: Engine, agentId: string, text: string, fields: { status?: "completed" | "failed" | "stopped"; subagentType?: string } = {}) =>
   $.agent.report({ agentId, subagentType: fields.subagentType ?? "oh-my-claudeagent:executor", provider: { plugin: "oh-my-claudeagent", tier: "user" }, status: fields.status ?? "completed", text });
 
-test("a report gets a receipt of the files the agent edited, its failed check and the evidence it did not log", async ($, on) => {
+test("a report gets a receipt of the files the agent edited and its failed check, which the recorder logged", async ($, on) => {
   const { answer } = engine(on);
   await call($, "rr1", { tool: "Edit", file_path: "/work/src/parser.ts", old_string: "a", new_string: "b" });
   await call($, "rr1", { tool: "Write", file_path: "/work/src/parser.spec.ts", content: "x" });
@@ -37,16 +36,15 @@ test("a report gets a receipt of the files the agent edited, its failed check an
   await call($, "rr1", { tool: "Bash", command: "bun test src/parser.spec.ts" });
 
   expect(await report($, "rr1", REPORT)).toEqual({
-    text: `${REPORT}\n\n${HEAD}edited 2 files (src/parser.ts, src/parser.spec.ts); last check \`bun test src/parser.spec.ts\` failed with exit code 1, with no evidence logged after it.`,
+    text: `${REPORT}\n\n${HEAD}edited 2 files (src/parser.ts, src/parser.spec.ts); last check \`bun test src/parser.spec.ts\` failed with exit code 1, with evidence logged after it.`,
     review: "off",
   });
 });
 
-test("a passing check with evidence logged after it says both", async ($, on) => {
+test("a passing check counts as logged without an evidence_log call", async ($, on) => {
   const { answer } = engine(on);
   answer(`toolu_${calls + 1}`, { result: { stdout: "12 pass\n", stderr: "", interrupted: false }, text: "12 pass" });
   await call($, "rr2", { tool: "Bash", command: "just test" });
-  await call($, "rr2", { tool: EVIDENCE_LOG_TOOL, evidence_type: "test", command: "just test", exit_code: 0, output_snippet: "12 pass" });
 
   const { text } = (await report($, "rr2", REPORT)) as { text: string };
   expect(text).toBe(`${REPORT}\n\n${HEAD}last check \`just test\` passed, with evidence logged after it.`);

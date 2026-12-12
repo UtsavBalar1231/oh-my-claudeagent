@@ -621,12 +621,12 @@ export const view: TabView = async (host, view) => {
   if (!isRemote(view.kit)) laid = undefined;
   if (ledger === undefined) return [noticeRow(view, { kind: "loading" }, words)];
   if (ledger.error !== null) {
-    const why = "evidence_log refuses to write to it until it parses again, and no verdict can be read from it.";
+    const why = "No verdict can be read from it until it reads again, and OMCA writes only to a ledger that parses.";
     const failure = `${view.g.cross} ${masked(view, ledger.error).text}`;
     return [Text({ color: TONE_KEYS.fail, wrap: "wrap", children: [failure] }), Text({ dimColor: true, wrap: "wrap", children: [why] })];
   }
   if (ledger.entries.length === 0) {
-    const how = "Record a run with an evidence_log call after a build, test or lint.";
+    const how = "OMCA logs plain checks it recognizes; log others with evidence_log.";
     return [noticeRow(view, { kind: "empty" }, words), Text({ dimColor: true, wrap: "wrap", children: [how] })];
   }
   const head = header(view, ledger);

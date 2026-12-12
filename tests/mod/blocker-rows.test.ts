@@ -3,7 +3,6 @@ import { type Engine, expect, test } from "claude-code/testing";
 import { judgeWrite } from "../../src/core/comments.ts";
 import { FORCE_PUSH_REASON, RM_CATASTROPHIC_REASON } from "../../src/core/destructive.ts";
 import { noPassingVerdictReason, noVerdictReason, stayFinalReason } from "../../src/core/refusals.ts";
-import { unloggedReason } from "../../src/core/verification.ts";
 import { INVALID_LEDGER_REASON } from "../../src/core/verification.ts";
 import { PLUGIN, POSIX, SESSION, spreadRows, world } from "./world.ts";
 
@@ -213,16 +212,6 @@ test("a verification group's receipt reads a run whose output reports a hidden f
   expect(await rows(ran("just test | tail -5", { hiddenRunFailure: "other" }))).toEqual([ENGINE_ROW, "  ⎿  ✗ just test | tail -5 · 1 fail"]);
   expect(await rows(ran("just test", {}))).toEqual([ENGINE_ROW, "  ⎿  ✓ just test · 1 fail"]);
   expect(await rows(call("Bash", { command: "just test" }, "Exit code 2\n1 fail", true))).toEqual([ENGINE_ROW, "  ⎿  ✗ just test · exit 2 · 1 fail"]);
-});
-
-test("a held completion whose reason names no task takes the id from the call's input", async ($, on) => {
-  setup(on);
-  await start($);
-  expect((await groupOf($, [held("7", unloggedReason({ command: "just test", at: 1_700_000_000, exit_code: 0, evidence_logged: false }))])).rows).toEqual([
-    ENGINE_ROW,
-    "  ✗  #7 Review the run and record the final verification verdi… · completion held: a verification ran and is not logged",
-    "     log the real result with evidence_log, including a non-zero exit_code if it failed",
-  ]);
 });
 
 test("an unfolded group and a remote surface keep the engine's drawing", async ($, on) => {

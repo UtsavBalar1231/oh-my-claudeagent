@@ -2,7 +2,7 @@ import { toolDetail } from "./mission.ts";
 import { type GroupCall, type ShellReceipt, shellReceipt } from "./receipt.ts";
 import { inputText } from "./tool-input.ts";
 import { oneLine } from "./ui-kit.ts";
-import { EVIDENCE_LOG_TOOL, isVerificationCommand } from "./verification.ts";
+import { EVIDENCE_LOG_TOOL, isVerificationCommand, plainCheckType } from "./verification.ts";
 
 export const POOR_OUTPUT =
   "[POOR AGENT OUTPUT] The agent returned no substantive report. Resume it once with SendMessage and ask for its findings, evidence and limits, without repeating the investigation. The built-in Explore and Plan agents can finish without an ID to resume them by; relaunch one of those. If the next reply is also empty, report the gap and use the available evidence instead of looping.";
@@ -46,7 +46,8 @@ export function seeCall(seen: Seen, call: GroupCall, root: string): Seen {
     return { ...seen, check: { command, state: "background", exitCode: null, summary: "" }, isLogged: false };
   }
   const check = shellReceipt(call);
-  return check === null ? seen : { ...seen, check, isLogged: false };
+  // The server's verification recorder logs a plain check that finished with a known exit code.
+  return check === null ? seen : { ...seen, check, isLogged: check.exitCode !== null && plainCheckType(check.command) !== null };
 }
 
 function filesText(edited: readonly string[]): string {

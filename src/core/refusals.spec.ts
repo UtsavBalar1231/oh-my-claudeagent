@@ -10,7 +10,7 @@ import {
   refusalOf,
   stayFinalReason,
 } from "./refusals.ts";
-import { INVALID_LEDGER_REASON, unloggedReason } from "./verification.ts";
+import { INVALID_LEDGER_REASON } from "./verification.ts";
 
 const wrappers: readonly [string, (reason: string) => string][] = [
   ["a tool.check deny", (reason) => `Error: Permission to use Bash denied by plugins oh-my-claudeagent, cc-plugin-privacy: ${reason}`],
@@ -92,15 +92,6 @@ const cases: readonly [string, string, Refusal][] = [
       taskId: "7",
       title: "completion held: no passing verdict names it",
       remedy: "review the run, then record the verdict with evidence_log",
-    },
-  ],
-  [
-    "unlogged",
-    unloggedReason({ command: "bun test\nbun lint", at: 1_700_000_000, exit_code: 1, evidence_logged: false }),
-    {
-      kind: "verification-unlogged",
-      title: "completion held: a verification ran and is not logged",
-      remedy: "log the real result with evidence_log, including a non-zero exit_code if it failed",
     },
   ],
   ["ledger", INVALID_LEDGER_REASON, { kind: "ledger-invalid", title: "evidence ledger invalid", remedy: "log with the evidence_log tool, not manual file writes" }],

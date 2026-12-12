@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendEvidence, COMMAND_MAX_CHARS, type EvidenceEntry, KEEP_ENTRIES, rotateLedger, SNIPPET_MAX_CHARS, tools, VERIFIED_BY_MAX_CHARS } from "./evidence.ts";
 
@@ -88,19 +88,50 @@ describe("appendEvidence", () => {
     }
     await log(legacy, { command: "c".repeat(2500), output_snippet: "😀".repeat(2500), verified_by: "executor", task_id: "7" });
     const trusted = entries(legacy).at(-1) as EvidenceEntry;
-    expect(await appendEvidence(shared, trusted)).toBe(3);
+    expect(await appendEvidence(shared, trusted)).toEqual({ total: 3, isAppended: true });
     expect(read(ledgerFile(shared))).toBe(read(ledgerFile(legacy)));
   });
 
   test("native record IDs deduplicate under the same append lock without changing existing bytes", async () => {
     const root = project();
     const trusted = { ...entry(1), record_id: "native-retry", origin: "attested", provenance: { adapter: "opencode" } };
-    expect(await appendEvidence(root, trusted)).toBe(1);
+    expect(await appendEvidence(root, trusted)).toEqual({ total: 1, isAppended: true });
     const before = read(ledgerFile(root));
-    expect(await appendEvidence(root, { ...trusted, command: "retry must not replace the original" })).toBe(1);
+    expect(await appendEvidence(root, { ...trusted, command: "retry must not replace the original" })).toEqual({ total: 1, isAppended: false });
     expect(read(ledgerFile(root))).toBe(before);
     await Promise.all(Array.from({ length: 10 }, () => appendEvidence(root, trusted)));
     expect(entries(root)).toHaveLength(1);
+  });
+
+  test("a ledger over its cap moves its oldest entries to the archive before the append", async () => {
+    const root = project();
+    const seeded = Array.from({ length: 1001 }, (_, i) => entry(i));
+    mkdirSync(join(root, ".omca", "evidence"), { recursive: true });
+    writeFileSync(ledgerFile(root), json({ version: 1, entries: seeded }));
+    expect(await appendEvidence(root, entry(9999), undefined, undefined, new Date("2026-10-15T12:00:00Z"))).toEqual({ total: KEEP_ENTRIES + 1, isAppended: true });
+    expect(entries(root)).toEqual([...seeded.slice(-KEEP_ENTRIES), entry(9999)]);
+    expect(JSON.parse(read(archiveFile(root, "202610"))).entries).toEqual(seeded.slice(0, -KEEP_ENTRIES));
+  });
+
+  test("an archive the reader refuses skips the rotation and still appends", async () => {
+    const root = project();
+    mkdirSync(join(root, ".omca", "evidence"), { recursive: true });
+    writeFileSync(ledgerFile(root), json({ version: 1, entries: Array.from({ length: 1001 }, (_, i) => entry(i)) }));
+    writeFileSync(archiveFile(root, "202610"), "not json");
+    const errors = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await appendEvidence(root, entry(9999), undefined, undefined, new Date("2026-10-15T12:00:00Z"))).toEqual({ total: 1002, isAppended: true });
+    } finally {
+      errors.mockRestore();
+    }
+    expect(read(archiveFile(root, "202610"))).toBe("not json");
+  });
+
+  test("a held lock times out after the wait the caller sets", async () => {
+    const root = project();
+    mkdirSync(join(root, ".omca", "evidence"), { recursive: true });
+    writeFileSync(`${ledgerFile(root)}.lock`, `${process.pid} ${Date.now()} held ${hostname()}`);
+    await expect(appendEvidence(root, entry(1), undefined, 50)).rejects.toThrow("timed out after 50 ms");
   });
 
   test("beforeWrite runs under the lock before reading or replacing ledger bytes", async () => {
@@ -528,15 +559,15 @@ describe("through the server", () => {
     expect(existsSync(join(root, ".omca", "state", "session"))).toBe(false);
   });
 
-  test("the run counts as logged once the client reports this agent's evidence_log call, not when the ledger changes", async () => {
+  test("a background run counts as logged once the client reports this agent's evidence_log call, not when the ledger changes", async () => {
     const root = project();
     const callTool = startServer(root, {});
     const sessionId = crypto.randomUUID();
     const statusFile = join(root, ".omca", "state", "session", `${sessionId}.json`);
-    const hook = { event: "PostToolUse", session_id: sessionId, agent_id: "", tool_name: "Bash", tool_input: JSON.stringify({ command: "just test" }) };
+    const hook = { event: "PostToolUse", session_id: sessionId, agent_id: "", tool_name: "Bash", tool_input: JSON.stringify({ command: "just test" }), tool_response: JSON.stringify({ backgroundTaskId: "b1" }) };
     expect(await callTool("omca_hook", hook)).toContain("PostToolUse");
     const recorded = JSON.parse(read(statusFile));
-    expect(recorded.verification).toEqual({ command: "just test", at: recorded.last_hook_at, exit_code: 0, evidence_logged: false });
+    expect(recorded.verification).toEqual({ command: "just test", at: recorded.last_hook_at, exit_code: null, evidence_logged: false });
 
     expect(await callTool("evidence_log", testEvidence)).toBe("Evidence recorded: test (exit 0), 1 total entries");
     expect(JSON.parse(read(statusFile)).verification).toEqual(recorded.verification);

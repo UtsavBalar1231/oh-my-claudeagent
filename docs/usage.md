@@ -142,9 +142,9 @@ checkout's task list, in `.omca/state/tasks/`, with the same run, final-task and
 blocked-task rules as Claude Code's list. Every session in a checkout shares that
 list, so a new session picks up an open run. Stopping is OpenCode's own interrupt;
 the tasks stay. Each worktree has its own list. Only the OMCA coordinator changes the
-list: Build, Plan and child agents can read it. As on Claude Code, the coordinator cannot
-complete a task while its own last test, build or lint command has no `omca_evidence_log`
-after it; `OMCA_DISABLED_HOOKS=task-completed` turns that check off. A coordinator takes a run
+list: Build, Plan and child agents can read it. As on Claude Code, OMCA logs a plain test, build
+or lint shell command it recognizes in the evidence ledger when it finishes, with its exit code and
+the agent that ran it; `OMCA_DISABLED_HOOKS=verification-recorder` turns that off. A coordinator takes a run
 on when it creates, starts or completes one of the run's tasks, or closes one as blocked. Its
 workers are then told that run's name, so their notes land in its notepad, and its continuation
 and prompt footer follow that run until it finishes. A session that has not taken the run on
@@ -259,8 +259,15 @@ can start it.
 
 ### What keeps a session honest
 
-After any build, test, lint or typecheck command, the agent logs the result with
-`evidence_log`. These checks run when a session tries to stop:
+OMCA logs a plain build, test, lint or typecheck command it recognizes when it finishes, the main
+conversation's and each subagent's, in the evidence ledger: its type, the command, the exit code,
+the end of its output with secrets masked, and the agent that ran it. A plain command is one whose
+exit code is the check's own, such as `just test` or `cd web && bun test > out.log`; a check in a
+pipe, a `;` list, the background, a heredoc or a command substitution is not, and neither is a
+runner OMCA does not recognize, such as `python -m pytest` or `npx vitest`. The agent logs
+everything else with `evidence_log`: such a check, a manual check, a run sent to the background
+once it ends, and the final verdict. When OMCA skips a check that names a runner, it tells the
+model so. These checks run when a session tries to stop:
 
 - **Task continuation**: the run still has open tasks, the final task included.
 - **Drift guard**: the last reply claims the work is done while a changed line still holds a
@@ -270,16 +277,15 @@ Each one continues the turn with its reason. A check gives up after five continu
 session and gets its budget back once its condition clears, so a stuck check cannot trap a
 session.
 
-Marking a task complete is also refused while a verification command under an hour old has not
-been logged, and the run's final task cannot close until
+The run's final task cannot close until
 `evidence_log(evidence_type="final_verification", ..., exit_code=0, task_id="<id>")` is logged for
 it. `evidence_log` records the task's run and list with the verdict, so a verdict for task `#3` of
 one list never closes task `#3` of another.
 
 A test, build or type-check run whose output reports a failure while its exit code is another
 program's, as after `| tail`, is not a pass. Claude Code marks such a Bash result, and OMCA then
-records the run with no exit code, draws it as failed in the check row and the receipt, and tells
-the model to run it again for its real exit code before logging evidence. Nothing is refused on it.
+records the run with no exit code and logs nothing for it, draws it as failed in the check row and
+the receipt, and tells the model to run it again for its real exit code. Nothing is refused on it.
 
 ### Hand off a long session
 
@@ -307,7 +313,8 @@ On Claude Code, a subagent's report reaches the conversation that started it wit
 the agent's tool calls do, so the model can check the agent's account against it: the files it
 edited, its last verification command and exit code, and whether evidence was logged after that
 check, as in ``[OMCA receipt] … edited 2 files (src/a.ts, src/b.ts); last check `just test` failed
-with exit code 1, with no evidence logged after it.`` An agent that edited nothing and ran no
+with exit code 1, with evidence logged after it.`` A plain check that finished counts as logged,
+since OMCA logged it; any other check counts once the agent logs it. An agent that edited nothing and ran no
 check gets no line. A report that is empty or stops at its opening gets advice to resume the agent
 once. `OMCA_DISABLED_HOOKS=report-receipts` turns the receipt off.
 
@@ -320,9 +327,9 @@ the work happens:
 
 - **The turn line.** The dim line that closes each main turn (`✻ Cooked for 21s`) also carries the
   turn's input and output tokens, its cost on an account billed by the token, and a receipt for a
-  verification command the turn ran: `✓ just test logged`, or `! just test not logged` when no
-  evidence was logged after it. While background agents are still working it names them in
-  their colors, as in `Waiting for executor, architect`. As the window narrows the line drops the
+  verification command the turn ran: `✓ just test logged`, or `! just test not logged` for a run
+  OMCA could not log, such as one still in the background. While background agents are still
+  working it names them in their colors, as in `Waiting for executor, architect`. As the window narrows the line drops the
   clock, then the cost, then the tokens; the receipt stays.
 - **An agent's launch.** The row of a single Agent call shows the agent's icon and name in its
   color and its task, with `background` flush right when it runs on its own, in place of
@@ -364,8 +371,8 @@ the work happens:
     refused.
   - `#<id> <subject> · stays the run's final task` or `· final task has no logged verdict` when
     the final-task guard refuses to delete, block or unmark it.
-  - `#<id> <subject> · completion held: no passing verdict names it`, or `· completion held: a
-    verification ran and is not logged`, when a task's completion is held. A folded group draws
+  - `#<id> <subject> · completion held: no passing verdict names it` when a final task's
+    completion is held. A folded group draws
     this row under the `TaskUpdate` call, where Claude Code draws nothing.
   - `evidence ledger invalid` when the ledger cannot be read.
   - `OMCA comment check held this write · <first quoted comment>` when the comment check refuses
@@ -447,8 +454,11 @@ Two pages have no digit key. `/omca stats` and `/omca doctor` open them, the tab
 one shown after the tabs, and a digit goes back to a tab:
 
 - **Stats**: runs per agent type, the evidence rate of executor and build-fixer, the agents that
-  run checks, tokens per finished delegation, and the cost by agent as Claude Code estimates it,
-  across the project's recorded sessions. Runs for which Claude Code reported no cost are counted
+  run checks, how often their work held, tokens per finished delegation, and the cost by agent as
+  Claude Code estimates it, across the project's recorded sessions. The `held` column is the share
+  of an agent's finished delegations that ran at least one check, whose last check passed and whose
+  task was not reopened afterwards (moved from completed back to in progress); it reads `n/a` where no delegation ran a check,
+  and records from before the column existed are left out of the share. Runs for which Claude Code reported no cost are counted
   as excluded rather than estimated. `r` reloads the records.
 - **Doctor**: the checks described below.
 

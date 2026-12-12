@@ -70,19 +70,19 @@ describe("hook stamp", () => {
       session_id: sessionId,
       last_hook_at: NOW_S + 2,
       runs: [],
-      verification: { command: "just test", at: NOW_S + 2, exit_code: 0, evidence_logged: false },
+      verification: { command: "just test", at: NOW_S + 2, exit_code: 0, evidence_logged: true },
     });
   });
 
-  test("a ledger written after the verification leaves evidence_logged false on the next stamp", async () => {
+  test("a ledger written after a background run leaves evidence_logged false on the next stamp", async () => {
     const root = project();
     const sessionId = crypto.randomUUID();
-    await dispatch({ event: "PostToolUse", session_id: sessionId, tool_name: "Bash", tool_input: { command: "just test" } }, root, NOW);
+    await dispatch({ event: "PostToolUse", session_id: sessionId, tool_name: "Bash", tool_input: { command: "just test" }, tool_response: { backgroundTaskId: "b1" } }, root, NOW);
     mkdirSync(dirname(ledgerPath(root)), { recursive: true });
     writeFileSync(ledgerPath(root), '{"entries":[]}');
     utimesSync(ledgerPath(root), NOW_S + 3, NOW_S + 3);
     await stop(root, sessionId, NOW + STAMP_INTERVAL_MS);
-    expect(status(root, sessionId).verification).toEqual({ command: "just test", at: NOW_S, exit_code: 0, evidence_logged: false });
+    expect(status(root, sessionId).verification).toEqual({ command: "just test", at: NOW_S, exit_code: null, evidence_logged: false });
   });
 
   test("a subagent's verification never reaches the status file", async () => {
