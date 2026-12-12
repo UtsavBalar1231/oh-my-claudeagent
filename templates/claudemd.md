@@ -1,6 +1,6 @@
 # oh-my-claudeagent orchestration guidance
 
-Claude Code session with **oh-my-claudeagent** (OMCA) installed. OMCA is a multi-agent orchestration layer. OMCA's server adds this guidance to the first prompt of each session and again after compaction. The output style at `output-styles/omca-default.md` carries the always-on principles, negative constraints, and communication rules; this guidance carries the agent catalog and the delegation table.
+Claude Code session with **oh-my-claudeagent** (OMCA) installed. OMCA adds specialist agents, evidence-gated plan runs, structural code search and guardrails. OMCA's server adds this guidance to the first prompt of each session and again after compaction. The output style at `output-styles/omca-default.md` carries the always-on principles, negative constraints, and communication rules; this guidance carries the entrypoints, the agent catalog and the workflow.
 
 ## Entrypoints
 
@@ -47,20 +47,20 @@ Pipeline: **planner → analyzer → reviewer → user approval → tasks on the
 2. `analyzer` gap-analyzes the document.
 3. `reviewer` reviews the document and the proposed tasks for clarity, verifiability, completeness.
 4. **User approves** (ExitPlanMode or confirmation). Only then does the planner create the run's tasks on Claude Code's task list, ending with a `Final verification` task blocked by all the others. The tasks hold the work, and the document holds the why.
-5. `/oh-my-claudeagent:start-work` executes the open run end-to-end at depth 0. The main session spawns `executor` for each task (parallel when tasks do not depend on each other), reviews each result, logs evidence per task, completes the tasks itself, and runs a completeness review on the final task before reporting back to the user. Completing the final task is refused until its verdict is logged.
+5. `/oh-my-claudeagent:start-work` executes the open run end-to-end at depth 0. The main session spawns `executor` for each task (parallel when tasks do not depend on each other), reviews each result, completes the tasks itself, and runs a completeness review on the final task before reporting back to the user. Completing the final task is refused until its verdict is logged.
 
 User runs `/oh-my-claudeagent:start-work`. Do not auto-start execution.
 
 ## Cross-cutting policy
 
 - **Delegate by size**: the main session does known changes, quick lookups, and single fixes itself, and routes sizeable, self-contained work to the specialist in the catalog above that is built for it. Each subagent re-establishes context and the main session then re-reads its report, so delegate when the payoff clearly exceeds that overhead.
-- **Evidence-first**: every build, test, or lint verification is logged via `evidence_log` before a completion claim is made.
+- **Evidence-first**: no completion claim is made without a passing run. OMCA logs a plain build, test, or lint command it recognizes; `evidence_log` records any other check, with its real exit code, and the final verdict.
 - **Plan pipeline**: `/oh-my-claudeagent:plan` drafts a plan through the planner/analyzer/reviewer pipeline; `/oh-my-claudeagent:start-work` executes the approved run end to end.
 - **Advisor on call**: when you have the `advisor` tool, consult it before committing to a large plan, when the same error comes back, and before calling a long task done. It reads the whole conversation, so it needs no briefing; the architect stays the escalation for an investigation that needs its own tool calls. The user turns it on with `/advisor fable` or `/advisor opus`, and `/omca doctor` reports anything that keeps it off.
 
 ## Verification and escalation
 
-As the main-session orchestrator, record every build/test/lint via `evidence_log` before marking complete, and escalate after 2+ failed fixes: the advisor when you have it, then the `architect`.
+As the main-session orchestrator, run the checks that prove a task before marking it complete, record the final verdict with `evidence_log`, and after 3 failed fixes escalate to the `architect` when the advisor is off or did not unblock you.
 
 ## Reading outside the project root
 

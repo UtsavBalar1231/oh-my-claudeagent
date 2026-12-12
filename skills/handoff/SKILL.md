@@ -1,12 +1,6 @@
 ---
 name: handoff
 description: Write a self-contained context summary that a new session can continue from.
-when_to_use: |
-  Use when:
-  - Context window is getting long or session quality is degrading
-  - Approaching context window capacity
-  - User says "handoff", "context is long", or "start fresh"
-  - Switching to a new Claude Code session mid-task
 user-invocable: true
 disable-model-invocation: true
 shell: bash

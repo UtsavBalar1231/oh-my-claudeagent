@@ -129,6 +129,7 @@
               "event": "PostToolUseFailure",
               "session_id": "${session_id}",
               "agent_id": "${agent_id}",
+              "agent_type": "${agent_type}",
               "tool_name": "${tool_name}",
               "tool_input": "${tool_input}",
               "error": "${error}",
@@ -171,7 +172,6 @@
             "input": {
               "event": "TaskCompleted",
               "session_id": "${session_id}",
-              "agent_id": "${agent_id}",
               "task_id": "${task_id}"
             }
           }

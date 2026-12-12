@@ -312,7 +312,7 @@ Update the document you wrote in Step 1.6 in place, at `<plans-dir>/<name>.md`, 
 - Task descriptions in imperative mood, present tense: "make the parser reject empty input", not "this change makes the parser reject empty input".
 - Sentence case for headings.
 - Every reason given under why carries something falsifiable: a version, a path, a link, or a number.
-- Split a task whose instruction runs past two lines. If it does not fit in two lines, it is two tasks or it is padded.
+- Give each task one instruction, stated in its subject. A task that needs two instructions is two tasks; the description carries what the one instruction needs.
 - No em dashes or en dashes in prose. Use a period, comma, colon, or parentheses.
 
 For a wording call the five rules do not cover, delete the phrase or replace it with a fact. The recurring offenders are trailing "-ing" justification clauses, adjective triples, "not just X but Y", puffery ("comprehensive", "robust", "seamless"), copula avoidance ("serves as", "represents"), and vague attribution ("best practices suggest").
@@ -482,8 +482,6 @@ On reaching the User Confirmation Gate (below), record the gate state: `notepad_
 - Write to `<plans-dir>/<name>.md`
 - No ExitPlanMode
 - Still run the User Confirmation Gate before creating the tasks
-
-When `/oh-my-claudeagent:plan` invoked you, follow its ExitPlanMode order.
 
 ### MCP tool reference
 - **`notepad_write`**: Audit breadcrumbs or question-relay fallback only
