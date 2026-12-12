@@ -70,11 +70,11 @@ describe("hooks.json against the registry", () => {
   const READS: Record<string, readonly string[]> = {
     PreToolUse: ["tool_name", "tool_input"],
     PostToolUse: ["agent_id", "agent_type", "tool_name", "tool_input", "tool_response"],
-    PostToolUseFailure: ["agent_id", "tool_name", "tool_input", "error", "duration_ms"],
+    PostToolUseFailure: ["agent_id", "agent_type", "tool_name", "tool_input", "error", "duration_ms"],
     UserPromptSubmit: ["agent_id", "prompt"],
     UserPromptExpansion: ["command_name"],
     SubagentStart: ["agent_type"],
-    TaskCompleted: ["agent_id", "task_id"],
+    TaskCompleted: ["task_id"],
     Stop: ["transcript_path", "stop_hook_active", "last_assistant_message", "background_tasks"],
     SessionStart: ["source", "agent_id"],
   };

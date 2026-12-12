@@ -2,7 +2,7 @@
 
 This page describes the formats OMCA reads and writes across sessions: plan documents, the task metadata it reads from Claude Code's task list, the evidence ledger and notepads. Each section ends with a worked example.
 
-The ledger and the notepads are written only by the `omca` server's tools (`evidence_log`, `notepad_write`, `notepad_compact`). Every write replaces the whole file atomically under a lock file beside it, so a reader never sees a half-written file. No hook stops a direct edit, and a file edited into an unreadable shape stops the gates that read it. A plan document is the exception: you or the model write it, and OMCA never reads it. The tasks belong to Claude Code, which writes them; OMCA only reads them.
+The ledger and the notepads are written only by the `omca` server's tools (`evidence_log`, `notepad_write`, `notepad_compact`) and its verification recorder, which logs each check run it sees. Every write replaces the whole file atomically under a lock file beside it, so a reader never sees a half-written file. No hook stops a direct edit, and a file edited into an unreadable shape stops the gates that read it. A plan document is the exception: you or the model write it, and OMCA never reads it. The tasks belong to Claude Code, which writes them; OMCA only reads them.
 
 One JSON Schema (draft 2020-12) describes the ledger:
 
@@ -90,7 +90,7 @@ A task given up on states why:
 
 ## Evidence ledger
 
-The ledger is `.omca/evidence/verification-evidence.json`. Only `evidence_log` writes it. It is append-only and never cleared automatically. Its schema is [`evidence-ledger.v1.schema.json`](schemas/evidence-ledger.v1.schema.json).
+The ledger is `.omca/evidence/verification-evidence.json`. Two writers append to it through the same locked writer: the verification recorder, which logs a plain check it recognizes when it finishes, and `evidence_log`, which records final verdicts and every check the recorder does not log. It is append-only and never cleared automatically. Its schema is [`evidence-ledger.v1.schema.json`](schemas/evidence-ledger.v1.schema.json).
 
 ### Document
 
@@ -118,6 +118,10 @@ The writer keeps any other top-level key it finds and writes `version` first.
 
 Lengths are counted in characters, not bytes. `evidence_log` rejects an unknown `type` and a non-integer `exit_code`.
 
+A plain check is one line whose last `&&` segment starts with a runner the recorder knows, such as `just test`, `bun test`, `pytest` or `tsc`, with no pipe, `;`, `||`, background `&`, heredoc, `$(` or backticks, and not a form that runs nothing such as `--version`, `--help`, `--collect-only`, `--no-run` or `--list`; output redirection to a file is allowed. Only such a command's exit code is the check's own. For any other command that names a runner the recorder writes nothing and tells the model to run the check plainly or log it with `evidence_log`. A runner the recorder does not know, such as `python -m pytest`, `npx vitest` or `mvn test`, or one behind an environment assignment or a wrapper such as `timeout`, is not logged either.
+
+An entry the recorder writes has `type` `test`, `lint` or `build` from the last runner (a typecheck such as `tsc` or `just typecheck` is a `build`, and a runner that checks everything, such as `just ci`, is a `test`), the line of the command that ran the check cut to 200 characters, the exit code, the last 2,000 characters of the output (the error text on a failure) with secrets masked, and `verified_by` set to the subagent's type or `main` for the main conversation. It has no `tree`. A command still running in the background has no exit code yet, and neither has an interrupted one, so the recorder writes nothing for them. The recorder waits at most 3 seconds for the ledger lock. The OpenCode adapter writes the same entries from its tool hook, with `verified_by` set to the agent, `origin: "observed"` and a `provenance` object, and skips the plan agent's runs. `OMCA_DISABLED_HOOKS=verification-recorder` turns the recorder off in both.
+
 ### Reading
 
 One reader parses every ledger. It refuses text that is not JSON, not an object, whose `entries` is present and not a list, or whose `version` is present and not 1. It returns the well-formed entries in file order and skips the rest. An entry is well-formed when `type` is a known type, `command` is a string, `exit_code` is a number and `timestamp` parses as a date. A missing `output_snippet` reads as empty. A skipped entry stays in the file, because the writer preserves every entry it reads.
@@ -126,7 +130,7 @@ One reader parses every ledger. It refuses text that is not JSON, not an object,
 
 ### Rotation
 
-When the server starts, and in OpenCode before each `omca_evidence_log` append, the live ledger is checked. If the file is over 1 MiB or holds more than 1,000 entries, all but the newest 500 entries move to `verification-evidence.<yyyymm>.json` in the same directory, named for the current UTC month. The archive is written first, so a crash duplicates entries and never loses one. An archive has the same format as the ledger, with `version` first, and a month's later rotations append to it. The gates and `evidence_read` read the live file only.
+When the server starts, and before every append, the live ledger is checked. If the file is over 1 MiB or holds more than 1,000 entries, all but the newest 500 entries move to `verification-evidence.<yyyymm>.json` in the same directory, named for the current UTC month. The archive is written first, so a crash duplicates entries and never loses one. An archive has the same format as the ledger, with `version` first, and a month's later rotations append to it. The gates and `evidence_read` read the live file only.
 
 ### What the gates accept
 

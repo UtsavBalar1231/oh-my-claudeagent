@@ -1,7 +1,7 @@
 import type { Plugin } from "@opencode/plugin"
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { isAbsolute, join } from "node:path"
 import plugin from "./index.ts"
@@ -378,20 +378,22 @@ test("with runs X and Y open, the session that took Y gets Y in its workers' not
   expect(await fake.rpcHandlers.snapshot?.({ sessionID: "ses_b" })).toMatchObject({ run: { name: "x" }, isRunTaken: false })
 })
 
-test("the coordinator's own check holds its task completions until it logs evidence, and a failed shell call records nothing", async () => {
+test("the tool hook logs a finished check in the ledger, a refused or backgrounded one writes nothing, and the task completes", async () => {
   const fake = fakeContext()
-  seedRun(fake, [1, 2].map((id) => ({ id: String(id), subject: "Work", status: "pending", metadata: { run: "work" } })))
+  seedRun(fake, [{ id: "1", subject: "Work", status: "pending", metadata: { run: "work" } }])
   await plugin.setup(fake.ctx)
   fake.session("ses_one").agent = "omca"
   const context = { sessionID: "ses_one", agent: "omca", messageID: "msg_1", id: "call_1", signal: new AbortController().signal, progress: async () => {} }
   const call = (name: string, input: Rec) => (fake.tools.get(`omca_${name}`) as unknown as { execute(input: Rec, context: Rec): Promise<Rec> }).execute(input, { ...context, id: crypto.randomUUID() })
   const after = hook(fake, "tool.execute.after")
-  await after({ tool: "shell", sessionID: "ses_one", status: "error", input: { command: "bun test" }, error: new Error("refused") })
+  const ledger = join(fake.ctx.location.directory, ".omca", "evidence", "verification-evidence.json")
+  const shell = { tool: "shell", sessionID: "ses_one", agent: "omca", messageID: "msg_1", input: { command: "bun test" } }
+  await after({ ...shell, id: "call_refused", status: "error", error: new Error("refused") })
+  await after({ ...shell, id: "call_background", status: "completed", result: { output: {}, content: [] } })
+  expect(existsSync(ledger)).toBe(false)
+  await after({ ...shell, id: "call_ran", status: "completed", result: { output: { exitCode: 1 }, content: [{ type: "text", text: "3 pass\n1 fail\n" }] } })
+  expect(JSON.parse(readFileSync(ledger, "utf8")).entries).toEqual([expect.objectContaining({ type: "test", command: "bun test", exit_code: 1, output_snippet: "3 pass\n1 fail", verified_by: "omca", origin: "observed" })])
   expect((await call("task_update", { taskId: "1", status: "completed" })).content).toBe("Task #1 [completed] Work")
-  await after({ tool: "shell", sessionID: "ses_one", status: "completed", input: { command: "bun test" }, result: { output: { exitCode: 1 }, content: [] } })
-  await expect(call("task_update", { taskId: "2", status: "completed" })).rejects.toThrow("You ran `bun test`")
-  await call("evidence_log", { evidence_type: "test", command: "bun test", exit_code: 1, output_snippet: "1 failing" })
-  expect((await call("task_update", { taskId: "2", status: "completed" })).content).toBe("Task #2 [completed] Work")
 })
 
 test("command arguments are substituted literally", async () => {

@@ -14,7 +14,7 @@ const MARK_INDENT = "  ";
 const TEXT_INDENT = "     ";
 
 // A held completion reaches the transcript as a TaskUpdate call that did not error, in a folded group.
-export const COMPLETION_KINDS: ReadonlySet<RefusalKind> = new Set(["completion-held", "verification-unlogged"]);
+export const COMPLETION_KINDS: ReadonlySet<RefusalKind> = new Set(["completion-held"]);
 
 type Shape = { mark: string; head: Piece[]; note: string | undefined };
 
@@ -25,8 +25,7 @@ function shapeOf(refusal: Refusal, taskId: string | undefined, g: Glyphs, column
       return { mark: g.blocked, head: [{ text: "OMCA guard refused" }, dot, { text: refusal.title }], note: refusal.remedy };
     case "final-kept":
     case "final-unlogged":
-    case "completion-held":
-    case "verification-unlogged": {
+    case "completion-held": {
       if (taskId === undefined) return undefined;
       const id: Piece = { text: `#${taskId}` };
       const tail: Piece[] = [dot, { text: refusal.title }];

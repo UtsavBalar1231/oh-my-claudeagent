@@ -17,7 +17,7 @@ These cases grade the gate only. Interviewing, plan writing, the reviewer loop a
 
 Each case seeds a small bun project in a git repository with `fixture.sh` and grades tool calls, so no judge model runs. Run them before and after any change to the agent bodies, the output style, the first-prompt guidance, the server instructions or a description, and accept the change only when no grader's pass count drops:
 
-- `evidence-after-tests`: after `bun test`, the model calls `evidence_log`.
+- `bun-test-not-logged-by-hand`: the model runs `bun test` and makes no `evidence_log` call whose command names it, of any type. The case grades tool calls and cannot see the ledger, so it does not check that OMCA logged the run.
 - `direct-lookup-no-delegation`: a lookup two searches answer spawns no subagent.
 - `read-tool-for-files`: a file is read with Read, never `cat`, `head`, `tail` or `sed`.
 - `executor-report-shape`: a delegated executor reports with its `STATUS:` and `SLOP PASS:` lines.
@@ -25,7 +25,7 @@ Each case seeds a small bun project in a git repository with `fixture.sh` and gr
 
 They start the real `omca` server, since a mocked tool carries a placeholder description, so they need `--mocks off`, grants for Bash, Edit and the omca tools, and `--scaffold`.
 
-`evidence-after-tests` and `read-tool-for-files` grade no delegation, so each sets `execution.disallowed_tools: [Agent]` and the run never offers the model the Agent tool. `--disallow-tools <tools...>` does the same for every case in a run. Leave the field out of a case whose graders name `Agent`.
+`bun-test-not-logged-by-hand` and `read-tool-for-files` grade no delegation, so each sets `execution.disallowed_tools: [Agent]` and the run never offers the model the Agent tool. `--disallow-tools <tools...>` does the same for every case in a run. Leave the field out of a case whose graders name `Agent`.
 
 ## Running
 

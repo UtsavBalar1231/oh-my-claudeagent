@@ -4,7 +4,7 @@ import { firstLine, lastLine, toolDetail } from "../src/core/mission.ts";
 import { type ShellReceipt, shellReceipt } from "../src/core/receipt.ts";
 import { field, inputText, isRecord } from "../src/core/tool-input.ts";
 import { fitEnd, glyphs, oneLine } from "../src/core/ui-kit.ts";
-import { EVIDENCE_LOG_TOOL, isVerificationCommand } from "../src/core/verification.ts";
+import { EVIDENCE_LOG_TOOL, isVerificationCommand, plainCheckType } from "../src/core/verification.ts";
 import { redact } from "../src/core/visual.ts";
 import { DESCRIPTION_CELLS } from "./agent-rows.ts";
 import type { Features } from "./dispatch.ts";
@@ -393,12 +393,15 @@ export const agentsTracker: Features = {
           output: isErrored ? result.text : result.result,
         });
         const exit = checkExit(receipt, isErrored);
+        // The server's verification recorder logs a plain check that finished with a known exit code.
+        const isLogged = receipt !== null && receipt.exitCode !== null && plainCheckType(receipt.command) !== null;
         if (exit !== null) {
           await edit(host, agentId, (row) => ({
             ...row,
             checksRun: (row.checksRun ?? 0) + 1,
             checksFailed: (row.checksFailed ?? 0) + (exit === 0 ? 0 : 1),
             lastCheckExit: exit,
+            ...(isLogged && { evidenceLogged: true }),
           }));
         }
       }

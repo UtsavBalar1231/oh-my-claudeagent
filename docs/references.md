@@ -133,7 +133,7 @@ front.
 
 | Tool | Purpose |
 | --- | --- |
-| `evidence_log` | Record a build, test, lint, manual or `final_verification` result with its real exit code |
+| `evidence_log` | Record a `final_verification` verdict, or a check OMCA did not log (one in a pipe, list or script, an unrecognized runner, a manual check, a background run once it ends), with its real exit code. OMCA logs a plain check it recognizes itself |
 | `evidence_read` | Read the newest 20 logged entries, oldest first (`limit` sets another count, 0 reads all), under a `[showing N of M entries: pass limit=0 for all]` header when it cuts. Refuses a ledger it cannot parse |
 | `notepad_write` | Append to a plan notepad section: `learnings`, `issues`, `decisions` or `problems` |
 | `notepad_read`, `notepad_list` | Read a section, or list plans and sections. A read past 40,000 characters returns the newest content under a `[TRUNCATED: older entries omitted: read one section or run notepad_compact]` header |
@@ -200,10 +200,10 @@ rejects every `model.*` call, `http.fetch` and `store.*`.
 | `UserPromptExpansion` | any | `guidance`, `slash-mode-detector` |
 | `SubagentStart` | any | `subagent-context`: protocol, date, output contract for each subagent, and the run context once the session has started or closed a task |
 | `PreToolUse` | `Write`, `Edit`, `TaskUpdate`, `SubagentHandback` | `final-task-guard` (on `TaskUpdate`), `comment-gate`, `empty-task-response` (on `SubagentHandback`). A failed or slow call lets the tool run (`onFailure: "continue"`), in Code Mode too |
-| `PostToolUse` | `Read`, `Write`, `Edit`, `Bash`, `PowerShell`, `TaskCreate`, `TaskUpdate`, `evidence_log` | `verification-recorder`, `context-injector`, `task-touch` |
-| `PostToolUseFailure` | any | `failure-recovery`: advice on a failed call, and a stuck-loop note from a tool's third failure in five minutes; `verification-recorder`, for a verification that ran and exited non-zero |
+| `PostToolUse` | `Read`, `Write`, `Edit`, `Bash`, `PowerShell`, `TaskCreate`, `TaskUpdate`, `evidence_log` | `verification-recorder` (logs a plain build, test, lint or typecheck command that finished in the evidence ledger, and tells the model when it skips one that names a runner), `context-injector`, `task-touch` |
+| `PostToolUseFailure` | any | `failure-recovery`: advice on a failed call, and a stuck-loop note from a tool's third failure in five minutes; `verification-recorder`, which logs a plain check that ran and exited non-zero |
 | `Stop` | any | `stop-gates`: task continuation (open tasks of a run, paused while a subagent, Monitor or one-shot scheduled wake-up is pending), drift guard, in that order |
-| `TaskCompleted` | any | `task-completed`: refuses to complete a task while the completing agent's own recent verification has no `evidence_log` call from that agent after it, and a run's final task until its `final_verification` is logged |
+| `TaskCompleted` | any | `task-completed`: refuses to complete a run's final task until its `final_verification` is logged |
 
 Each stop gate continues the turn at most five times in a session and gets that budget back once
 its condition clears. OMCA requires the task tools and sets `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` at session start when
@@ -242,8 +242,8 @@ session. `all` or `*` turns off every one. Set it in the environment Claude Code
 | `task-continuation`, `drift-guard` | One stop gate. `task-continuation` also turns off the OpenCode adapter's continuation of a run when its session would go idle |
 | `final-verification` | The final task's refusals: completing it without a passing verdict, and marking it blocked, deleting it or unmarking it without any verdict |
 | `final-task-guard` | The refusals on updates that mark the final task blocked, delete it or unmark it, leaving the completion check on |
-| `task-completed` | The task completion check, on Claude Code and OpenCode |
-| `verification-recorder` | Recording each agent's verification commands and its own `evidence_log` calls, which the turn line, the Stats page and the task check read; on OpenCode, the coordinator's |
+| `task-completed` | The Claude Code `TaskCompleted` hook, which holds a run's final task until its verdict is logged |
+| `verification-recorder` | Logging each finished plain build, test, lint or typecheck command in the evidence ledger, on Claude Code and OpenCode, and recording each agent's last run, which the turn line and the Stats page read |
 | `context-injector` | `AGENTS.md`, `README.md` and rule injection when a file is read or edited |
 | `comment-gate` | The comment check on writes |
 | `delegation-guard` | The OpenCode adapter's refusal of a delegation prompt that runs words together |
@@ -336,7 +336,7 @@ OMCA keeps its state in the project's `.omca/` directory, which it gitignores ex
 
 | Path | Written by | Holds |
 | --- | --- | --- |
-| `.omca/evidence/verification-evidence.json` | `evidence_log` | The append-only evidence log. Older entries move to a monthly archive file when it grows past 1 MiB or 1,000 entries |
+| `.omca/evidence/verification-evidence.json` | the verification recorder, `evidence_log` | The append-only evidence log. Older entries move to a monthly archive file when it grows past 1 MiB or 1,000 entries |
 | `.omca/notepads/<plan>/<section>.md` | `notepad_write`, `notepad_compact` | Plan notepads |
 | `.omca/state/session/<session id>.json` | the server | The last hook call, the main conversation's last verification command with whether it logged evidence for it, and `runs`, the names of the runs the session took on |
 | `.omca/state/mod/<session id>.json` | the mod | Proof the mod ran this session, its options, the task list it uses (`task_list`) and the list the mod named for it (`own_task_list`, null while it only used a list someone set). `health_check` and the first-prompt notice read it from any worktree of the repository, and the server counts only a marker written since it started. The server finds the session's task list through it, and a resumed session takes its list back from it |

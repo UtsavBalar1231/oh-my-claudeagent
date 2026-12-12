@@ -14,10 +14,9 @@ import type { ToolContext as SharedContext } from "../servers/progress.ts";
 import { argReader, isoTimestamp } from "../servers/tools/args.ts";
 import { tools as astTools } from "../servers/tools/ast.ts";
 import { workingTreeStamp } from "../servers/tree-stamp.ts";
-import { appendEvidence, COMMAND_MAX_CHARS, rotateLedger, SNIPPET_MAX_CHARS, TASK_ID_MAX_CHARS, tools as evidenceTools, VERIFIED_BY_MAX_CHARS } from "../servers/tools/evidence.ts";
+import { appendEvidence, COMMAND_MAX_CHARS, SNIPPET_MAX_CHARS, TASK_ID_MAX_CHARS, tools as evidenceTools, VERIFIED_BY_MAX_CHARS } from "../servers/tools/evidence.ts";
 import { tools as filesystemTools } from "../servers/tools/filesystem.ts";
 import { appendNotepad, compactNotepad, formatNotepadList, type NotepadListing, tools as notepadTools } from "../servers/tools/notepad.ts";
-import type { Checks } from "./checks.ts";
 import { canonicalPath, checkPath, ownedPath, requestScope, type RequestScope, within } from "./permissions.ts";
 import { currentRun, readSnapshot, readTaskFiles, TASKS_DIR } from "./state.ts";
 import { createTask, TASK_STATUSES, tasksLock, updateTask } from "./tasks.ts";
@@ -55,7 +54,7 @@ function schema(tool: Tool): Tool["inputSchema"] {
 }
 
 function description(tool: Tool): string {
-  if (tool.name === "evidence_log") return "Record an attested command result with its real integer exit code. This is historical evidence, not a native execution receipt or verified completion. final_verification is a run's verdict and names the run's final task with task_id; that task cannot complete until a passing verdict names it.";
+  if (tool.name === "evidence_log") return "Record a final verdict, or a check OMCA did not log, with its real integer exit code. OMCA logs a plain test, build or lint shell command it recognizes when it finishes; log here a check in a pipe, list or script, a runner OMCA does not recognize, a manual check, or a background run once it ends. This is historical evidence, not a native execution receipt or verified completion. final_verification is a run's verdict and names the run's final task with task_id; that task cannot complete until a passing verdict names it.";
   if (tool.name === "file_read") return "Read a regular text file with line numbers and paging, subject to native read and external_directory permissions and the sensitive/network-path denylist. Other agents' calls also require edit permission for a checkout-local audit entry; reads by Plan and the read-only specialists create no files.";
   if (["ast_search", "ast_find_rule", "ast_replace"].includes(tool.name)) {
     const operation = tool.name === "ast_search" ? "Find code by syntax pattern, not text or regular expression. Use $VAR for one AST node and $$$ for several."
@@ -99,14 +98,9 @@ async function evidenceLog(args: Record<string, unknown>, scope: RequestScope, c
   await scope.current();
   const recordID = createHash("sha256").update(JSON.stringify([context.sessionID, context.messageID, context.id])).digest("hex");
   const tree = await workingTreeStamp(scope.root);
-  // OpenCode never starts the omca server, whose start-up rotation keeps the ledger under its cap.
   ownedPath(scope.root, path);
-  try {
-    await rotateLedger(scope.root);
-  } catch (error) {
-    console.error("omca: the evidence ledger was not rotated; the entry is still logged", error);
-  }
-  const total = await appendEvidence(scope.root, {
+  // OpenCode never starts the omca server, so the append's own rotation keeps the ledger under its cap.
+  const { total } = await appendEvidence(scope.root, {
     type, command, exit_code: exitCode, output_snippet: output, timestamp: isoTimestamp(),
     ...(verifiedBy && { verified_by: verifiedBy }), ...(taskId && { task_id: taskId }), ...stamp, ...(tree !== null && { tree }),
     origin: "attested", record_id: recordID,
@@ -188,7 +182,7 @@ async function astPaths(args: Record<string, unknown>, scope: RequestScope, writ
   return checked;
 }
 
-export async function registerTools(ctx: Plugin.Context, changed: (sessionID: string) => Promise<void>, touched: (sessionID: string, root: string, run: string) => Promise<void>, checks: Checks): Promise<void> {
+export async function registerTools(ctx: Plugin.Context, changed: (sessionID: string) => Promise<void>, touched: (sessionID: string, root: string, run: string) => Promise<void>): Promise<void> {
   const previews = new Map<string, string>();
   const descriptors: Tool[] = [...evidenceTools, ...notepadTools, ...astTools, ...filesystemTools];
   const definitions: Info[] = descriptors.map((tool): Info => ({
@@ -212,10 +206,7 @@ export async function registerTools(ctx: Plugin.Context, changed: (sessionID: st
       };
       let content: string;
       try {
-        if (tool.name === "evidence_log") {
-          content = await evidenceLog(args, scope, context);
-          checks.logged(context.sessionID);
-        }
+        if (tool.name === "evidence_log") content = await evidenceLog(args, scope, context);
         else if (tool.name === "evidence_read") {
           await scope.paths("read", [join(scope.root, LEDGER)], true);
           content = await tool.call(args, shared);
@@ -377,8 +368,6 @@ export async function registerTools(ctx: Plugin.Context, changed: (sessionID: st
           ...(addBlockedBy !== undefined && { addBlockedBy }),
           ...(isRecord(args.metadata) && { metadata: args.metadata }),
         };
-        const unlogged = change.status === "completed" ? checks.unlogged(context.sessionID) : undefined;
-        if (unlogged !== undefined) throw new Error(unlogged);
         const { scope, beforeWrite } = await writableScope(input, context, "task_update");
         const task = await updateTask(scope.root, change, beforeWrite);
         const closesAsBlocked = typeof change.metadata?.blocked === "string" && change.metadata.blocked !== "";

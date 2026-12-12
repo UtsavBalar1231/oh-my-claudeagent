@@ -16,6 +16,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   where none ran one. Earlier records still read, with the new fields unknown. On a narrow pane the
   column can displace `tokens` or `outcomes`, and a narrow dock drops `median`.
 
+### Changed
+
+- **OMCA logs plain checks itself:** a build, test, lint or typecheck command OMCA recognizes,
+  run plainly so its exit code is the check's own, gets an evidence ledger entry when it finishes,
+  for the main conversation and each subagent, on Claude Code and OpenCode: its type, the command,
+  the exit code, the end of its output with secrets masked, and the agent that ran it. A check in a
+  pipe, a `;` list, the background, a heredoc or a command substitution is not logged, and the
+  model is told so; neither is a runner OMCA does not recognize. `evidence_log` records those, manual
+  checks, background runs once they end, and final verdicts, and the agent and skill prompts say
+  so. The server now also rotates an oversized ledger before an append.
+  `OMCA_DISABLED_HOOKS=verification-recorder` turns the logging off.
+
+### Removed
+
+- **The hold on a task after an unlogged check:** completing a task is no longer refused while
+  the agent's last check has no `evidence_log` after it, on Claude Code or OpenCode. A run's final
+  task still needs its passing `final_verification`.
+
 ### Fixed
 
 - **Stop gates judge the turn that is ending:** when Claude Code sends no final message, the

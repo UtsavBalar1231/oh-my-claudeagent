@@ -543,7 +543,7 @@ test("loading, an empty ledger, and an unreadable ledger each say so", async ($,
   const ui = await openEvidence($, DOCK_120);
   expect(await body(ui, DOCK_120)).toEqual([
     "No verification evidence has been logged here yet.",
-    "Record a run with an evidence_log call after a build, test or lint.",
+    "OMCA logs plain checks it recognizes; log others with evidence_log.",
   ]);
 
   atoms.reset("ledger");
@@ -556,7 +556,7 @@ test("loading, an empty ledger, and an unreadable ledger each say so", async ($,
   const [error, ...why] = await body(ui, DOCK_120);
   expect(error).toMatch(/^✗ Could not read \.omca\/evidence\/verification-evidence\.json: \S/);
   expect((await ui.find({ type: "Text", text: /^✗ Could not read/ }))?.props).toEqual({ color: "error", wrap: "wrap" });
-  expect(why).toEqual(["evidence_log refuses to write to it until it parses again, and no verdict can be read from it."]);
+  expect(why).toEqual(["No verdict can be read from it until it reads again, and OMCA writes only to a ledger that parses."]);
 
   write(w, LEDGER, '{"items": []}');
   await w.clock.advance(2000);
@@ -895,7 +895,7 @@ test("in the stacked layout the wheel over the opened entry scrolls its output a
 });
 
 test("an empty ledger and a missing one both say how evidence gets recorded", async ($, on) => {
-  const how = "Record a run with an evidence_log call after a build, test or lint.";
+  const how = "OMCA logs plain checks it recognizes; log others with evidence_log.";
   world(on, { [LEDGER]: JSON.stringify({ entries: [] }) });
   const ui = await openEvidence($, DOCK_120);
   expect((await body(ui, DOCK_120)).slice(-2)).toEqual(["No verification evidence has been logged here yet.", how]);

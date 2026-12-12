@@ -56,6 +56,13 @@ const bash = (command: string): Turn => call("Bash", { command, description: "pr
 
 
 /** Each delegation's `evidence_logged`, in the order the delegations started. */
+function recordedVerifiers(project: string): string[] {
+  const path = join(project, ".omca", "evidence", "verification-evidence.json");
+  if (!existsSync(path)) return [];
+  const { entries } = JSON.parse(readFileSync(path, "utf8")) as { entries: { type: string; verified_by?: string }[] };
+  return entries.flatMap(({ type, verified_by }) => (type === "build" && verified_by !== undefined ? [verified_by] : [])).toSorted();
+}
+
 function delegationEvidence(project: string): unknown[] {
   const dir = join(project, ".omca", "metrics");
   if (!existsSync(dir)) return [];
@@ -144,9 +151,9 @@ const FAMILIES: Family[] = [
     },
   },
   {
-    // The completing agent answers for its own runs: a subagent's unlogged build must not hold
-    // the main conversation's task, and a subagent's evidence must not cover the main one's run.
-    name: "TaskCompleted attribution",
+    // Every finished build is logged by the recorder under the agent that ran it, so no run holds
+    // a task that is not final.
+    name: "TaskCompleted with recorded runs",
     script: () => ({
       main: [
         call("TaskCreate", { subject: "first", description: "probe one" }),
@@ -157,8 +164,6 @@ const FAMILIES: Family[] = [
         bash("bun run build"),
         call("Agent", { description: "probe-beta", prompt: "probe-beta", subagent_type: "general-purpose" }),
         say("launched beta"),
-        call("TaskUpdate", { taskId: "2", status: "completed" }),
-        call(EVIDENCE_LOG_TOOL, { evidence_type: "build", command: "bun run build", exit_code: 0, output_snippet: "ok" }),
         call("TaskUpdate", { taskId: "2", status: "completed" }),
         say("done"),
       ],
@@ -173,9 +178,15 @@ const FAMILIES: Family[] = [
     plugin(checks, o, label) {
       const outputs = o.trace.filter((e) => e.event === "TaskCompleted").map((e) => e.output);
       checks.check(
-        JSON.stringify(outputs) === JSON.stringify(["empty", "block", "empty"]),
-        `${label}: a subagent's run held nothing, a subagent's evidence covered nothing, and the main conversation's own evidence released its task`,
-        `${label}: TaskCompleted answered ${JSON.stringify(outputs)}, expected ["empty","block","empty"]`,
+        JSON.stringify(outputs) === JSON.stringify(["empty", "empty"]),
+        `${label}: no recorded run held a task`,
+        `${label}: TaskCompleted answered ${JSON.stringify(outputs)}, expected ["empty","empty"]`,
+      );
+      const verifiers = recordedVerifiers(o.project);
+      checks.check(
+        JSON.stringify(verifiers) === JSON.stringify(["general-purpose", "main"]),
+        `${label}: the recorder logged the subagent's build and the main conversation's build under each agent`,
+        `${label}: recorded builds name ${JSON.stringify(verifiers)}, expected ["general-purpose","main"]`,
       );
       const logged = delegationEvidence(o.project);
       checks.check(

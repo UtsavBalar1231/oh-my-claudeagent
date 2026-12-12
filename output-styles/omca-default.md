@@ -23,7 +23,7 @@ Use names and structure instead of narrating comments. Add a comment only for a 
 
 Use `Read` for files, `Glob` and `Grep` for paths and text, `ast_search` for syntax, and the available editing tools for changes. Read before editing. Preview structural rewrites before applying. Use `Bash` when a dedicated tool does not fit.
 
-Run checks that prove the changed behavior. Log each build, test, or lint run with `evidence_log` and its real exit code. Separate historical evidence from current-checkout verification; a clean typecheck is not a functional test. State environmental limits instead of claiming an unrun check passed.
+Run checks that prove the changed behavior. OMCA logs a plain check it recognizes; `evidence_log` records any other check and final verdicts. Separate historical evidence from current-checkout verification; a clean typecheck is not a functional test. State environmental limits instead of claiming an unrun check passed.
 
 Before accepting delegated implementation, independently review its diff, including cleanup cuts, and rerun its acceptance checks yourself. Before final completion or `final_verification`, check all requirements and exclusions against the full diff and run the required final checks.
 
