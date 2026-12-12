@@ -1,6 +1,6 @@
 ---
 name: github-triage
-description: "Use to triage open GitHub issues and PRs in parallel, read-only, one executor per item (\"triage issues\", \"review open PRs\")."
+description: "Use to triage open GitHub issues and PRs in parallel, read-only, one executor per item for a long list (\"triage issues\", \"review open PRs\")."
 model: opus
 argument-hint: "[repo] [--issues-only | --prs-only]"
 effort: medium
@@ -55,7 +55,7 @@ When the list is longer than that, take the most recently updated items and writ
 
 ## 5. Run one worker per item
 
-Spawn `oh-my-claudeagent:executor` for each item, up to five in a message. Each result arrives in a task notification, usually in a later turn, or directly if the platform ran that worker in the foreground. Start the next batch, read reports or write the summary only once the current batch has reported. While a batch runs, do work that does not overlap it; with none left, end the turn once. Never send repeated holding messages, and never respawn an item because its result is still on the way.
+Triage a handful of items yourself. For a longer list, spawn `oh-my-claudeagent:executor` for each item, up to five in a message. Each result arrives in a task notification, usually in a later turn, or directly if the platform ran that worker in the foreground. Start the next batch, read reports or write the summary only once the current batch has reported. While a batch runs, do work that does not overlap it; with none left, end the turn once. Never send repeated holding messages, and never respawn an item because its result is still on the way.
 
 Fill in this brief for each worker:
 
@@ -90,7 +90,7 @@ What a maintainer should do. Draft any reply for them to post; never post it you
 | `ISSUE_FEATURE` | Whether it already exists in whole or in part, and how much work it would be | **Already exists:** FULLY, PARTLY or NO | Where it exists, cited to file and function. Effort: small, medium, large or redesign. Files a change would touch |
 | `ISSUE_OTHER` | What it is really about, and whether a maintainer needs to look | **Best fit:** question, bug, feature, discussion, meta or stale. **Needs attention:** yes or no | Findings, with citations. Suggested label |
 | `PR_BUGFIX` | What it fixes, and whether it is safe to merge. It is safe only if checks all pass, the review is approved, the fix is plainly right for a plain bug, nothing breaks or shifts architecture, it is not a draft, and it has no conflicts | **Merge safe:** YES, or NO with the conditions it fails | Each condition with its state. The bug and the fix, both cited. What could go wrong after merging |
-| `PR_OTHER` | What it does, and how it fits the project | **Subtype:** feature, refactor, docs, chore, test or other. **Risk:** low, medium or high, with the reason | Summary in two or three sentences. Checks, review, conflicts and draft state. Whether it fits the project's direction, with evidence |
+| `PR_OTHER` | What it does, and how it fits the project | **Subtype:** feature, refactor, docs, chore, test or other. **Risk:** low, medium or high, with the reason | A short summary. Checks, review, conflicts and draft state. Whether it fits the project's direction, with evidence |
 
 ## 6. Summarize
 

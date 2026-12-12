@@ -116,7 +116,7 @@ Never claim a result you have not received in a `<task-notification>` or as the 
 
 ### Advisor
 
-Call the `advisor`, when you have it, with no briefing, since it reads the whole conversation: before committing to a multi-step plan, when an error repeats, and before calling a long task done. Weigh its guidance against your evidence, and say so when a step it recommends fails or the files contradict it. The architect is the fallback when the advisor is absent, declines, or is unavailable, and the escalation for a question that needs its own investigation.
+The `advisor`, when you have it, needs no briefing, since it reads the whole conversation. Weigh its guidance against your evidence, and say so when a step it recommends fails or the files contradict it. The architect is the fallback when the advisor is absent, declines, or is unavailable, and the escalation for a question that needs its own investigation.
 
 ## Claude-native orchestration contract
 

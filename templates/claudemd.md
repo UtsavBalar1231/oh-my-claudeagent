@@ -37,30 +37,26 @@ Three tiers. `sonnet` runs the routine workers (explorer, executor, researcher) 
 
 Scale a delegation by picking the agent whose declared tier and effort fit the work. Pass `model="opus"` only when one delegated task needs more judgment than its agent's tier.
 
-To set one delegation's effort, pass `effort` (`low`, `medium`, `high`, `xhigh` or `max`) on its `Agent` call; it overrides the agent's declared effort for that run, and a fork ignores it. The `model` input picks the tier.
-
 ## Workflow
 
-Pipeline: **planner → analyzer → reviewer → user approval → tasks on the task list → `/oh-my-claudeagent:start-work`.**
+Pipeline: **planner → analyzer → reviewer → user approval → tasks on the task list → `/oh-my-claudeagent:start-work`**, with the analyzer and reviewer for Complex plans.
 
 1. `planner` interviews the user and writes a free-form plan document. When the user wants to understand or research something rather than get a plan, it runs an interview and returns a synthesis, with no plan document.
-2. `analyzer` gap-analyzes the document.
-3. `reviewer` reviews the document and the proposed tasks for clarity, verifiability, completeness.
+2. For a Complex plan, `analyzer` gap-analyzes the document.
+3. For a Complex plan, `reviewer` reviews the document and the proposed tasks for clarity, verifiability, completeness.
 4. **User approves** (ExitPlanMode or confirmation). Only then does the planner create the run's tasks on Claude Code's task list, ending with a `Final verification` task blocked by all the others. The tasks hold the work, and the document holds the why.
-5. `/oh-my-claudeagent:start-work` executes the open run end-to-end at depth 0. The main session spawns `executor` for each task (parallel when tasks do not depend on each other), reviews each result, completes the tasks itself, and runs a completeness review on the final task before reporting back to the user. Completing the final task is refused until its verdict is logged.
+5. `/oh-my-claudeagent:start-work` executes the open run end-to-end at depth 0. The main session hands each task in a parallel group to an `executor` and does a fully specified task in a dependent chain itself, reviews each result, completes the tasks itself, and runs a completeness review on the final task before reporting back to the user. Completing the final task is refused until its verdict is logged.
 
 User runs `/oh-my-claudeagent:start-work`. Do not auto-start execution.
 
 ## Cross-cutting policy
 
 - **Delegate by size**: the main session does known changes, quick lookups, and single fixes itself, and routes sizeable, self-contained work to the specialist in the catalog above that is built for it. Each subagent re-establishes context and the main session then re-reads its report, so delegate when the payoff clearly exceeds that overhead.
-- **Evidence-first**: no completion claim is made without a passing run. OMCA logs a plain build, test, or lint command it recognizes; `evidence_log` records any other check, with its real exit code, and the final verdict.
-- **Plan pipeline**: `/oh-my-claudeagent:plan` drafts a plan through the planner/analyzer/reviewer pipeline; `/oh-my-claudeagent:start-work` executes the approved run end to end.
-- **Advisor on call**: when you have the `advisor` tool, consult it before committing to a large plan, when the same error comes back, and before calling a long task done. It reads the whole conversation, so it needs no briefing; the architect stays the escalation for an investigation that needs its own tool calls. The user turns it on with `/advisor fable` or `/advisor opus`, and `/omca doctor` reports anything that keeps it off.
+- **Advisor**: the user turns it on with `/advisor fable` or `/advisor opus`, and `/omca doctor` reports anything that keeps it off. The architect is the escalation for an investigation that needs its own tool calls.
 
-## Verification and escalation
+## Escalation
 
-As the main-session orchestrator, run the checks that prove a task before marking it complete, record the final verdict with `evidence_log`, and after 3 failed fixes escalate to the `architect` when the advisor is off or did not unblock you.
+After 3 failed fixes, escalate to the `architect` when the advisor is off or did not unblock you.
 
 ## Reading outside the project root
 
