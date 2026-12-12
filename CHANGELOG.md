@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.8.0] - 2026-12-12
+
 ### Added
 
 - **Delegation outcomes:** each delegation record now holds how many verification commands the
@@ -3884,6 +3886,7 @@ for multi-agent orchestration.
 - Shellcheck fixes applied across all hook scripts
 - Ruff fixes applied to Python MCP servers
 
+[4.8.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.7.0...v4.8.0
 [4.7.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.6.0...v4.7.0
 [4.6.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.5.0...v4.6.0
 [4.5.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.4.0...v4.5.0
