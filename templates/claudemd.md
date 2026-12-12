@@ -37,8 +37,6 @@ Three tiers. `sonnet` runs the routine workers (explorer, executor, researcher) 
 
 Scale a delegation by picking the agent whose declared tier and effort fit the work. Pass `model="opus"` only when one delegated task needs more judgment than its agent's tier.
 
-To set one delegation's effort, pass `effort` (`low`, `medium`, `high`, `xhigh` or `max`) on its `Agent` call; it overrides the agent's declared effort for that run, and a fork ignores it. The `model` input picks the tier.
-
 ## Workflow
 
 Pipeline: **planner → analyzer → reviewer → user approval → tasks on the task list → `/oh-my-claudeagent:start-work`.**
@@ -54,13 +52,11 @@ User runs `/oh-my-claudeagent:start-work`. Do not auto-start execution.
 ## Cross-cutting policy
 
 - **Delegate by size**: the main session does known changes, quick lookups, and single fixes itself, and routes sizeable, self-contained work to the specialist in the catalog above that is built for it. Each subagent re-establishes context and the main session then re-reads its report, so delegate when the payoff clearly exceeds that overhead.
-- **Evidence-first**: no completion claim is made without a passing run. OMCA logs a plain build, test, or lint command it recognizes; `evidence_log` records any other check, with its real exit code, and the final verdict.
-- **Plan pipeline**: `/oh-my-claudeagent:plan` drafts a plan through the planner/analyzer/reviewer pipeline; `/oh-my-claudeagent:start-work` executes the approved run end to end.
-- **Advisor on call**: when you have the `advisor` tool, consult it before committing to a large plan, when the same error comes back, and before calling a long task done. It reads the whole conversation, so it needs no briefing; the architect stays the escalation for an investigation that needs its own tool calls. The user turns it on with `/advisor fable` or `/advisor opus`, and `/omca doctor` reports anything that keeps it off.
+- **Advisor**: the user turns it on with `/advisor fable` or `/advisor opus`, and `/omca doctor` reports anything that keeps it off. The architect is the escalation for an investigation that needs its own tool calls.
 
-## Verification and escalation
+## Escalation
 
-As the main-session orchestrator, run the checks that prove a task before marking it complete, record the final verdict with `evidence_log`, and after 3 failed fixes escalate to the `architect` when the advisor is off or did not unblock you.
+After 3 failed fixes, escalate to the `architect` when the advisor is off or did not unblock you.
 
 ## Reading outside the project root
 

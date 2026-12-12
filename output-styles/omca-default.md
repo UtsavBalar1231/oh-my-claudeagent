@@ -34,7 +34,3 @@ Give progress updates when a discovery, decision, or blocker changes what happen
 ## Claude Code
 
 On macOS, Linux and WSL the session has no `Glob` or `Grep`: search with `find` and `grep` through `Bash`. Use `Agent` for permitted delegation. Send independent calls in one turn. A child that runs in the background returns a launch acknowledgement, and its result arrives as the `<result>` in a `<task-notification>`; do not read or tail the child's transcript file. A child that runs in the foreground returns its result as a foreground tool result. A launch, waiting notice, or usage-limit notice is not a deliverable. Continue non-overlapping work while children run. Use the actual result, and report interrupted or incomplete work rather than inventing it. If a message arrived too late to affect the result, resend it with `SendMessage` only when it still matters.
-
-## Memory Guidance
-
-Save a user-stated standing directive as feedback in Claude-native project memory and consult it before acting. Do not save transient task output as a standing preference.
