@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { isHookDisabled } from "../../src/core/kill-switch.ts";
 import { type Platform, samePath, toPlatform } from "../../src/core/path.ts";
 import { docPart, pack, type Part, parseRule, type Rule, rulePart } from "../../src/core/rules.ts";
 import { inputText } from "../../src/core/tool-input.ts";
+import { gitWorktreeRoots } from "../io.ts";
 import { pluginRoot } from "../plugin-root.ts";
 import type { Handler } from "./registry.ts";
 
@@ -27,11 +28,43 @@ export function* upTo(platform: Platform, dir: string, root: string): Generator<
 
 // A linked worktree's `.git` is a file, so this tests for any entry, and a file inside a
 // worktree never takes its rules or AGENTS.md from the repository the worktree belongs to.
-function projectRootOf(dir: string, fallback: string): string {
+function gitRootOf(dir: string): string | undefined {
   for (let current = dir; dirname(current) !== current; current = dirname(current)) {
     if (existsSync(join(current, ".git"))) return current;
   }
-  return fallback;
+  return undefined;
+}
+
+const isWithin = (path: string, root: string): boolean => [...upTo(PLATFORM, path, root)].some((dir) => samePath(PLATFORM, dir, root));
+
+function realPath(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return path;
+  }
+}
+
+const WORKTREE_REFRESH_MS = 60_000;
+const ownedRoots = new Map<string, { at: number; roots: string[] }>();
+
+// The session's project and every worktree git lists for its repository, deepest first.
+function rootsOf(root: string, now: number): string[] {
+  const held = ownedRoots.get(root);
+  if (held !== undefined && now - held.at < WORKTREE_REFRESH_MS) return held.roots;
+  const roots = [...new Set([realPath(root), ...gitWorktreeRoots(root)])].sort((a, b) => b.length - a.length);
+  ownedRoots.set(root, { at: now, roots });
+  return roots;
+}
+
+// Docs and project rules come only from the session's project or a worktree of its repository:
+// reading a file in another repository injects none of that repository's text. Inside the owning
+// root the walk stops at the nearest `.git`, so a nested repository or worktree takes its own.
+function projectRootOf(dir: string, roots: readonly string[]): string | undefined {
+  const owner = roots.find((root) => isWithin(dir, root));
+  if (owner === undefined) return undefined;
+  const found = gitRootOf(dir);
+  return found !== undefined && isWithin(found, owner) ? found : owner;
 }
 
 function listRuleFiles(dirs: readonly string[]): RuleFile[] {
@@ -96,17 +129,17 @@ function ruleGroups(fileName: string, root: string, injected: ReadonlySet<string
   });
 }
 
-export const handle: Handler = (payload, { root, session }) => {
+export const handle: Handler = (payload, { root, now, session }) => {
   const tool = payload.tool_name;
   if ((tool !== "Read" && tool !== "Write" && tool !== "Edit") || isHookDisabled(process.env.OMCA_DISABLED_HOOKS, "context-injector")) return;
   const filePath = inputText(payload.tool_input, "file_path");
   if (!isAbsolute(filePath) || !isFile(filePath)) return;
-  const fileDir = dirname(filePath);
-  const projectRoot = projectRootOf(fileDir, root);
+  const fileDir = realPath(dirname(filePath));
+  const projectRoot = projectRootOf(fileDir, rootsOf(root, now));
   const injected = session === undefined ? new Set<string>() : (session.injectedContext ??= new Set());
   const groups = [
-    ...(tool === "Read" ? docGroups(fileDir, projectRoot, injected) : []),
-    ...ruleGroups(basename(filePath), projectRoot, injected),
+    ...(tool === "Read" && projectRoot !== undefined ? docGroups(fileDir, projectRoot, injected) : []),
+    ...ruleGroups(basename(filePath), projectRoot ?? root, injected),
   ];
   const { context, kept } = pack(groups.flatMap(({ parts }) => parts));
   for (const { key, parts } of groups) if (parts.every((part) => kept.has(part))) injected.add(key);

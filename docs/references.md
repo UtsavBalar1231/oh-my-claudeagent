@@ -243,7 +243,7 @@ session. `all` or `*` turns off every one. Set it in the environment Claude Code
 | `final-task-guard` | The refusals on updates that mark the final task blocked, delete it or unmark it, leaving the completion check on |
 | `task-completed` | The task completion check, on Claude Code and OpenCode |
 | `verification-recorder` | Recording each agent's verification commands and its own `evidence_log` calls, which the turn line, the Stats page and the task check read; on OpenCode, the coordinator's |
-| `context-injector` | `AGENTS.md`, `README.md` and rule injection when a file is read or edited |
+| `context-injector` | `AGENTS.md`, `README.md` and rule injection when a file is read or edited; a file outside the session's project or its worktrees gets only the session's rules |
 | `comment-gate` | The comment check on writes |
 | `delegation-guard` | The OpenCode adapter's refusal of a delegation prompt that runs words together |
 | `empty-task-response` | The note on an empty or transitional agent report to the caller, and the refusal of a subagent's first such hand-back, which Claude Code then asks it to send again; concise findings need no fixed headers |

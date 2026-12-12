@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { symlinkOrCopy } from "../../tests/fixtures/spec-env.ts";
@@ -19,9 +19,23 @@ afterEach(() => {
 });
 
 function temp(): string {
-  const dir = mkdtempSync(join(tmpdir(), "omca-context-"));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "omca-context-")));
   temps.push(dir);
   return dir;
+}
+
+const git = (cwd: string, ...args: string[]) =>
+  expect(Bun.spawnSync(["git", "-c", "user.name=omca", "-c", "user.email=omca@example.invalid", ...args], { cwd, env: process.env, stderr: "pipe" }).exitCode).toBe(0);
+
+// A real repository with one commit and a linked worktree outside it, for the cases where only git
+// can say which worktrees belong to the session's project.
+function repository(): { root: string; worktree: string; rule: (name: string, text: string) => string } {
+  const { root, rule } = project();
+  git(root, "init", "-q");
+  git(root, "commit", "-q", "--allow-empty", "-m", "init");
+  const worktree = join(temp(), "worktree");
+  git(root, "worktree", "add", "-q", "--detach", worktree);
+  return { root, worktree, rule };
 }
 
 function write(path: string, text: string): string {
@@ -472,24 +486,79 @@ describe("context budget", () => {
 });
 
 describe("worktree-safe project root", () => {
-  test("worktree root: AGENTS.md walk terminates at the linked worktree's .git file, not the parent dir", async () => {
-    const { root } = project();
-    const parent = temp();
-    const worktree = join(parent, "worktree");
-    write(join(worktree, ".git"), "gitdir: /some/main/repo/.git/worktrees/wt\n");
+  test("a worktree of the session's repository: the AGENTS.md walk stops at the worktree, not its parent dir", async () => {
+    const { root, worktree } = repository();
     write(join(worktree, "AGENTS.md"), "# Worktree Agents\n");
-    write(join(parent, "AGENTS.md"), "# Parent Secret Agents\n");
+    write(join(dirname(worktree), "AGENTS.md"), "# Parent Secret Agents\n");
     const file = write(join(worktree, "subdir", "file.txt"), "");
     expect(await session(root)("Read", file)).toBe(`[AGENTS.md from ${worktree}]: # Worktree Agents`);
   });
 
-  test("worktree root: .omca/rules scan uses the worktree root, not CLAUDE_PROJECT_ROOT", async () => {
-    const { root, rule } = project();
-    const worktree = temp();
-    write(join(worktree, ".git"), "gitdir: /some/main/repo/.git/worktrees/wt2\n");
+  test("a worktree of the session's repository takes its .omca/rules from the worktree", async () => {
+    const { root, worktree, rule } = repository();
     write(join(worktree, ".omca", "rules", "local.md"), "# pattern: *.py\nWorktree-local rule content.");
     rule("main.md", "# pattern: *.py\nMain repo rule content.");
     expect(await session(root)("Read", write(join(worktree, "main.py"), ""))).toBe("[Rule: *.py]: Worktree-local rule content.");
+  });
+
+  test("a session in a worktree still injects the main checkout's AGENTS.md", async () => {
+    const { root, worktree } = repository();
+    write(join(root, "AGENTS.md"), "# Main Agents\n");
+    expect(await session(worktree)("Read", write(join(root, "a.txt"), ""))).toBe(`[AGENTS.md from ${root}]: # Main Agents`);
+  });
+});
+
+describe("files outside the session's project", () => {
+  test("another repository's README.md, AGENTS.md and project rules are never injected; the session's rules still are", async () => {
+    const { root, rule } = project();
+    rule("main.md", "# pattern: *.md\nSession rule content.");
+    const other = temp();
+    mkdirSync(join(other, ".git"));
+    write(join(other, "README.md"), "# Other readme\n");
+    write(join(other, "AGENTS.md"), "# Other agents\n");
+    write(join(other, ".omca", "rules", "foreign.md"), "# pattern: *.md\nForeign rule content.");
+    expect(await session(root)("Read", write(join(other, "docs", "page.md"), ""))).toBe("[Rule: *.md]: Session rule content.");
+  });
+
+  test("a directory whose .git file claims the session's repository is not one of its worktrees", async () => {
+    const { root } = repository();
+    const impostor = temp();
+    write(join(impostor, ".git"), `gitdir: ${join(root, ".git", "worktrees", "worktree")}\n`);
+    write(join(impostor, "AGENTS.md"), "# Impostor agents\n");
+    expect(await session(root)("Read", write(join(impostor, "file.txt"), ""))).toBeUndefined();
+  });
+
+  test("a file outside any repository injects no README.md from its directories", async () => {
+    const { root } = project();
+    const loose = temp();
+    write(join(loose, "README.md"), "# Loose readme\n");
+    expect(await session(root)("Read", write(join(loose, "notes.txt"), ""))).toBeUndefined();
+  });
+
+  test("a repository nested inside the project still injects its AGENTS.md", async () => {
+    const { root } = project();
+    const nested = join(root, "vendor", "lib");
+    mkdirSync(join(nested, ".git"), { recursive: true });
+    write(join(nested, "AGENTS.md"), "# Nested agents\n");
+    expect(await session(root)("Read", write(join(nested, "a.txt"), ""))).toBe(`[AGENTS.md from ${nested}]: # Nested agents`);
+  });
+
+  test("a project root without a .git of its own keeps its docs under a stray ancestor .git", async () => {
+    project();
+    const stray = temp();
+    mkdirSync(join(stray, ".git"));
+    const root = join(stray, "plain");
+    write(join(root, "AGENTS.md"), "# Plain agents\n");
+    expect(await session(root)("Read", write(join(root, "a.txt"), ""))).toBe(`[AGENTS.md from ${root}]: # Plain agents`);
+  });
+
+  test("a file read through a symlinked spelling of the project keeps its docs", async () => {
+    const { root } = project();
+    write(join(root, "AGENTS.md"), "# Linked agents\n");
+    write(join(root, "a.txt"), "");
+    const link = join(temp(), "link");
+    symlinkSync(root, link, "dir");
+    expect(await session(root)("Read", join(link, "a.txt"))).toBe(`[AGENTS.md from ${root}]: # Linked agents`);
   });
 });
 

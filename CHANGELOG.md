@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **No text from other repositories on a read:** reading a file in another repository used to put
+  that repository's `README.md`, `AGENTS.md` and `.omca/rules` into the session as hook context.
+  OMCA now injects them only for files in the session's project, a repository inside it, or a
+  worktree git lists for the project's repository, matched by real path so a symlinked spelling
+  still counts. Other files get only the session's own rules.
+
 ## [4.7.0] - 2026-12-08
 
 ### Added
