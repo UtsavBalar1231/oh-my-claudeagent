@@ -2,23 +2,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, te
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { EVIDENCE_LOG_TOOL } from "../../src/core/verification.ts";
 import { dispatch, type Output } from "./registry.ts";
 import { ledgerPath } from "./status-file.ts";
 
 const NOW = 1_786_000_000_000;
 const NOW_S = NOW / 1000;
-const SECOND = 1000;
-const LEDGER = JSON.stringify({
-  entries: [{ type: "test", command: "just test", exit_code: 0, output_snippet: "10 passed", timestamp: "2026-10-02T12:05:00Z" }],
-});
-const BLOCK: Output = {
-  decision: "block",
-  reason:
-    "You ran `just test` at 07:06 but logged no evidence after it. Log the real result with evidence_log, including a " +
-    'non-zero exit_code if it failed. Example: evidence_log(evidence_type="test", command="just test", exit_code=0, ' +
-    'output_snippet="10 passed")',
-};
 const INVALID_BLOCK: Output = {
   decision: "block",
   reason:
@@ -64,29 +52,15 @@ const SUBAGENT = "a54ee4c474f89151b";
 const record = (root: string, sessionId: string, now = NOW, agentId = "") =>
   dispatch({ event: "PostToolUse", session_id: sessionId, agent_id: agentId, tool_name: "Bash", tool_input: { command: "just test" } }, root, now);
 
-const recordFailure = (root: string, sessionId: string, now = NOW) =>
+const recordBackground = (root: string, sessionId: string, agentId = "") =>
   dispatch(
-    { event: "PostToolUseFailure", session_id: sessionId, agent_id: "", tool_name: "Bash", tool_input: { command: "just test" }, error: "Exit code 1\n1 failed" },
+    { event: "PostToolUse", session_id: sessionId, agent_id: agentId, tool_name: "Bash", tool_input: { command: "just test" }, tool_response: { backgroundTaskId: "b1" } },
     root,
-    now,
-  );
-
-const logEvidence = (root: string, sessionId: string, now = NOW, agentId = "") =>
-  dispatch(
-    {
-      event: "PostToolUse",
-      session_id: sessionId,
-      agent_id: agentId,
-      tool_name: EVIDENCE_LOG_TOOL,
-      tool_input: { evidence_type: "test", command: "just test", exit_code: 0, output_snippet: "10 passed" },
-      tool_response: [{ type: "text", text: "Evidence recorded: test (exit 0), 1 total entries" }],
-    },
-    root,
-    now,
+    NOW,
   );
 
 const complete = (root: string, sessionId: string, now = NOW, task: Record<string, unknown> = { task_description: "anything" }) =>
-  dispatch({ event: "TaskCompleted", session_id: sessionId, agent_id: "", ...task }, root, now);
+  dispatch({ event: "TaskCompleted", session_id: sessionId, ...task }, root, now);
 
 function writeLedger(path: string, content: string, mtimeSeconds: number): void {
   mkdirSync(dirname(path), { recursive: true });
@@ -94,169 +68,25 @@ function writeLedger(path: string, content: string, mtimeSeconds: number): void 
   utimesSync(path, mtimeSeconds, mtimeSeconds);
 }
 
-describe("nothing recorded allows, whatever the task is named", () => {
-  test("no slot, informational task: allows", async () => {
-    expect(await complete(project(), crypto.randomUUID(), NOW, { task_description: "status report only" })).toEqual({});
+describe("a verification run never holds a task that is not final", () => {
+  test("nothing recorded: allows", async () => {
+    expect(await complete(project(), crypto.randomUUID())).toEqual({});
   });
 
-  test("no slot, verification-sounding task: allows", async () => {
-    const task = { task_description: "all tests pass — implement and verify the build" };
-    expect(await complete(project(), crypto.randomUUID(), NOW, task)).toEqual({});
-  });
-
-  test("false positive: 'Write documentation explaining how to fix build errors' completes", async () => {
-    const task = { task_description: "Write documentation explaining how to fix build errors" };
-    expect(await complete(project(), crypto.randomUUID(), NOW, task)).toEqual({});
-  });
-
-  test("false positive: 'Summarize the test strategy discussion' completes", async () => {
-    const task = { task_description: "Summarize the test strategy discussion" };
-    expect(await complete(project(), crypto.randomUUID(), NOW, task)).toEqual({});
-  });
-
-  test("slot ordering: no slot at all allows regardless of evidence", async () => {
-    const root = project();
-    writeLedger(ledgerPath(root), LEDGER, NOW_S - 600);
-    const task = { task_description: "fix the build and verify the tests" };
-    expect(await complete(root, crypto.randomUUID(), NOW, task)).toEqual({});
-  });
-});
-
-describe("evidence logged after the verification allows", () => {
-  test("slot with evidence logged after it: allows", async () => {
-    const root = project();
-    const sessionId = crypto.randomUUID();
-    await record(root, sessionId, NOW - 60 * SECOND);
-    await logEvidence(root, sessionId, NOW - 30 * SECOND);
-    expect(await complete(root, sessionId)).toEqual({});
-  });
-
-  test("evidence logged in the same second as the verification allows", async () => {
+  test("a finished run, logged by the recorder: allows", async () => {
     const root = project();
     const sessionId = crypto.randomUUID();
     await record(root, sessionId);
-    await logEvidence(root, sessionId);
-    expect(await complete(root, sessionId)).toEqual({});
-  });
-});
-
-describe("the completing agent answers for its own runs only", () => {
-  test("a subagent's unlogged run does not block the main conversation's completion", async () => {
-    const root = project();
-    const sessionId = crypto.randomUUID();
-    await record(root, sessionId, NOW - 10 * SECOND, SUBAGENT);
     expect(await complete(root, sessionId)).toEqual({});
   });
 
-  test("the main conversation's unlogged run blocks even after a subagent logs evidence", async () => {
+  test("a run still in the background, which nothing has logged: allows", async () => {
     const root = project();
     const sessionId = crypto.randomUUID();
-    await record(root, sessionId, NOW - 20 * SECOND);
-    await logEvidence(root, sessionId, NOW - 10 * SECOND, SUBAGENT);
-    expect(await complete(root, sessionId)).toEqual(BLOCK);
-  });
-
-  test("a ledger written after the run by anything but this agent's evidence_log does not count", async () => {
-    const root = project();
-    const sessionId = crypto.randomUUID();
-    await record(root, sessionId, NOW - 20 * SECOND);
-    writeLedger(ledgerPath(root), LEDGER, NOW_S);
-    expect(await complete(root, sessionId)).toEqual(BLOCK);
-  });
-
-  test("a teammate completing a task is held to its own unlogged run", async () => {
-    const root = project();
-    const sessionId = crypto.randomUUID();
-    await record(root, sessionId, NOW - 10 * SECOND, SUBAGENT);
-    expect(await complete(root, sessionId, NOW, { agent_id: SUBAGENT })).toEqual(BLOCK);
-  });
-
-  test("a teammate completing a task is not held to the main conversation's run", async () => {
-    const root = project();
-    const sessionId = crypto.randomUUID();
-    await record(root, sessionId, NOW - 10 * SECOND);
+    await recordBackground(root, sessionId);
+    await recordBackground(root, sessionId, SUBAGENT);
+    expect(await complete(root, sessionId)).toEqual({});
     expect(await complete(root, sessionId, NOW, { agent_id: SUBAGENT })).toEqual({});
-  });
-});
-
-describe("a verification with no evidence after it blocks", () => {
-  test("slot with no evidence at all: blocks and names the command", async () => {
-    const root = project();
-    const sessionId = crypto.randomUUID();
-    await record(root, sessionId);
-    expect(await complete(root, sessionId, NOW, { task_description: "status report only" })).toEqual(BLOCK);
-  });
-
-  test("a long heredoc is quoted by its first line, not whole", async () => {
-    const root = project();
-    const sessionId = crypto.randomUUID();
-    const command = `just test; python3 - <<'PY'\n${"x = 1\n".repeat(2000)}PY`;
-    await dispatch({ event: "PostToolUse", session_id: sessionId, tool_name: "Bash", tool_input: { command } }, root, NOW);
-    expect(await complete(root, sessionId)).toEqual({
-      decision: "block",
-      reason:
-        "You ran `just test; python3 - <<'PY'…` at 07:06 but logged no evidence after it. Log the real result with " +
-        'evidence_log, including a non-zero exit_code if it failed. Example: evidence_log(evidence_type="test", ' +
-        "command=\"just test; python3 - <<'PY'…\", exit_code=0, output_snippet=\"10 passed\")",
-    });
-  });
-
-  test("true positive: a recorded verification with no evidence after it blocks", async () => {
-    const root = project();
-    const sessionId = crypto.randomUUID();
-    await record(root, sessionId);
-    expect(await complete(root, sessionId, NOW + 30 * SECOND, { task_description: "anything at all" })).toEqual(BLOCK);
-  });
-
-  test("evidence logged before the run does not cover it: blocks", async () => {
-    const root = project();
-    const sessionId = crypto.randomUUID();
-    await record(root, sessionId, NOW - 600 * SECOND);
-    await logEvidence(root, sessionId, NOW - 590 * SECOND);
-    await record(root, sessionId);
-    expect(await complete(root, sessionId)).toEqual(BLOCK);
-  });
-
-  test("true positive: a failing verification after logged evidence blocks", async () => {
-    const root = project();
-    const sessionId = crypto.randomUUID();
-    await record(root, sessionId, NOW - 120 * SECOND);
-    await logEvidence(root, sessionId, NOW - 110 * SECOND);
-    await recordFailure(root, sessionId);
-    expect(await complete(root, sessionId)).toEqual(BLOCK);
-  });
-
-  test("a payload carrying no task fields blocks on the recorded state alone", async () => {
-    const root = project();
-    const sessionId = crypto.randomUUID();
-    await record(root, sessionId);
-    expect(await complete(root, sessionId, NOW, {})).toEqual(BLOCK);
-  });
-
-  test("a payload carrying no task fields allows when nothing was recorded", async () => {
-    expect(await complete(project(), crypto.randomUUID(), NOW, {})).toEqual({});
-  });
-});
-
-describe("session scoping and staleness", () => {
-  test("session mismatch: a slot from another session allows", async () => {
-    const root = project();
-    await record(root, crypto.randomUUID());
-    expect(await complete(root, crypto.randomUUID())).toEqual({});
-  });
-
-  test("staleness: a slot older than 3600s allows", async () => {
-    const root = project();
-    const sessionId = crypto.randomUUID();
-    await record(root, sessionId);
-    expect(await complete(root, sessionId, NOW + 4000 * SECOND)).toEqual({});
-  });
-
-  test("staleness: a slot just under 3600s still blocks", async () => {
-    const root = project();
-    const sessionId = crypto.randomUUID();
-    await record(root, sessionId);
-    expect(await complete(root, sessionId, NOW + 3500 * SECOND)).toEqual(BLOCK);
   });
 
   test("an unsafe session id carries no state, allows, and says so on stderr", async () => {
@@ -267,24 +97,6 @@ describe("session scoping and staleness", () => {
     } finally {
       errors.mockRestore();
     }
-  });
-});
-
-describe("kill switch", () => {
-  test("kill switch: OMCA_DISABLED_HOOKS listing this gate allows", async () => {
-    const root = project();
-    const sessionId = crypto.randomUUID();
-    await record(root, sessionId);
-    process.env.OMCA_DISABLED_HOOKS = "task-completed";
-    expect(await complete(root, sessionId)).toEqual({});
-  });
-
-  test("kill switch: OMCA_DISABLED_HOOKS listing a different hook still blocks", async () => {
-    const root = project();
-    const sessionId = crypto.randomUUID();
-    await record(root, sessionId);
-    process.env.OMCA_DISABLED_HOOKS = "other-hook";
-    expect(await complete(root, sessionId)).toEqual(BLOCK);
   });
 });
 
@@ -440,12 +252,10 @@ describe("a run's final task", () => {
     expect(await closing(root, sessionId)).toEqual({});
   });
 
-  test("final-verification in OMCA_DISABLED_HOOKS lets the final task close, and the unlogged check still runs", async () => {
+  test("final-verification in OMCA_DISABLED_HOOKS lets the final task close", async () => {
     const { root, sessionId } = listed();
     process.env.OMCA_DISABLED_HOOKS = "final-verification";
     expect(await closing(root, sessionId)).toEqual({});
-    await record(root, sessionId);
-    expect(await closing(root, sessionId)).toEqual(BLOCK);
   });
 
   test("task-completed in OMCA_DISABLED_HOOKS turns off the final check too", async () => {
@@ -454,17 +264,17 @@ describe("a run's final task", () => {
     expect(await closing(root, sessionId)).toEqual({});
   });
 
-  test("the final check runs first: an unlogged verification does not change the answer", async () => {
+  test("a passing test run the recorder logged is no verdict", async () => {
     const { root, sessionId } = listed();
     await record(root, sessionId);
     expect(await closing(root, sessionId)).toEqual(FINAL_BLOCK);
   });
 
-  test("the proof is read from the ledger, then the unlogged verification check runs", async () => {
+  test("a verdict logged before a background run still closes the final task", async () => {
     const { root, sessionId } = listed();
     withEntries(root, verdict(sessionId));
-    await record(root, sessionId);
-    expect(await closing(root, sessionId)).toEqual(BLOCK);
+    await recordBackground(root, sessionId);
+    expect(await closing(root, sessionId)).toEqual({});
   });
 });
 

@@ -32,12 +32,10 @@ const SCENARIOS: Record<string, { tool: string; args: Json }> = {
   "check-background": { tool: "shell", args: { command: "sleep 5; bun test --help; echo OMCA-BACKGROUND-DONE", timeout: 1000 } },
   "sleep-background": { tool: "shell", args: { command: "sleep 5; echo OMCA-BACKGROUND-DONE", timeout: 1000 } },
   "failing-check": { tool: "shell", args: { command: "bun test ./omca-no-such-spec" } },
-  "check-logged": { tool: "omca_evidence_log", args: { evidence_type: "test", command: "bun test ./omca-no-such-spec", exit_code: 1, output_snippet: "no spec matched" } },
   "task-complete-created": { tool: "omca_task_update", args: { taskId: "$CREATED", status: "completed" } },
 }
 const SEQUENCES: Record<string, string[]> = {
-  "task-check-unlogged": ["task-create", "failing-check", "task-complete-created"],
-  "task-check-logged": ["task-create", "failing-check", "check-logged", "task-complete-created"],
+  "task-check": ["task-create", "failing-check", "task-complete-created"],
   "task-check-background": ["task-create", "check-background"],
   "task-sleep-background": ["task-create", "sleep-background"],
   "task-worker": ["task-first-start", "task-handoff"],

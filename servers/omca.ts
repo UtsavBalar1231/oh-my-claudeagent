@@ -39,7 +39,7 @@ const INSTRUCTIONS = [
   "",
   OMCA_TOOLS,
   "",
-  "- After a build, test or lint run: `evidence_log`, real exit code included; `evidence_read` lists the entries.",
+  "- OMCA logs a plain build, test or lint command it recognizes when it finishes. `evidence_log` records everything else with its real exit code: a check in a pipe, list or script, a runner OMCA does not recognize, a manual check, a background run once it ends, and the final verdict. `evidence_read` lists the entries.",
   "- A multi-step run: Claude Code's task list holds it, each task with `metadata.run` and the last with `metadata.final`. That last task completes only after `evidence_log` records its `final_verification` with `task_id`. `task_list` and `task_get` read the list from any agent, marks included.",
   "- Notes that must outlive compaction: `notepad_write`, `notepad_read`, `notepad_list`, `notepad_compact`.",
   "- Code search by structure, where grep would only match text: `ast_search`, `ast_find_rule`, `ast_test_rule`, `ast_dump_tree`, and `ast_replace` (preview with dry_run).",

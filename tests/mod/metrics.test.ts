@@ -227,3 +227,25 @@ test("a resumed delegation is rewritten running with its start and tokens, and i
     outcome: "completed",
   });
 });
+
+test("a delegation whose check finished counts as logged, since the server records that run itself", async ($, on) => {
+  const { w, writes } = engine(on);
+  w.surfaces = [];
+  await $.agent.spawn(spawn("oh-my-claudeagent:executor", "Fix the parser"));
+  await $.agent.spawn(spawn("oh-my-claudeagent:explorer", "Find the callers"));
+  await $.agent.spawn(spawn("oh-my-claudeagent:build-fixer", "Fix the build"));
+  w.agents = [
+    { id: "a-1", description: "", type: "x", status: "running" },
+    { id: "a-2", description: "", type: "x", status: "running" },
+    { id: "a-9", description: "", type: "x", status: "running" },
+  ];
+  await $.tool.call({ tool: "Bash", command: "bun test", agentId: "a-1" } as never);
+  await $.tool.call({ tool: "Bash", command: "ls src", agentId: "a-2" } as never);
+  await $.tool.call({ tool: "Bash", command: "bun test 2>&1 | tail -5", agentId: "a-9" } as never);
+  await $.turn.complete(complete("a-1", { answer: "Fixed." }));
+  await $.turn.complete(complete("a-2", { answer: "Found them." }));
+  await $.turn.complete(complete("a-9", { answer: "Fixed the build." }));
+
+  const finished = Object.fromEntries(writes.slice(3).map(([path, record]) => [path, (record as MetricsRecord).evidence_logged]));
+  expect(finished).toEqual({ [`${METRICS}/s1/a-1.json`]: true, [`${METRICS}/s1/a-2.json`]: false, [`${METRICS}/s1/a-9.json`]: false });
+});

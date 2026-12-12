@@ -14,7 +14,7 @@ Load the task tools, which are deferred here: `ToolSearch({query: "select:TaskCr
 
 This command runs in the main session at depth 0, so orchestration is real: parallel fan-out to `executor`, escalation to `build-fixer`, `explorer` or `researcher` as needed. A run lives on the session's Claude Code task list, which outlives compaction and `/clear` and comes back with `claude --resume`; a new session starts on its own list unless `CLAUDE_CODE_TASK_LIST_ID` names this one.
 
-The platform's Workflow tool is not a substitute. Its agents never call `evidence_log` and never reach the task list.
+The platform's Workflow tool is not a substitute. Its agents never log a verdict and never reach the task list.
 
 ## Refusal clause
 
@@ -61,7 +61,7 @@ Tell the user which run this is and how many of its tasks are complete.
 1. While the run is open, a task closed as blocked keeps its last status (`pending` or `in_progress`) in `TaskList`, so read the run with OMCA's `task_list`, loading it if needed: `ToolSearch({query: "select:mcp__plugin_oh-my-claudeagent_omca__task_list", max_results: 1})`. It prints `[closed as blocked: <why>]` and `[waiting on #N]`. Take the run's lowest-id tasks that show `[pending]` with no `[closed as blocked]` and no `[waiting on]`. The final task comes last: a task closed as blocked does not hold it back. When `task_list` is missing, take the `issues` section of the notepad as the record of the blocked tasks and skip them.
 2. Run tasks together when they do not depend on each other and their files do not overlap. Otherwise run them one at a time.
 3. Mark each task `in_progress` with `TaskUpdate`, then delegate it to `executor` with the prompt below, one task per delegation. Executors never touch the list: a subagent running in the background has no task tools, and subagents run in the background here.
-4. Review each result and rerun its checks (see Verify after every delegation), and log evidence.
+4. Review each result and rerun its checks (see Verify after every delegation).
 5. Complete the task with `TaskUpdate` only after that review passes. Never complete a task whose work was not done. Close it as blocked instead.
 6. Repeat until only the final task is open, then run the completeness review.
 
@@ -147,11 +147,11 @@ If a QA scenario spawned a resource (process, port, container, temp dir, browser
 
 ## Evidence
 
-Use `evidence_log` after every verification command. Without evidence, nothing is done.
+OMCA logs a plain build, test, or lint command it recognizes when it finishes, yours and each subagent's, with its exit code and the tail of its output. Without evidence, nothing is done. Log everything else with `evidence_log` and its real exit code: a check in a pipe, list or script, a runner OMCA does not recognize, a manual QA scenario, a run sent to the background once it ends, and the final verdict.
 
 ```
 evidence_log(
-  evidence_type="test",
+  evidence_type="manual",
   command="...",
   exit_code=0,
   output_snippet="...",
@@ -174,7 +174,7 @@ Call `evidence_read` before the final report to summarize the results, loading i
 Once every other task of the run is completed or closed as blocked:
 
 1. Mark the final task `in_progress`.
-2. Run the verification the plan document names and the project's own full check, and log each result with `evidence_log`. When the document names none, run the project's build, lint and test commands.
+2. Run the verification the plan document names and the project's own full check. When the document names none, run the project's build, lint and test commands.
 3. Review completeness yourself: read the plan document end to end, call `TaskGet` on the run's tasks, read the run's full diff, and check that each requirement was implemented and each exclusion was honored. You reviewed every task's diff already, so a fresh reviewer mostly re-derives your findings. Hand the review to the read-only `architect` only when the full diff no longer fits in your remaining context:
 
    ```text
@@ -264,7 +264,7 @@ While the run is open, `TaskUpdate` with `metadata: {"blocked": null}` reopens a
 ## Critical rules
 
 - Every delegation prompt carries all five sections, and one task per delegation.
-- `evidence_log` after every verification command.
+- Run the checks that prove each task. OMCA logs a plain check it recognizes; `evidence_log` records any other check and the final verdict.
 - Complete each task immediately after verifying it; do not batch.
 - Never trust subagent claims without independent verification.
 - Never use `Bash(claude ...)`: use native `Agent(subagent_type=...)`.

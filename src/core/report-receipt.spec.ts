@@ -34,11 +34,18 @@ describe("seeCall", () => {
     expect(replay(passing("bun test src"), failing("just test")).check).toEqual({ command: "just test", state: "fail", exitCode: 1, summary: "FAIL src/a.spec.ts" });
   });
 
-  test("evidence counts only after a check, and a newer check needs its own", () => {
-    expect(replay(logged, passing("bun test src")).isLogged).toBe(false);
-    expect(replay(passing("bun test src"), logged).isLogged).toBe(true);
-    expect(replay(passing("bun test src"), logged, failing("just test")).isLogged).toBe(false);
-    expect(replay(passing("bun test src"), call(EVIDENCE_LOG_TOOL, {}, { isErrored: true })).isLogged).toBe(false);
+  test("a check that finished with an exit code is logged by the recorder, and one without needs evidence after it", () => {
+    const background = call("Bash", { command: "bun test src", run_in_background: true }, { isRunning: true });
+    expect(replay(passing("bun test src")).isLogged).toBe(true);
+    expect(replay(failing("just test")).isLogged).toBe(true);
+    expect(replay(failing("just test", "spawn /bin/bash ENOENT")).isLogged).toBe(false);
+    expect(replay(passing("bun test | tail -5")).isLogged).toBe(false);
+    expect(replay(passing("bun test; echo done")).isLogged).toBe(false);
+    expect(replay(passing("bun test | tail -5"), logged).isLogged).toBe(true);
+    expect(replay(logged, background).isLogged).toBe(false);
+    expect(replay(background, logged).isLogged).toBe(true);
+    expect(replay(background, logged, background).isLogged).toBe(false);
+    expect(replay(background, call(EVIDENCE_LOG_TOOL, {}, { isErrored: true })).isLogged).toBe(false);
   });
 });
 
@@ -52,9 +59,9 @@ describe("receiptLine", () => {
     expect(receiptLine(replay(edit("/work/src/a.ts")))).toBe(`${HEAD}edited 1 file (src/a.ts); no test, build or lint command seen.`);
   });
 
-  test("a failed check names its exit code and the missing evidence", () => {
+  test("a failed check names its exit code and the evidence the recorder logged", () => {
     expect(receiptLine(replay(edit("/work/a.ts"), edit("/work/b.ts"), failing("just test")))).toBe(
-      `${HEAD}edited 2 files (a.ts, b.ts); last check \`just test\` failed with exit code 1, with no evidence logged after it.`,
+      `${HEAD}edited 2 files (a.ts, b.ts); last check \`just test\` failed with exit code 1, with evidence logged after it.`,
     );
   });
 
@@ -82,7 +89,7 @@ describe("receiptLine", () => {
 
   test("a long command is cut at 120 characters", () => {
     const command = `bun test ${"x".repeat(200)}`;
-    expect(receiptLine(replay(passing(command)))).toBe(`${HEAD}last check \`${command.slice(0, 117)}...\` passed, with no evidence logged after it.`);
+    expect(receiptLine(replay(passing(command)))).toBe(`${HEAD}last check \`${command.slice(0, 117)}...\` passed, with evidence logged after it.`);
   });
 });
 

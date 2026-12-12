@@ -1,9 +1,10 @@
 import type { AgentInfo, TurnUsage } from "claude-code";
 import { FORK, lookOf } from "../src/core/agent-type.ts";
 import { firstLine, lastLine, toolDetail } from "../src/core/mission.ts";
-import { isRecord } from "../src/core/tool-input.ts";
+import { shellReceipt } from "../src/core/receipt.ts";
+import { field, isRecord } from "../src/core/tool-input.ts";
 import { fitEnd, glyphs, oneLine } from "../src/core/ui-kit.ts";
-import { EVIDENCE_LOG_TOOL } from "../src/core/verification.ts";
+import { EVIDENCE_LOG_TOOL, plainCheckType } from "../src/core/verification.ts";
 import { redact } from "../src/core/visual.ts";
 import { DESCRIPTION_CELLS } from "./agent-rows.ts";
 import type { Features } from "./dispatch.ts";
@@ -365,6 +366,19 @@ export const agentsTracker: Features = {
         durationMs: began === undefined ? null : now - began,
       });
       if (ok && e.tool === EVIDENCE_LOG_TOOL) await edit(host, agentId, (row) => ({ ...row, evidenceLogged: true }));
+      // The server's verification recorder logs a plain check that finished with a known exit code.
+      const check =
+        result.deny === undefined
+          ? shellReceipt({
+              tool: e.tool,
+              input: e,
+              isRunning: typeof field(result.result, "backgroundTaskId") === "string" || field(result.result, "backgroundedForAgentReport") === true,
+              isErrored: result.isError === true,
+              isInterrupted: field(result.result, "interrupted") === true,
+              output: result.isError === true ? result.text : result.result,
+            })
+          : null;
+      if (check?.exitCode !== null && check?.exitCode !== undefined && plainCheckType(check.command) !== null) await edit(host, agentId, (row) => ({ ...row, evidenceLogged: true }));
       return undefined;
     },
   },

@@ -516,6 +516,7 @@ test("hooks.json routes every tool failure to omca_hook through one unfiltered e
             event: "PostToolUseFailure",
             session_id: "${session_id}",
             agent_id: "${agent_id}",
+            agent_type: "${agent_type}",
             tool_name: "${tool_name}",
             tool_input: "${tool_input}",
             error: "${error}",

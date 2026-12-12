@@ -1,14 +1,13 @@
-import { isSlotRecent } from "./evidence.ts";
+import type { EvidenceType } from "./evidence.ts";
 import { isRecord } from "./tool-input.ts";
-import { two } from "./ui-kit.ts";
 
-/** One agent's latest verification. `evidence_logged` turns true only on that agent's own successful evidence_log call. */
+/** One agent's latest verification. `evidence_logged` turns true once a ledger entry records it. */
 export type Verification = { command: string; at: number; exit_code: number | null; evidence_logged: boolean };
 
 export const EVIDENCE_LOG_TOOL = "mcp__plugin_oh-my-claudeagent_omca__evidence_log";
 
-// A runner missing from this list records nothing and the gate stays silent, so a miss is a
-// false negative, never a false block; the list grows only when a real runner goes unrecorded.
+// A runner missing from this list is never logged, so a miss is a false negative; the list grows
+// only when a real runner goes unrecorded.
 // `test` and `lint` take a suffix because the suffix narrows the check; `build` and `fmt`
 // cannot, since build-and-deploy ships and fmt rewrites. The separator anchor keeps a flag
 // value such as `--include=pytest` from reading as an invocation. A Windows shim name
@@ -33,8 +32,48 @@ export function isVerificationCommand(command: string): boolean {
   return RUNNER.test(blankQuotedSpans(command));
 }
 
-// The block at task completion quotes the command twice, so a heredoc recorded whole costs the
-// model thousands of tokens on every block, and the band and its prompt button quote it too.
+const LINT_RUNNER = new RegExp(
+  String.raw`^(?:just${EXT}\s+(?:lint|fmt-check)|\S+\s+run\s+lint|cargo${EXT}\s+clippy|go${EXT}\s+vet|make${EXT}\s+lint|ruff|shellcheck)`,
+);
+const BUILD_RUNNER = new RegExp(String.raw`^(?:just${EXT}\s+(?:typecheck|build)|\S+\s+run\s+build|cargo${EXT}\s+(?:build|check)|go${EXT}\s+build|tsc)`);
+
+export type CheckType = Extract<EvidenceType, "build" | "test" | "lint">;
+
+/** The ledger type of the first runner the command invokes: a typecheck is a build, and a runner that checks everything is a test. */
+function verificationType(command: string): CheckType | null {
+  const invocation = RUNNER.exec(blankQuotedSpans(command))?.[2];
+  if (invocation === undefined) return null;
+  return LINT_RUNNER.test(invocation) ? "lint" : BUILD_RUNNER.test(invocation) ? "build" : "test";
+}
+
+const NOT_A_RUN = /(?:^|\s)(?:--version|--help|-h|--collect-only|--no-run|--list)(?:[=\s]|$)/;
+// A `&` that is no part of `&&`, `>&`, `<&` or `&>` sends what precedes it to the background.
+const BACKGROUND = /(?<![&<>])&(?![&>])/;
+
+/**
+ * The ledger type of a plain check, one whose exit code the shell call reports as its own: a
+ * single line whose last `&&` segment is the runner, with no pipe, `;`, `||`, background job,
+ * heredoc or command substitution, and not a form that runs nothing such as `--version`.
+ * Output redirection is fine. Null for every other command.
+ */
+export function plainCheckType(command: string): CheckType | null {
+  const line = command.trim();
+  if (/[\r\n`]|<<|\$\(/.test(line)) return null;
+  const blanked = blankQuotedSpans(line);
+  if (/[|;]/.test(blanked) || BACKGROUND.test(blanked)) return null;
+  const last = blanked.split("&&").at(-1) ?? "";
+  if (RUNNER.exec(last)?.index !== 0 || NOT_A_RUN.test(last)) return null;
+  return verificationType(last);
+}
+
+/** The last `max` characters of a run's output, where a runner prints its summary. */
+export function outputTail(output: string, max: number): string {
+  const chars = Array.from(output.trim());
+  return chars.length > max ? chars.slice(-max).join("") : chars.join("");
+}
+
+// The ledger entry, the turn line, the band and its prompt button quote the command, so a heredoc
+// recorded whole would cost thousands of tokens wherever it is read back.
 const QUOTED_COMMAND_CHARS = 200;
 
 /** The line of a command that ran the check, cut to a length the surfaces can quote back. */
@@ -45,17 +84,7 @@ export function quotableCommand(command: string): string {
   return quoted === command.trim() ? quoted : `${quoted}…`;
 }
 
-/**
- * A recent unsatisfied slot, one its agent has logged no evidence for, outranks a newer
- * verification: overwriting it would let a logged lint run shadow an earlier unlogged failing
- * test run. Once the gate stops enforcing it as stale, a newer verification replaces it, or
- * one forgotten log would switch the gate off for the rest of the session.
- */
-export function keepsSlot(previous: Verification | undefined, nowSeconds: number): boolean {
-  return previous !== undefined && isSlotRecent(nowSeconds, previous.at) && !previous.evidence_logged;
-}
-
-/** Display only: the Bash tool_response shape is undocumented, so anything else is null. */
+/** The Bash tool_response shape is undocumented, so anything else is null. */
 export function exitCodeOf(toolResponse: unknown): number | null {
   if (!isRecord(toolResponse)) return null;
   const code = toolResponse["exitCode"] ?? toolResponse["exit_code"];
@@ -69,13 +98,4 @@ export function exitCodeOf(toolResponse: unknown): number | null {
 export function failureExitCode(error: unknown): number | null {
   const code = typeof error === "string" ? /^Exit code (\d+)/.exec(error)?.[1] : undefined;
   return code === undefined ? null : Number(code);
-}
-
-export function unloggedReason({ command, at }: Verification, tool = "evidence_log"): string {
-  const ran = new Date(at * 1000);
-  return (
-    `You ran \`${command}\` at ${two(ran.getHours())}:${two(ran.getMinutes())} but logged no evidence after it. ` +
-    `Log the real result with ${tool}, including a non-zero exit_code if it failed. ` +
-    `Example: ${tool}(evidence_type="test", command="${command}", exit_code=0, output_snippet="10 passed")`
-  );
 }

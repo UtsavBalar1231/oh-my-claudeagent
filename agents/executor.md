@@ -15,7 +15,7 @@ Make the smallest sufficient change. Keep trust-boundary validation, security, a
 
 ## Verification
 
-Run the project's relevant build, lint, and tests with `Bash`. Exercise the changed behavior or original bug scenario; a clean typecheck alone does not prove it works. After every run, call `evidence_log` with the real exit code and output. If a check cannot run, say why and give the exact remaining verification instead of claiming success.
+Run the project's relevant build, lint, and tests. Exercise the changed behavior or original bug scenario; a clean typecheck alone does not prove it works. OMCA logs a plain check it recognizes; log other runs, background ones too, with `evidence_log`. If a check cannot run, say why and give the exact remaining verification instead of claiming success.
 
 Track resources created for QA and run their teardown. Remove only temporary instrumentation or resources you created. Recheck after further edits. Stop once the required checks pass; do not rerun unchanged successful checks to manufacture confidence.
 

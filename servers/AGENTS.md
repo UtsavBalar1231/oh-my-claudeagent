@@ -62,10 +62,15 @@ enforce a run:
 
 `readLedger` in `src/core/evidence.ts` is the ledger's one reader. It refuses text that is not JSON,
 not an object, or whose `version` key is present and not `1`; a file without `version` reads as
-version 1. Writers (`evidence_log`, ledger rotation and its archives) stamp `"version": 1` as the
-first key and throw an error naming the file when the reader refuses it, so a corrupt ledger is
+version 1. Writers (`evidence_log`, the `verification-recorder` handler, ledger rotation and its
+archives) stamp `"version": 1` as the first key and throw an error naming the file when the reader refuses it, so a corrupt ledger is
 never replaced. The reader returns the well-formed entries and skips the others, so one malformed
-entry does not hide the rest.
+entry does not hide the rest. `verification-recorder` appends an entry through `appendEvidence`, the
+same locked writer `evidence_log` uses, for a plain check (`plainCheckType` in
+`src/core/verification.ts`) that finished with a known exit code, waiting at most 3 s for the lock.
+A command that names a runner but is not plain gets a note instead. A refused ledger leaves the run
+unlogged and the hook answer unchanged. `appendEvidence` rotates an oversized ledger before it
+appends.
 
 The OpenCode adapter starts no server. It registers the same evidence, notepad, AST and file tools
 natively from `opencode/tools.ts` and keeps a run in its own task files.

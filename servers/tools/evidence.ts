@@ -56,16 +56,42 @@ const capped = (value: string, max: number): string => (value.length > max ? Arr
 const writeLedger = (path: string, { document, entries }: Ledger): void =>
   writeFileAtomic(path, `${JSON.stringify({ version: STATE_VERSION, ...document, entries }, null, 2)}\n`);
 
-export async function appendEvidence(root: string, entry: EvidenceEntry, beforeWrite?: () => Promise<void>): Promise<number> {
+export type Appended = { total: number; isAppended: boolean };
+
+/**
+ * Appends the entry under the ledger's lock, moving old entries to the month's archive first when
+ * the live ledger is over its cap. An entry whose `record_id` is already logged is not appended.
+ */
+export async function appendEvidence(
+  root: string,
+  entry: EvidenceEntry,
+  beforeWrite?: () => Promise<void>,
+  lockTimeoutMs?: number,
+  now = new Date(),
+): Promise<Appended> {
   const path = ledgerPath(root);
-  return withLock(`${path}.lock`, async () => {
-    if (beforeWrite !== undefined) await beforeWrite();
-    const ledger = readLedgerFile(path);
-    if (entry.record_id !== undefined && ledger.entries.some((existing) => isRecord(existing) && existing.record_id === entry.record_id)) return ledger.entries.length;
-    ledger.entries.push(entry);
-    writeLedger(path, ledger);
-    return ledger.entries.length;
-  });
+  return withLock(
+    `${path}.lock`,
+    async () => {
+      if (beforeWrite !== undefined) await beforeWrite();
+      const text = readOrNull(path);
+      let ledger = text === null ? { document: {}, entries: [] } : parseLedger(path, text);
+      if (entry.record_id !== undefined && ledger.entries.some((existing) => isRecord(existing) && existing.record_id === entry.record_id)) {
+        return { total: ledger.entries.length, isAppended: false };
+      }
+      if (text !== null && isOverCap(text, ledger)) {
+        try {
+          ledger = archiveOverflow(path, ledger, now).kept;
+        } catch (error) {
+          console.error("omca: the evidence ledger was not rotated; the entry is still logged", error);
+        }
+      }
+      ledger.entries.push(entry);
+      writeLedger(path, ledger);
+      return { total: ledger.entries.length, isAppended: true };
+    },
+    lockTimeoutMs,
+  );
 }
 
 /** The run and list of the final task a verdict names, so a verdict for one list's task #N never closes another list's. */
@@ -105,7 +131,7 @@ async function evidenceLog(args: Record<string, unknown>): Promise<string> {
     ...(tree !== null && { tree }),
   };
   ensureStateDir(root);
-  const total = await appendEvidence(root, entry);
+  const { total } = await appendEvidence(root, entry);
   return `Evidence recorded: ${type} (exit ${exitCode}), ${total} total entries`;
 }
 
@@ -119,6 +145,19 @@ function evidenceRead(args: Record<string, unknown>): string {
 
 const archiveMonth = (now: Date): string => `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
 
+const isOverCap = (text: string, ledger: Ledger): boolean => Buffer.byteLength(text) > ROTATE_BYTES || ledger.entries.length > ROTATE_ENTRIES;
+
+/** Writes all but the newest entries to the month's archive and returns the ledger that keeps the rest; the caller writes it. */
+function archiveOverflow(path: string, ledger: Ledger, now: Date): { kept: Ledger; moved: number } {
+  const moved = ledger.entries.slice(0, -KEEP_ENTRIES);
+  if (moved.length === 0) return { kept: ledger, moved: 0 };
+  const archivePath = join(dirname(path), `verification-evidence.${archiveMonth(now)}.json`);
+  const archive = readLedgerFile(archivePath);
+  // Archive first: a crash between the two writes duplicates entries instead of losing them.
+  writeLedger(archivePath, { ...archive, entries: [...archive.entries, ...moved] });
+  return { kept: { ...ledger, entries: ledger.entries.slice(-KEEP_ENTRIES) }, moved: moved.length };
+}
+
 /** Moves all but the newest entries to the month's archive once the live ledger passes either cap. Returns how many moved. */
 export async function rotateLedger(root: string, now = new Date()): Promise<number> {
   const path = ledgerPath(root);
@@ -126,15 +165,10 @@ export async function rotateLedger(root: string, now = new Date()): Promise<numb
     const text = readOrNull(path);
     if (text === null) return 0;
     const ledger = parseLedger(path, text);
-    if (Buffer.byteLength(text) <= ROTATE_BYTES && ledger.entries.length <= ROTATE_ENTRIES) return 0;
-    const moved = ledger.entries.slice(0, -KEEP_ENTRIES);
-    if (moved.length === 0) return 0;
-    const archivePath = join(dirname(path), `verification-evidence.${archiveMonth(now)}.json`);
-    const archive = readLedgerFile(archivePath);
-    // Archive first: a crash between the two writes duplicates entries instead of losing them.
-    writeLedger(archivePath, { ...archive, entries: [...archive.entries, ...moved] });
-    writeLedger(path, { ...ledger, entries: ledger.entries.slice(-KEEP_ENTRIES) });
-    return moved.length;
+    if (!isOverCap(text, ledger)) return 0;
+    const { kept, moved } = archiveOverflow(path, ledger, now);
+    if (moved > 0) writeLedger(path, kept);
+    return moved;
   });
 }
 
@@ -142,7 +176,7 @@ export const tools: Tool[] = [
   {
     name: "evidence_log",
     description:
-      "Record a build, test or lint run in the project's evidence log with its real exit code; a failing run counts too. OMCA's task gates read this log. Before completing a run's final task, log one final_verification entry with that task's task_id.",
+      "Record a run's final verdict, or a check OMCA did not log, in the project's evidence log with its real exit code. OMCA logs a plain check it recognizes when it finishes: one test, build or lint command whose exit code the shell call reports as its own. Log everything else here: a check in a pipe, a `;` list, a script or a command substitution, a runner OMCA does not recognize, a manual check, and a run sent to the background once it ends. Before completing a run's final task, log one final_verification entry with that task's task_id.",
     inputSchema: {
       type: "object",
       properties: {
@@ -176,7 +210,7 @@ export const tools: Tool[] = [
       openWorldHint: false,
     },
     _meta: {
-      "anthropic/searchHint": "record a build, test, or lint verification result; required before any completion claim",
+      "anthropic/searchHint": "record a final verdict, or a check OMCA did not log itself",
       "anthropic/alwaysLoad": true,
     },
     call: evidenceLog,

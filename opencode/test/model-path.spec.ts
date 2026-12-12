@@ -315,16 +315,14 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     verify(!/omca: (could not store|could not record the prompt|could not read this session|task continuation failed)/.test(need().server.log()), "reload: the continuation logged a storage failure")
   }, SLOW)
 
-  test("completing a task waits for evidence after the coordinator's own failing check", async () => {
-    const outcome = async (scenario: string) => {
-      const start = requests().length
-      await run(scenario, "omca")
-      return requests().slice(start).filter(lastIsTool).map(lastText).find((result) => /Task #\d+ \[|logged no evidence/.test(result)) ?? ""
-    }
-    const refused = await outcome("task-check-unlogged")
-    verify(refused.includes("You ran `bun test ./omca-no-such-spec` at ") && refused.includes("logged no evidence after it. Log the real result with omca_evidence_log"), `checks: completion was not refused for the unlogged check: ${refused}`)
-    const completed = await outcome("task-check-logged")
-    verify(/^Task #\d+ \[completed\] Stub task$/.test(completed), `checks: completion after the evidence was refused: ${completed}`)
+  test("the coordinator's own failing check is logged by itself, and its task completes without a manual log", async () => {
+    const start = requests().length
+    await run("task-check", "omca")
+    const completed = requests().slice(start).filter(lastIsTool).map(lastText).find((result) => /Task #\d+ \[/.test(result)) ?? ""
+    verify(/^Task #\d+ \[completed\] Stub task$/.test(completed), `checks: completion after the check was refused: ${completed}`)
+    const entries = (JSON.parse(readFileSync(join(need().ws, ".omca", "evidence", "verification-evidence.json"), "utf8")) as { entries: Record<string, unknown>[] }).entries
+    const logged = entries.findLast((entry) => entry.command === "bun test ./omca-no-such-spec")
+    verify(logged !== undefined && logged.type === "test" && logged.exit_code !== 0 && logged.origin === "observed" && logged.verified_by === "omca", `checks: the failing check was not logged: ${JSON.stringify(logged)}`)
   }, SLOW)
 
   test.each([
