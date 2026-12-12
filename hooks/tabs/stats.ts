@@ -1,6 +1,6 @@
 import type { RenderElement } from "claude-code";
 import { RENAMES } from "../../src/core/agent-names.ts";
-import { aggregate, type MetricsRecord, METRICS_DIR, parseRecords } from "../../src/core/metrics.ts";
+import { aggregate, heldShare, type MetricsRecord, METRICS_DIR, parseRecords } from "../../src/core/metrics.ts";
 import { isSafeId } from "../../src/core/session-id.ts";
 import { agentGlyph, COLUMN_GAP, displayWidth, fitEnd, formatDuration, formatTokens, formatUsd, padEnd, padStart, shortType } from "../../src/core/ui-kit.ts";
 import { agentKey, fitPieces, type Level, levelMark, type Piece, spark, stack, type ThemeKey, TONE_KEYS } from "../../src/core/visual.ts";
@@ -146,6 +146,15 @@ const COLUMNS = {
       return [{ text: padStart(glyph, 8 - displayWidth(rate)), color }, { text: rate }];
     },
   },
+  held: {
+    header: "held",
+    width: 4,
+    cell: (row, view) => {
+      const share = heldShare(row);
+      if (share === null) return right("n/a", 4, TONE_KEYS.muted);
+      return right(`${Math.round(share * 100)}%`, 4, levelMark(evidenceLevel(share), view.g).color);
+    },
+  },
 } as const satisfies Record<string, Column>;
 
 // Every outcome cell is a glyph, a space, the count padded to the widest count and a space after it.
@@ -171,8 +180,8 @@ function outcomesColumn(rows: readonly StatsRow[], g: View["g"]): Column {
 }
 
 type Name = keyof typeof COLUMNS | "outcomes";
-const ORDER: readonly Name[] = ["bar", "runs", "median", "tokens", "cost", "evidence", "outcomes"];
-const KEEP_ORDER: readonly Name[] = ["runs", "cost", "evidence", "bar", "median", "tokens", "outcomes"];
+const ORDER: readonly Name[] = ["bar", "runs", "median", "tokens", "cost", "held", "evidence", "outcomes"];
+const KEEP_ORDER: readonly Name[] = ["runs", "cost", "held", "evidence", "bar", "median", "tokens", "outcomes"];
 
 // Walks KEEP_ORDER and keeps each column that still leaves the names their room, so a wide column
 // that does not fit never hides a narrower one after it.
