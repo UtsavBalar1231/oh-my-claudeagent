@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Delegation outcomes:** each delegation record now holds how many verification commands the
+  agent ran, how many failed, the exit code of the last one, the run task its prompt names and
+  whether that task was later set back to in progress. `/omca stats` shows the share of each
+  agent's delegations that ran a check, passed it and stayed closed in a `held` column, with `n/a`
+  where none ran one. Earlier records still read, with the new fields unknown. On a narrow pane the
+  column can displace `tokens` or `outcomes`, and a narrow dock drops `median`.
+
 ### Fixed
 
 - **Stop gates judge the turn that is ending:** when Claude Code sends no final message, the

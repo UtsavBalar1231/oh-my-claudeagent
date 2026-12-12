@@ -52,9 +52,12 @@ const S2 = "22222222-2222-4222-8222-222222222222";
 const EXPLORE = { agent_type: "oh-my-claudeagent:explorer", model: "claude-haiku-4-5", evidence_logged: false } as const;
 const ARCHITECT = { agent_type: "oh-my-claudeagent:architect", model: "gateway-reasoner", estimated_cost_usd: null } as const;
 
+const PASSED = { checks_run: 2, checks_failed: 0, last_check_exit: 0, task_id: "1", reopened: false } as const;
+const FAILED = { checks_run: 1, checks_failed: 1, last_check_exit: 1, task_id: "2", reopened: false } as const;
+
 const FIXTURE = {
-  [`${METRICS}/${S1}/a-e1.json`]: record(S1, "a-e1", { duration_ms: 60_000 }),
-  [`${METRICS}/${S1}/a-e2.json`]: record(S1, "a-e2", { duration_ms: 240_000, input_tokens: 900_000, output_tokens: 90_000, estimated_cost_usd: 2.7 }),
+  [`${METRICS}/${S1}/a-e1.json`]: record(S1, "a-e1", { duration_ms: 60_000, ...PASSED }),
+  [`${METRICS}/${S1}/a-e2.json`]: record(S1, "a-e2", { duration_ms: 240_000, input_tokens: 900_000, output_tokens: 90_000, estimated_cost_usd: 2.7, ...FAILED }),
   [`${METRICS}/${S1}/a-x1.json`]: record(S1, "a-x1", { ...EXPLORE, duration_ms: 20_000, input_tokens: 8_000, output_tokens: 1_000, estimated_cost_usd: 0.013 }),
   [`${METRICS}/${S1}/a-o1.json`]: record(S1, "a-o1", { ...ARCHITECT, duration_ms: 400_000, input_tokens: 120_000, output_tokens: 9_000 }),
   [`${METRICS}/${S1}/broken.json`]: '{"session_id": "',
@@ -65,8 +68,8 @@ const FIXTURE = {
 };
 
 const FILES = {
-  [`${METRICS}/${S1}/a-1.json`]: record(S1, "a-1", { started_at: "2026-10-01T09:00:00.000Z" }),
-  [`${METRICS}/${S1}/a-2.json`]: record(S1, "a-2", { started_at: "2026-10-01T09:10:00.000Z", input_tokens: 400_000, output_tokens: 20_000, estimated_cost_usd: 1.2 }),
+  [`${METRICS}/${S1}/a-1.json`]: record(S1, "a-1", { started_at: "2026-10-01T09:00:00.000Z", ...PASSED }),
+  [`${METRICS}/${S1}/a-2.json`]: record(S1, "a-2", { started_at: "2026-10-01T09:10:00.000Z", input_tokens: 400_000, output_tokens: 20_000, estimated_cost_usd: 1.2, ...FAILED }),
   [`${METRICS}/${S1}/a-3.json`]: record(S1, "a-3", { ...EXPLORE, started_at: "2026-10-01T09:05:00.000Z", input_tokens: 9_000, output_tokens: 1_000, estimated_cost_usd: 0.014 }),
   [`${METRICS}/${S1}/a-4.json`]: record(S1, "a-4", { ...ARCHITECT, started_at: "2026-10-01T09:20:00.000Z", input_tokens: 200_000, output_tokens: 10_000, outcome: "aborted" }),
 };
@@ -107,7 +110,7 @@ test("the agents card draws each agent's glyph in its roster color with the name
 
   expect(childrenOf(agents ?? { type: "" })).toEqual([
     text({ weight: "semibold", color: "text", wrap: "truncate-end" }, "Agents · 3 types"),
-    text({ dimColor: true }, "  agent                  runs  median  tokens  est. cost  evidence  outcomes    "),
+    text({ dimColor: true }, "  agent                  runs  median  tokens  est. cost  held  evidence  outcomes    "),
     row(
       "stats-oh-my-claudeagent:executor",
       lit({ color: GREEN }, "◆ "),
@@ -122,6 +125,8 @@ test("the agents card draws each agent's glyph in its roster color with the name
       lit({}, "  466k"),
       gap,
       lit({}, "    $1.34"),
+      gap,
+      lit({ color: "warning" }, " 50%"),
       gap,
       lit({ color: "success" }, "  ✓"),
       lit({}, " 100%"),
@@ -149,6 +154,8 @@ test("the agents card draws each agent's glyph in its roster color with the name
       gap,
       lit({ color: "inactive" }, "      n/a"),
       gap,
+      lit({ color: "inactive" }, " n/a"),
+      gap,
       lit({ color: "inactive" }, "     n/a"),
       gap,
       lit({ color: "inactive" }, "✓ "),
@@ -173,6 +180,8 @@ test("the agents card draws each agent's glyph in its roster color with the name
       lit({}, " 10.0k"),
       gap,
       lit({}, "    $0.01"),
+      gap,
+      lit({ color: "inactive" }, " n/a"),
       gap,
       lit({ color: "inactive" }, "     n/a"),
       gap,
@@ -302,10 +311,10 @@ test("the Stats page aggregates two sessions by agent type with exact rows, on t
   const notes = "+ excludes 1 unpriced run · n/a: no cost from Claude Code · Claude Code's estimate";
   const agents = [
     "Agents · 3 types",
-    "  agent                  runs  median  tokens  est. cost  evidence  outcomes    ",
-    `◆ executor   ${"█".repeat(10)}     3   1m30s    1.0M      $2.86     ! 67%  ✓ 2 ✗ 1 ! 0 `,
-    `◆ explorer   ${"█".repeat(10)}     3     15s   12.0k     $0.01+       n/a  ✓ 1 ✗ 0 ! 1 `,
-    `◆ architect  ${"█".repeat(10)}     1   6m40s    129k        n/a       n/a  ✓ 1 ✗ 0 ! 0 `,
+    "  agent                  runs  median  tokens  est. cost  held  evidence  outcomes    ",
+    `◆ executor   ${"█".repeat(10)}     3   1m30s    1.0M      $2.86   50%     ! 67%  ✓ 2 ✗ 1 ! 0 `,
+    `◆ explorer   ${"█".repeat(10)}     3     15s   12.0k     $0.01+   n/a       n/a  ✓ 1 ✗ 0 ! 1 `,
+    `◆ architect  ${"█".repeat(10)}     1   6m40s    129k        n/a   n/a       n/a  ✓ 1 ✗ 0 ! 0 `,
   ];
   const fromSummary = (all: readonly string[], first: string) => all.slice(all.findIndex((text) => text.startsWith(first)));
 
@@ -321,10 +330,10 @@ test("the Stats page aggregates two sessions by agent type with exact rows, on t
     expect(fromSummary(spreadRows(await narrow.drawn()), "7 delegations")).toEqual([
       "7 delegations in 2 sessions · 1 running · 1 skipped",
       "Agents · 3 types",
-      "  agent      runs  median  est. cost  evidence",
-      "◆ executor      3   1m30s      $2.86     ! 67%",
-      "◆ explorer      3     15s     $0.01+       n/a",
-      "◆ architect     1   6m40s        n/a       n/a",
+      "  agent      runs  est. cost  held  evidence",
+      "◆ executor      3      $2.86   50%     ! 67%",
+      "◆ explorer      3     $0.01+   n/a       n/a",
+      "◆ architect     1        n/a   n/a       n/a",
       "Tokens per delegation · 6 delegations",
       "▁█▁▂▁▁ peak 990k",
       "Estimated cost",
@@ -356,13 +365,32 @@ test("an outcome cell is as wide as the widest count and a space, so two digits 
   expect(explorer?.endsWith("  ✓ 0  ✗ 1  ! 0  ")).toBe(true);
 });
 
+test("held is the share of the delegations that ran a check whose last check passed and whose task stayed closed, and n/a where none ran one", async ($, on) => {
+  const type = (name: string) => ({ agent_type: `oh-my-claudeagent:${name}` });
+  const files = (name: string, ...fields: Partial<MetricsRecord>[]) =>
+    fields.map((own, n) => [`${METRICS}/${S1}/${name}${n}.json`, record(S1, `${name}${n}`, { ...type(name), ...own })] as const);
+  world(
+    on,
+    Object.fromEntries([
+      ...files("executor", PASSED, PASSED, PASSED, { ...PASSED, reopened: true }, {}),
+      ...files("build-fixer", FAILED, { ...PASSED, last_check_exit: null }),
+      ...files("architect", {}, { outcome: "running", ended_at: null, duration_ms: null, estimated_cost_usd: null, evidence_logged: null, ...PASSED }),
+      ...files("explorer", PASSED),
+    ]),
+  );
+  const [head = "", ...table] = agentRows(await statsTab($, DOCK_200)).slice(1);
+  const at = head.indexOf("held");
+  const held = Object.fromEntries(table.map((text) => [text.slice(2).trim().split(" ")[0], text.slice(at, at + 4)]));
+  expect(held).toEqual({ executor: " 75%", "build-fixer": "  0%", explorer: "100%", architect: " n/a" });
+});
+
 test("the columns give way until the longest name has twenty cells, and a later column that still fits comes back", async ($, on) => {
   const long = "claude-code-guide-extended-edition";
   world(on, priced([[long, 1], ["executor", 2]]));
   const lines = agentRows(await statsTab($, STACKED));
 
-  expect(lines[1]).toBe(`  ${"agent".padEnd(22)}  ${" ".repeat(10)}  runs  est. cost  evidence`);
-  expect(lines.slice(2).map((text) => text.slice(0, 26))).toEqual([`◆ ${long.slice(0, 21)}…  `, "◆ executor".padEnd(26)]);
+  expect(lines[1]).toBe(`  ${"agent".padEnd(20)}  runs  median  est. cost  held  evidence`);
+  expect(lines.slice(2).map((text) => text.slice(0, 26))).toEqual([`◆ ${long.slice(0, 19)}…    `, "◆ executor".padEnd(26)]);
 });
 
 test("the cost card holds only its total and meter and its notes, however many agents it prices and however many rows are spare", async ($, on) => {
@@ -530,10 +558,10 @@ test("OMCA_GLYPHS=ascii draws the Stats page from the ASCII set", async ($, on) 
   expect(drawn.slice(1, 12)).toEqual([
     "7 delegations in 2 sessions - 1 running - 1 unreadable record skipped",
     "Agents - 3 types",
-    "  agent                  runs  median  tokens  est. cost  evidence",
-    "# executor   [########]     3   1m30s    1.0M      $2.86     ! 67%",
-    "= explorer   [########]     3     15s   12.0k     $0.01+       n/a",
-    "@ architect  [###.....]     1   6m40s    129k        n/a       n/a",
+    "  agent                  runs  median  est. cost  held  evidence",
+    "# executor   [########]     3   1m30s      $2.86   50%     ! 67%",
+    "= explorer   [########]     3     15s     $0.01+   n/a       n/a",
+    "@ architect  [###.....]     1   6m40s        n/a   n/a       n/a",
     "Tokens per delegation - 6 delegations",
     ".@.:.. peak 990k",
     "Estimated cost",
