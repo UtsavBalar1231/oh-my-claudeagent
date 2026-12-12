@@ -220,6 +220,7 @@ Events OMCA leaves unregistered, and why:
 | `FileChanged` | The mod re-reads the evidence ledger and the task list at each turn's end and on the open pane's timer |
 | `StopFailure` | Claude Code discards a handler's output for it, so it cannot resume a run |
 | `Setup` | Claude Code runs no `mcp_tool` hook on it, and `/omca doctor` reports the same checks |
+| `Interrupt` | It only observes, its one output is a terminal sequence, and an interrupted turn never reaches the Stop gates |
 | `PreSkillShellCommand` | The shell commands a skill runs as it loads already reach the guard on `tool.check`, which refuses a destructive one whether the skill is typed, invoked by Claude or forked |
 | `SubagentStop`, `TaskCreated`, `TeammateIdle`, `Notification`, `ConfigChange`, `CwdChanged`, `DirectoryAdded`, `WorktreeCreate`, `WorktreeRemove`, `InstructionsLoaded`, `MessageDisplay`, `PostToolBatch`, `PreModelSwitch`, `PostModelSwitch`, `Elicitation`, `ElicitationResult` | No OMCA feature needs them |
 
