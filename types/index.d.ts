@@ -22,6 +22,9 @@ declare module "claude-code" {
           status: "running" | "idle" | "waiting" | "pending" | "answer" | "aborted" | "refusal" | "error" | "gone";
           teammate: boolean;
           evidenceLogged: boolean;
+          checksRun?: number;
+          checksFailed?: number;
+          lastCheckExit?: number | null;
         };
       };
       lanes: {
@@ -104,6 +107,8 @@ declare module "claude-code" {
           unpriced: number;
           outcomes: { running: number; completed: number; aborted: number; empty: number };
           evidenceRate: number;
+          checked: number;
+          held: number;
         }[];
         turns: readonly { agentType: string; tokens: number }[];
         sessions: number;

@@ -454,8 +454,11 @@ Two pages have no digit key. `/omca stats` and `/omca doctor` open them, the tab
 one shown after the tabs, and a digit goes back to a tab:
 
 - **Stats**: runs per agent type, the evidence rate of executor and build-fixer, the agents that
-  run checks, tokens per finished delegation, and the cost by agent as Claude Code estimates it,
-  across the project's recorded sessions. Runs for which Claude Code reported no cost are counted
+  run checks, how often their work held, tokens per finished delegation, and the cost by agent as
+  Claude Code estimates it, across the project's recorded sessions. The `held` column is the share
+  of an agent's finished delegations that ran at least one check, whose last check passed and whose
+  task was not reopened afterwards (moved from completed back to in progress); it reads `n/a` where no delegation ran a check,
+  and records from before the column existed are left out of the share. Runs for which Claude Code reported no cost are counted
   as excluded rather than estimated. `r` reloads the records.
 - **Doctor**: the checks described below.
 

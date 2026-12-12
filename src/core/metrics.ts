@@ -20,6 +20,12 @@ export type MetricsRecord = {
   estimated_cost_usd: number | null;
   outcome: Outcome;
   evidence_logged: boolean | null;
+  /** Absent from a record written before the outcome fields; a reader treats absent as unknown. */
+  checks_run?: number;
+  checks_failed?: number;
+  last_check_exit?: number | null;
+  task_id?: string | null;
+  reopened?: boolean;
 };
 
 export type StatsRow = {
@@ -32,12 +38,21 @@ export type StatsRow = {
   unpriced: number;
   outcomes: Record<Outcome, number>;
   evidenceRate: number;
+  /** Finished delegations that ran at least one check. */
+  checked: number;
+  /** Of those, the ones whose last check passed and that were not reopened. */
+  held: number;
 };
 
 /** The record's path, or undefined when either id could leave the metrics directory. */
 export function recordPath(root: string, sessionId: string, agentId: string): string | undefined {
   if (!isSafeId(sessionId) || !isSafeId(agentId)) return undefined;
   return `${root}/${METRICS_DIR}/${sessionId}/${agentId}.json`;
+}
+
+/** The session's record directory, or undefined when the id could leave the metrics directory. */
+export function sessionDir(root: string, sessionId: string): string | undefined {
+  return isSafeId(sessionId) ? `${root}/${METRICS_DIR}/${sessionId}` : undefined;
 }
 
 export function outcomeOf(turn: { isAborted: boolean; answer: string }): Exclude<Outcome, "running"> {
@@ -72,7 +87,12 @@ export function parseRecord(text: string): MetricsRecord | undefined {
     isCount(r["output_tokens"]) &&
     (r["estimated_cost_usd"] === null || (typeof r["estimated_cost_usd"] === "number" && r["estimated_cost_usd"] >= 0)) &&
     isOutcome(r["outcome"]) &&
-    (r["evidence_logged"] === null || typeof r["evidence_logged"] === "boolean");
+    (r["evidence_logged"] === null || typeof r["evidence_logged"] === "boolean") &&
+    (r["checks_run"] === undefined || isCount(r["checks_run"])) &&
+    (r["checks_failed"] === undefined || isCount(r["checks_failed"])) &&
+    (r["last_check_exit"] === undefined || r["last_check_exit"] === null || isCount(r["last_check_exit"])) &&
+    (r["task_id"] === undefined || r["task_id"] === null || typeof r["task_id"] === "string") &&
+    (r["reopened"] === undefined || typeof r["reopened"] === "boolean");
   return isValid ? (data as MetricsRecord) : undefined;
 }
 
@@ -84,6 +104,26 @@ export function parseRecords(texts: readonly (string | undefined)[]): { records:
   });
   return { records, skipped: texts.length - records.length };
 }
+
+/** The id of the one in-progress task whose subject the spawn prompt names, or null when none or several do. */
+export function taskIdFor(prompt: string, tasks: readonly { id: string; subject: string; status: string }[]): string | null {
+  const named = tasks.filter((task) => task.status === "in_progress" && task.subject.trim() !== "" && prompt.includes(task.subject.trim()));
+  return named.length === 1 ? (named[0]?.id ?? null) : null;
+}
+
+/** The newest finished record of a task, the one a task set back to in progress reopens. */
+export function reopenedRecord(records: readonly MetricsRecord[], taskId: string): MetricsRecord | undefined {
+  const endedAt = (record: MetricsRecord) => Date.parse(record.ended_at ?? record.started_at);
+  return records
+    .filter((record) => record.outcome !== "running" && record.task_id === taskId)
+    .toSorted((a, b) => endedAt(b) - endedAt(a) || b.agent_id.localeCompare(a.agent_id))[0];
+}
+
+const ranChecks = (record: MetricsRecord) => (record.checks_run ?? 0) > 0;
+const isHeld = (record: MetricsRecord) => record.last_check_exit === 0 && record.reopened !== true;
+
+/** The share of a row's checked delegations that held, or null when none ran a check. */
+export const heldShare = (row: Pick<StatsRow, "checked" | "held">): number | null => (row.checked === 0 ? null : row.held / row.checked);
 
 export function median(values: readonly number[]): number {
   if (values.length === 0) return 0;
@@ -106,6 +146,7 @@ export function aggregate(records: readonly MetricsRecord[]): StatsRow[] {
     .map(([agentType, group]): StatsRow => {
       const finished = group.filter((record) => record.outcome !== "running");
       const priced = finished.filter((record) => record.estimated_cost_usd !== null);
+      const checked = finished.filter(ranChecks);
       const units = priced.reduce((sum, record) => sum + Math.round((record.estimated_cost_usd ?? 0) * UNITS_PER_USD), 0);
       const outcomes = { running: 0, completed: 0, aborted: 0, empty: 0 };
       for (const record of group) outcomes[record.outcome] += 1;
@@ -119,6 +160,8 @@ export function aggregate(records: readonly MetricsRecord[]): StatsRow[] {
         unpriced: finished.length - priced.length,
         outcomes,
         evidenceRate: finished.length === 0 ? 0 : finished.filter((record) => record.evidence_logged === true).length / finished.length,
+        checked: checked.length,
+        held: checked.filter(isHeld).length,
       };
     })
     .sort((a, b) => b.count - a.count || a.agentType.localeCompare(b.agentType));

@@ -220,6 +220,12 @@ The mod writes one JSON file per delegation to `.omca/metrics/<session id>/<agen
 
 `estimated_cost_usd` is Claude Code's own `/cost` figure for the agent, read when its turn ends, or `null` where Claude Code lists no cost for the agent. It is an estimate, not a bill, and it includes fast mode, long prompts, the advisor and web search. It starts over at `/clear` and `/resume`.
 
+`checks_run` counts the verification commands (build, test, lint and typecheck runners) the delegated agent ran to a known exit code, `checks_failed` the ones that exited non-zero, and `last_check_exit` is the exit code of the last of them, or `null` when it ran none. A check counts only when it finished with a code: a pass is 0, and a failed run reports its code on an `Exit code N` line. A run sent to the background, an interrupted run, a call refused before it ran and an error with no exit line change nothing, so `last_check_exit` keeps the code of the last check that finished. A failure a pipe hid from the exit code (the output reports it, the exit code says 0) counts as run and failed and stores `1`, so it can never read as a pass. Quoted mentions such as `echo "npm test"` are not checks.
+
+`task_id` is the id of the run task the delegation worked on, or `null`. It is set when exactly one task that is `in_progress` when the agent spawns, among those the conversation's own `TaskCreate` and `TaskUpdate` calls wrote, has its subject in the prompt the agent was spawned with. A completed task whose subject the prompt quotes, such as a finished blocker, is not a candidate. `reopened` starts `false` and turns `true` when the main conversation later moves that task from `completed` back to `in_progress` with an update that succeeds; the newest finished record with that `task_id` in the session takes the mark. A first start, a repeat mark on a task already in progress and a failed update mark nothing.
+
+A record written before these fields existed lacks them, and readers treat each as unknown: the Stats page leaves such a record out of its `held` share rather than counting it as a failure.
+
 A record of an executor that finished:
 
 ```json
@@ -236,6 +242,11 @@ A record of an executor that finished:
   "output_tokens": 3904,
   "estimated_cost_usd": 0.1356,
   "outcome": "completed",
-  "evidence_logged": true
+  "evidence_logged": true,
+  "checks_run": 3,
+  "checks_failed": 1,
+  "last_check_exit": 0,
+  "task_id": "4",
+  "reopened": false
 }
 ```

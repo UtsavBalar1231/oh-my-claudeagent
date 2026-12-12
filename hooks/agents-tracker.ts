@@ -1,10 +1,10 @@
 import type { AgentInfo, TurnUsage } from "claude-code";
 import { FORK, lookOf } from "../src/core/agent-type.ts";
 import { firstLine, lastLine, toolDetail } from "../src/core/mission.ts";
-import { shellReceipt } from "../src/core/receipt.ts";
-import { field, isRecord } from "../src/core/tool-input.ts";
+import { type ShellReceipt, shellReceipt } from "../src/core/receipt.ts";
+import { field, inputText, isRecord } from "../src/core/tool-input.ts";
 import { fitEnd, glyphs, oneLine } from "../src/core/ui-kit.ts";
-import { EVIDENCE_LOG_TOOL, plainCheckType } from "../src/core/verification.ts";
+import { EVIDENCE_LOG_TOOL, isVerificationCommand, plainCheckType } from "../src/core/verification.ts";
 import { redact } from "../src/core/visual.ts";
 import { DESCRIPTION_CELLS } from "./agent-rows.ts";
 import type { Features } from "./dispatch.ts";
@@ -33,6 +33,7 @@ const PAGES_BUDGET = 90_000;
 // three lines after it; 10,000 below 90,000 leaves room for that on a dozen running agents.
 const AGENTS_BUDGET = 80_000;
 const LANES_BUDGET = 80_000;
+const SHELLS: ReadonlySet<string> = new Set(["Bash", "PowerShell"]);
 
 // A subagent's tool calls as `tool.call` saw them, the most recently calling agent last; the page atom is filled from it.
 const calls = new Map<string, Call[]>();
@@ -139,6 +140,14 @@ async function costOf(host: Host, agentId: string): Promise<number | null> {
   return (await host.agent.list()).find((agent) => agent.id === agentId)?.cost?.usd ?? null;
 }
 
+// Only a check that finished counts: a refused call, an errored result with no exit line, a run sent to the background and an interrupted one are no result.
+// A failure a pipe hid from the exit code counts as a failure and stores 1, so it never reads as a pass.
+function checkExit(receipt: ShellReceipt | null, isErrored: boolean): number | null {
+  if (receipt === null || receipt.state === "stopped") return null;
+  if (receipt.state === "pass") return 0;
+  return receipt.exitCode ?? (isErrored ? null : 1);
+}
+
 function edit(host: Host, id: string, change: (row: Row) => Row): Promise<void> {
   return update(host.state.agents, (agents) => {
     const row = agents?.[id];
@@ -241,6 +250,9 @@ const KEPT: Readonly<Record<string, Check>> = {
       status: oneOf("running", "idle", "waiting", "pending", ...ENDED),
       teammate: isFlag,
       evidenceLogged: isFlag,
+      checksRun: (value) => value === undefined || isCount(value),
+      checksFailed: (value) => value === undefined || isCount(value),
+      lastCheckExit: (value) => value === undefined || value === null || isCount(value),
     }),
   ),
   lanes: recordOf(
@@ -314,6 +326,9 @@ export const agentsTracker: Features = {
             status: "running",
             teammate: e.isTeammate === true,
             evidenceLogged: false,
+            checksRun: 0,
+            checksFailed: 0,
+            lastCheckExit: null,
           },
         }));
         const prompt = await masked(host, e.prompt, PROMPT_CELLS);
@@ -366,19 +381,30 @@ export const agentsTracker: Features = {
         durationMs: began === undefined ? null : now - began,
       });
       if (ok && e.tool === EVIDENCE_LOG_TOOL) await edit(host, agentId, (row) => ({ ...row, evidenceLogged: true }));
-      // The server's verification recorder logs a plain check that finished with a known exit code.
-      const check =
-        result.deny === undefined
-          ? shellReceipt({
-              tool: e.tool,
-              input: e,
-              isRunning: typeof field(result.result, "backgroundTaskId") === "string" || field(result.result, "backgroundedForAgentReport") === true,
-              isErrored: result.isError === true,
-              isInterrupted: field(result.result, "interrupted") === true,
-              output: result.isError === true ? result.text : result.result,
-            })
-          : null;
-      if (check?.exitCode !== null && check?.exitCode !== undefined && plainCheckType(check.command) !== null) await edit(host, agentId, (row) => ({ ...row, evidenceLogged: true }));
+      if (result.deny === undefined && SHELLS.has(e.tool) && isVerificationCommand(inputText(e, "command"))) {
+        const isErrored = result.isError === true;
+        const isRunning = typeof field(result.result, "backgroundTaskId") === "string" || field(result.result, "backgroundedForAgentReport") === true;
+        const receipt = shellReceipt({
+          tool: e.tool,
+          input: e,
+          isRunning,
+          isErrored,
+          isInterrupted: field(result.result, "interrupted") === true,
+          output: isErrored ? result.text : result.result,
+        });
+        const exit = checkExit(receipt, isErrored);
+        // The server's verification recorder logs a plain check that finished with a known exit code.
+        const isLogged = receipt !== null && receipt.exitCode !== null && plainCheckType(receipt.command) !== null;
+        if (exit !== null) {
+          await edit(host, agentId, (row) => ({
+            ...row,
+            checksRun: (row.checksRun ?? 0) + 1,
+            checksFailed: (row.checksFailed ?? 0) + (exit === 0 ? 0 : 1),
+            lastCheckExit: exit,
+            ...(isLogged && { evidenceLogged: true }),
+          }));
+        }
+      }
       return undefined;
     },
   },
