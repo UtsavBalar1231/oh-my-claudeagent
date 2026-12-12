@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A shorter planner:** the planner states once that it plans and does not implement, in place
+  of a sentence, two tables and a list; drops the capitals it used for emphasis; and no longer caps
+  a research summary or a GitHub triage summary at a sentence count.
 - **Delegation by independence:** `/oh-my-claudeagent:start-work` hands a task to an executor when
   it runs beside others or needs its own investigation, and does a fully specified task in a
   dependent chain itself, reviewed and verified the same way. The planner, the plan command and
