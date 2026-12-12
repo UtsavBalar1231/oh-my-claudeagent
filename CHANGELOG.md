@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Delegation by independence:** `/oh-my-claudeagent:start-work` hands a task to an executor when
+  it runs beside others or needs its own investigation, and does a fully specified task in a
+  dependent chain itself, reviewed and verified the same way. The planner, the plan command and
+  GitHub triage read directly when a few reads answer the question and fan out only for
+  independent tracks. The refusal when the `Agent` tool is missing is unchanged.
+- **Plan review for Complex plans:** the analyzer and the reviewer run for Complex plans, and for
+  any plan the user asks to have reviewed closely; a Trivial or Simple plan goes from clearance to
+  the planner's self-review.
+- **A final review that tries to break the run:** before the verdict, a fresh read-only reviewer
+  looks for defects on inputs the code accepts (empty or malformed input, boundaries, repeated or
+  concurrent calls, error paths that lose data) and reproduces each one. A reproduced defect blocks
+  the verdict even when no requirement names it.
+
+### Changed
+
 - **Each rule said once:** the session guidance no longer repeats rules the output style, the
   orchestrator or Claude Code itself already gives: evidence logging, the plan pipeline, per-call
   effort and the advisor's timing. The output style drops its generic memory note, which Claude

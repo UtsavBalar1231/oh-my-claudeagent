@@ -1,6 +1,6 @@
 ---
 name: github-triage
-description: "Use to triage open GitHub issues and PRs in parallel, read-only, one executor per item (\"triage issues\", \"review open PRs\")."
+description: "Use to triage open GitHub issues and PRs in parallel, read-only, one executor per item for a long list (\"triage issues\", \"review open PRs\")."
 model: opus
 argument-hint: "[repo] [--issues-only | --prs-only]"
 effort: medium
@@ -55,7 +55,7 @@ When the list is longer than that, take the most recently updated items and writ
 
 ## 5. Run one worker per item
 
-Spawn `oh-my-claudeagent:executor` for each item, up to five in a message. Each result arrives in a task notification, usually in a later turn, or directly if the platform ran that worker in the foreground. Start the next batch, read reports or write the summary only once the current batch has reported. While a batch runs, do work that does not overlap it; with none left, end the turn once. Never send repeated holding messages, and never respawn an item because its result is still on the way.
+Triage a handful of items yourself. For a longer list, spawn `oh-my-claudeagent:executor` for each item, up to five in a message. Each result arrives in a task notification, usually in a later turn, or directly if the platform ran that worker in the foreground. Start the next batch, read reports or write the summary only once the current batch has reported. While a batch runs, do work that does not overlap it; with none left, end the turn once. Never send repeated holding messages, and never respawn an item because its result is still on the way.
 
 Fill in this brief for each worker:
 
