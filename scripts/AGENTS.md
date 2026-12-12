@@ -98,7 +98,11 @@ under `servers/hooks/`. Every file is TypeScript on bun.
   capture, and exports the tmux helpers `mcp-live.ts` and `docs/screenshots.ts` share. `lib.ts`
   holds the shared helpers: `REPO`, checks, scratch directories, the `claude -p` launcher, the
   debug-log matchers and turn builders, signal-time cleanup and the real-config drift watch.
-  `eval-tasks.ts` lists `tests/evals/tasks/*.json`.
+  `eval-tasks.ts` lists `tests/evals/tasks/*.json`. `start-work-fixture.ts` runs
+  `/oh-my-claudeagent:start-work` against a real model on a seeded run from `fixtures/start-work/`
+  and reports which seeded defects survive, using that directory's held-out `checker.ts`; its
+  `reference/` trees are the naive and sound implementations the spec checks the checker against.
+  `tests/plugin-evals/README.md` has the procedure.
 - The two `bunfig.toml` preloads live in `tests/fixtures/`: `canonical-tmp.ts` gives every spec
   the long form of `TEMP` on Windows, and `plain-output.ts` drops `FORCE_COLOR`.
   `spec-preload.spec.ts` checks the first.
