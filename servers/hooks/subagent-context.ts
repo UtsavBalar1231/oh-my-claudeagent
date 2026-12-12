@@ -12,7 +12,7 @@ const PLANNER = `AskUserQuestion is not available here. When you need user input
 const OUTPUT_MANDATE =
   "[OUTPUT MANDATE] Your report is the deliverable: the message of your SubagentHandback call where you have that tool, otherwise your final response. Intermediate tool results are not forwarded. Return findings, evidence and remaining limits, keeping any markers your agent requires.";
 const FILE_TOOLS =
-  "[FILE TOOLS] Read files with the Read tool, not cat, head, tail, or sed -n in Bash: Read numbers the lines and pages a large file with offset and limit.";
+  "[FILE TOOLS] Prefer the Read tool for files: it numbers the lines and pages a large file with offset and limit.";
 export const OMCA_TOOLS =
   "`evidence_log` and `notepad_write` are always available. Load any other omca tool with ToolSearch first, by its full name: `select:mcp__plugin_oh-my-claudeagent_omca__ast_search`. A guessed prefix finds nothing.";
 
@@ -21,7 +21,7 @@ const EDITING_GUIDANCE = [
   "[VERIFICATION] OMCA logs a plain build, test, or lint command it recognizes when it finishes. Log any other check with evidence_log and its real exit code: one in a pipe, list or script, a runner OMCA does not recognize, a manual check, or a background run once it ends. Write .omca/evidence/verification-evidence.json only through OMCA, never by hand or through a shell redirect: the TaskCompleted gate reads it as the audit trail.",
 ];
 const ORCHESTRATING_GUIDANCE = [
-  "[ANTI-DUPLICATION] Do not duplicate an active delegate's search. Continue non-overlapping work, then independently check its delivered findings. A background launch acknowledgement is not a result; wait for the actual task notification. Do not poll the child's transcript or send holding messages.",
+  "[ANTI-DUPLICATION] Do not duplicate an active delegate's search. Continue non-overlapping work, and build on its delivered findings rather than repeating its search. A background launch acknowledgement is not a result; wait for the actual task notification. Do not poll the child's transcript or send holding messages.",
   "[TEAM CONTRACT] OMCA agents are thin wrappers over Claude-native subagents and agent teams. Use subagents when workers only need to report back. Use native agent teams when workers need the shared task list or direct teammate messaging.",
 ];
 const FINAL_TASK =

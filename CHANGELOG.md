@@ -42,6 +42,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   image notes and compaction summaries, so a turn that ended without text is no longer excused by
   an earlier turn's `BLOCKING QUESTIONS` or held by an earlier turn's completion claim. Claude Code
   before 2.1.339 can still send an earlier turn's reply in the payload itself.
+- **No text from other repositories on a read:** reading a file in another repository used to put
+  that repository's `README.md`, `AGENTS.md` and `.omca/rules` into the session as hook context.
+  OMCA now injects them only for files in the session's project, a repository inside it, or a
+  worktree git lists for the project's repository, matched by real path so a symlinked spelling
+  still counts. Other files get only the session's own rules.
+- **Instructions that contradicted each other:** the escalation point is three failed fixes
+  everywhere (it was two in the guidance, the architect's description and the debugging skill,
+  three in the orchestrator and the code). The output style says `Glob` and `Grep` apply where the
+  session has them, and asks first only for irreversible actions and unsettled scope. The orchestrator's advisor rules and subagent report no longer conflict with
+  it, subagents are told to prefer Read rather than never use shell reads, and the orchestrator
+  builds on a delegate's findings rather than re-checking them. The guidance describes OMCA by what
+  it adds instead of as an orchestration layer. The handoff skill drops a trigger list that its own
+  body forbids, and the planner and reviewer drop lines that pointed at missing text or
+  contradicted their task rules.
 
 ## [4.7.0] - 2026-12-08
 
