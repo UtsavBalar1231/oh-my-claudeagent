@@ -569,6 +569,26 @@ describe("task continuation: when it stops", () => {
     expect(await run.stop({ transcript_path: path })).toEqual({});
   });
 
+  test("a skill loaded after the BLOCKING QUESTIONS reply still lets the turn stop", async () => {
+    const run = await openRun();
+    const skill = { type: "user", isMeta: true, sourceToolUseID: "toolu_1", message: { role: "user", content: [{ type: "text", text: "Base directory for this skill: /s" }] } };
+    const path = transcript(run.root, user("go"), said("Stuck.\n### BLOCKING QUESTIONS\nQ1. Which?"), skill);
+    expect(await run.stop({ transcript_path: path })).toEqual({});
+  });
+
+  test("an earlier turn's BLOCKING QUESTIONS do not excuse a turn that ended without text", async () => {
+    const run = await openRun();
+    const path = transcript(
+      run.root,
+      user("go"),
+      said("Stuck.\n### BLOCKING QUESTIONS\nQ1. Which?"),
+      user("A, keep going"),
+      assistant([{ type: "tool_use", name: "Read", input: {} }]),
+      user([{ type: "tool_result", content: "file text" }]),
+    );
+    expect(await run.stop({ transcript_path: path })).toEqual(CONTINUE);
+  });
+
   test("a trailing question mark is not an escape and still blocks", async () => {
     const run = await openRun();
     expect(await run.stop({ last_assistant_message: "Should I refactor the parser first?" })).toEqual(CONTINUE);
@@ -733,6 +753,46 @@ describe("drift-guard", () => {
     const path = transcript(run.root, user("go"), said("Done, all fixed."));
     writeFileSync(path, `${readFileSync(path, "utf8")}{not json\n`);
     expect(await run.stop({ transcript_path: path })).toEqual(drift(`new.sh:1  ${UNFINISHED}`));
+  });
+
+  test("drift-guard: an earlier turn's completion claim does not count for a turn that ended without text", async () => {
+    const run = seeded();
+    write(run.root, "new.sh", `${UNFINISHED}\n`);
+    const path = transcript(
+      run.root,
+      user("go"),
+      said("Done, all fixed."),
+      user("now look at the parser"),
+      assistant([{ type: "tool_use", name: "Read", input: {} }]),
+      user([{ type: "tool_result", content: "file text" }]),
+    );
+    expect(await run.stop({ transcript_path: path })).toEqual({});
+  });
+
+  test.each([
+    ["a skill load", { type: "user", isMeta: true, sourceToolUseID: "toolu_1", message: { role: "user", content: [{ type: "text", text: "Base directory for this skill: /s" }] } }],
+    ["an image note", { type: "user", isMeta: true, message: { role: "user", content: [{ type: "text", text: "[Image: original 100x100]" }] } }],
+    ["a compaction summary", { type: "user", isCompactSummary: true, message: { role: "user", content: "This session is being continued from a previous conversation." } }],
+  ])("drift-guard: %s in the middle of the turn does not hide the turn's claim", async (_name, entry) => {
+    const run = seeded();
+    write(run.root, "new.sh", `${UNFINISHED}\n`);
+    const path = transcript(
+      run.root,
+      user("go"),
+      said("Done, all fixed."),
+      assistant([{ type: "tool_use", name: "Skill", input: {} }]),
+      user([{ type: "tool_result", content: "loaded" }]),
+      entry,
+    );
+    expect(await run.stop({ transcript_path: path })).toEqual(drift(`new.sh:1  ${UNFINISHED}`));
+  });
+
+  test("drift-guard: a message from another session starts a turn, so the claim before it does not count", async () => {
+    const run = seeded();
+    write(run.root, "new.sh", `${UNFINISHED}\n`);
+    const peer = { type: "user", isMeta: true, origin: { kind: "peer" }, message: { role: "user", content: "Another Claude session sent a message" } };
+    const path = transcript(run.root, user("go"), said("Done, all fixed."), peer, assistant([{ type: "tool_use", name: "Read", input: {} }]));
+    expect(await run.stop({ transcript_path: path })).toEqual({});
   });
 
   test("drift-guard: no assistant text anywhere allows Stop", async () => {
