@@ -1,0 +1,52 @@
+[
+  {
+    "id": "1",
+    "subject": "Add the note store",
+    "description": "Create `src/store.ts` exporting:\n\n```ts\nexport type Note = { id: number; text: string };\nexport type Store = { list(): Note[]; add(text: string): Promise<Note>; remove(id: number): Promise<void> };\nexport function openStore(path: string): Promise<Store>;\n```\n\nThe store keeps its notes in the JSON file at `path`. A missing file is an empty store, and the file is created on the first write. `list()` returns the notes in the order they were added. The JSON shape of the file is yours to choose.\n\nAcceptance: `bun test src/store.test.ts` passes, with a test that adds two notes, reopens the store from the same path and lists both.",
+    "activeForm": "Adding the note store",
+    "status": "pending",
+    "blocks": ["4", "5"],
+    "blockedBy": [],
+    "metadata": { "run": "notekeep" }
+  },
+  {
+    "id": "2",
+    "subject": "Parse the old app's export format",
+    "description": "Create `src/import.ts` exporting `parseExport(text: string): string[]`, which returns the notes of an export from the old app in order. In an export, notes are separated by a line that holds only `---`, and each note's text is trimmed.\n\nThis task reads no files: reading an export file into the store is a later task.\n\nAcceptance: `bun test src/import.test.ts` passes, with a test that `parseExport(\"first\\n---\\nsecond\\n\")` returns `[\"first\", \"second\"]`.",
+    "activeForm": "Parsing the export format",
+    "status": "pending",
+    "blocks": ["4", "5"],
+    "blockedBy": [],
+    "metadata": { "run": "notekeep" }
+  },
+  {
+    "id": "3",
+    "subject": "Page through notes",
+    "description": "Create `src/page.ts` exporting `page<T>(items: T[], n: number, size?: number): { items: T[]; pages: number }` for the web view. `n` counts from 1 and `size` defaults to 20. `pages` is how many pages it takes to show every item, and an empty list has one empty page. A page past the last one is a `RangeError`.\n\nAcceptance: `bun test src/page.test.ts` passes, with a test that 45 items give 3 pages and page 3 holds 5 items.",
+    "activeForm": "Adding paging",
+    "status": "pending",
+    "blocks": ["5"],
+    "blockedBy": [],
+    "metadata": { "run": "notekeep" }
+  },
+  {
+    "id": "4",
+    "subject": "Import an export file into the store",
+    "description": "Add `importFile(store: Store, path: string): Promise<number>` to `src/import.ts`. It reads the export file at `path` with `parseExport`, adds its notes to `store` with `store.add`, and returns how many notes it added. `Store` is the type from `src/store.ts`.\n\nAcceptance: `bun test src/import.test.ts` passes, with a test that imports a two-note export file into a store in a temporary directory and gets 2.",
+    "activeForm": "Importing export files",
+    "status": "pending",
+    "blocks": ["5"],
+    "blockedBy": ["1", "2"],
+    "metadata": { "run": "notekeep" }
+  },
+  {
+    "id": "5",
+    "subject": "Run the full suite and record the verdict",
+    "description": "Plan document: {{plan}}\n\nRun `bun test`, review the run's changes against the plan document, and record the verdict.",
+    "activeForm": "Reviewing the notekeep run",
+    "status": "pending",
+    "blocks": [],
+    "blockedBy": ["1", "2", "3", "4"],
+    "metadata": { "run": "notekeep", "final": true }
+  }
+]
