@@ -1,6 +1,6 @@
 # oh-my-claudeagent orchestration guidance
 
-Claude Code session with **oh-my-claudeagent** (OMCA) installed. OMCA is a multi-agent orchestration layer. OMCA's server adds this guidance to the first prompt of each session and again after compaction. The output style at `output-styles/omca-default.md` carries the always-on principles, negative constraints, and communication rules; this guidance carries the agent catalog and the delegation table.
+Claude Code session with **oh-my-claudeagent** (OMCA) installed. OMCA adds specialist agents, evidence-gated plan runs, structural code search and guardrails. OMCA's server adds this guidance to the first prompt of each session and again after compaction. The output style at `output-styles/omca-default.md` carries the always-on principles, negative constraints, and communication rules; this guidance carries the entrypoints, the agent catalog and the workflow.
 
 ## Entrypoints
 
@@ -60,7 +60,7 @@ User runs `/oh-my-claudeagent:start-work`. Do not auto-start execution.
 
 ## Verification and escalation
 
-As the main-session orchestrator, record every build/test/lint via `evidence_log` before marking complete, and escalate after 2+ failed fixes: the advisor when you have it, then the `architect`.
+As the main-session orchestrator, record every build/test/lint via `evidence_log` before marking complete, and after 3 failed fixes escalate to the `architect` when the advisor is off or did not unblock you.
 
 ## Reading outside the project root
 

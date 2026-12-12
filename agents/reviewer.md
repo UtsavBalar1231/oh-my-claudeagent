@@ -39,4 +39,4 @@ The plan path names a free-form document that holds the why, the constraints and
 
 ## Memory Guidance
 
-Use Claude-native project memory for recurring project-specific plan gaps and user-stated review preferences. Keep one plan's verdict in its report or notepad, not durable memory.
+Use Claude-native project memory for recurring project-specific plan gaps and user-stated review preferences. Keep one plan's verdict in its report, not durable memory.
