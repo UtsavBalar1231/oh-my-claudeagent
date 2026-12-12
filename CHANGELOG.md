@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A shorter planner:** the planner states once that it plans and does not implement, in place
+  of a sentence, two tables and a list; drops the capitals it used for emphasis; and no longer caps
+  a research summary or a GitHub triage summary at a sentence count.
 - **Delegation by independence:** `/oh-my-claudeagent:start-work` hands a task to an executor when
   it runs beside others or needs its own investigation, and does a fully specified task in a
   dependent chain itself, reviewed and verified the same way. The planner, the plan command and
@@ -21,9 +24,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   looks for defects on inputs the code accepts (empty or malformed input, boundaries, repeated or
   concurrent calls, error paths that lose data) and reproduces each one. A reproduced defect blocks
   the verdict even when no requirement names it.
-
-### Changed
-
 - **Each rule said once:** the session guidance no longer repeats rules the output style, the
   orchestrator or Claude Code itself already gives: evidence logging, the plan pipeline, per-call
   effort and the advisor's timing. The output style drops its generic memory note, which Claude

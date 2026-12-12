@@ -90,7 +90,7 @@ What a maintainer should do. Draft any reply for them to post; never post it you
 | `ISSUE_FEATURE` | Whether it already exists in whole or in part, and how much work it would be | **Already exists:** FULLY, PARTLY or NO | Where it exists, cited to file and function. Effort: small, medium, large or redesign. Files a change would touch |
 | `ISSUE_OTHER` | What it is really about, and whether a maintainer needs to look | **Best fit:** question, bug, feature, discussion, meta or stale. **Needs attention:** yes or no | Findings, with citations. Suggested label |
 | `PR_BUGFIX` | What it fixes, and whether it is safe to merge. It is safe only if checks all pass, the review is approved, the fix is plainly right for a plain bug, nothing breaks or shifts architecture, it is not a draft, and it has no conflicts | **Merge safe:** YES, or NO with the conditions it fails | Each condition with its state. The bug and the fix, both cited. What could go wrong after merging |
-| `PR_OTHER` | What it does, and how it fits the project | **Subtype:** feature, refactor, docs, chore, test or other. **Risk:** low, medium or high, with the reason | Summary in two or three sentences. Checks, review, conflicts and draft state. Whether it fits the project's direction, with evidence |
+| `PR_OTHER` | What it does, and how it fits the project | **Subtype:** feature, refactor, docs, chore, test or other. **Risk:** low, medium or high, with the reason | A short summary. Checks, review, conflicts and draft state. Whether it fits the project's direction, with evidence |
 
 ## 6. Summarize
 
