@@ -109,6 +109,19 @@ function messageText(entry: Json | undefined, role: string): string {
     .join("\n");
 }
 
+const blocksOf = (entry: Json): unknown[] => {
+  const content = field(entry.message, "content");
+  return Array.isArray(content) ? content : [];
+};
+
+// A prompt starts a turn: a person's message, a task notification or another session's message,
+// each with an `origin`. Skill text, image notes and compaction summaries land mid-turn with none.
+const isUserPrompt = (entry: Json): boolean =>
+  entry.type === "user" &&
+  field(entry.message, "role") === "user" &&
+  !blocksOf(entry).some((block) => field(block, "type") === "tool_result") &&
+  (entry.origin !== undefined || (entry.isMeta !== true && entry.isCompactSummary !== true));
+
 function lastText(entries: Entries, role: string): string {
   for (const entry of entries) {
     const found = withoutTrailingNewlines(messageText(entry, role));
@@ -117,10 +130,22 @@ function lastText(entries: Entries, role: string): string {
   return "";
 }
 
+// A turn that ended without text has no reply of its own, so the scan stops at the turn's prompt
+// rather than reading an earlier turn's. An unreadable record is skipped.
+function replyThisTurn(entries: Entries): string {
+  for (const entry of entries) {
+    if (entry === undefined) continue;
+    if (isUserPrompt(entry)) return "";
+    const found = withoutTrailingNewlines(messageText(entry, "assistant"));
+    if (found !== "") return found;
+  }
+  return "";
+}
+
 // The payload's message is authoritative: the transcript may not hold the turn's final message yet.
 async function assistantText(turn: Turn): Promise<string> {
   const message = withoutTrailingNewlines(text(turn.payload.last_assistant_message));
-  return message !== "" && message !== "null" ? message : lastText(await turn.transcript(), "assistant");
+  return message !== "" && message !== "null" ? message : replyThisTurn(await turn.transcript());
 }
 
 // A tool call leaves no payload field at Stop, so the transcript is the only witness. The scan
@@ -129,14 +154,10 @@ async function assistantText(turn: Turn): Promise<string> {
 function askedUserThisTurn(entries: Entries): boolean {
   for (const entry of entries) {
     if (entry === undefined) return false;
-    const content = field(entry.message, "content");
-    const blocks = Array.isArray(content) ? content : [];
-    if (entry.type === "assistant" && blocks.some((block) => field(block, "type") === "tool_use" && field(block, "name") === "AskUserQuestion")) {
+    if (entry.type === "assistant" && blocksOf(entry).some((block) => field(block, "type") === "tool_use" && field(block, "name") === "AskUserQuestion")) {
       return true;
     }
-    if (entry.type === "user" && field(entry.message, "role") === "user" && !blocks.some((block) => field(block, "type") === "tool_result")) {
-      return false;
-    }
+    if (isUserPrompt(entry)) return false;
   }
   return false;
 }
