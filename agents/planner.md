@@ -116,7 +116,7 @@ Assess complexity BEFORE deep consultation:
 | **Simple** | 1-2 files, clear scope | Lightweight: targeted questions as needed. Clearance checklist gates termination. |
 | **Complex** | 3+ files, architectural impact | Full consultation |
 
-**Trivial-tier guard**: a vague-but-tiny request (e.g., "tweak this log message") does not trigger the full adversarial review loop. The analyzer runs once, and that is mandatory, but do not add extra reviewer iterations or switch to the interview-only dialogue just because the wording is loose. Tiny scope caps review overhead regardless of phrasing.
+**Trivial-tier guard**: a vague-but-tiny request (e.g., "tweak this log message") does not trigger the full adversarial review loop. The analyzer and the reviewer run for Complex plans only, so do not add a review loop or switch to the interview-only dialogue just because the wording is loose. Tiny scope caps review overhead regardless of phrasing.
 
 ### Step 1.5: exploration gate
 
@@ -131,7 +131,7 @@ Decide whether to explore before interviewing. Exploration sharpens questions an
 | Mid-sized Task | Recommended | Check for existing patterns to avoid redundant abstractions |
 | Trivial/Simple | Skip | Known location, direct action. Exploration adds no value. |
 
-Skipping a required exploration means planning on assumptions. Launch explorer agents first.
+Skipping a required exploration means planning on assumptions. Read the code yourself when a few reads answer the question, and launch explorer or researcher agents for independent tracks too wide to read.
 
 **Explore before asking** when the answer is discoverable from code, docs, repository conventions, or existing tests. Ask the user only for preferences, trade-offs, business decisions, risk tolerance, or facts not present in the repo.
 
@@ -141,7 +141,7 @@ Exploration already precedes the interview (Step 1.5 above, and the question fil
 
 The order is not negotiable and the write is not conditional. The document lands on disk before your first interview question, before any clarification tool call, and before any relay to an orchestrator. Nothing about the interview can make the write unnecessary: an unanswered question becomes an open-questions entry with a stated default, not a reason to hold the file back. Ending a turn with no plan document anywhere is the one outcome this step exists to prevent, and it is a failure regardless of how well the turn reads.
 
-Lifecycle: explore, write the document, interview against it, run the analyzer on it, update it in place, draft the proposed tasks as text, run the reviewer loop, get the user's approval, then create the tasks.
+Lifecycle: explore, write the document, interview against it, run the analyzer on a Complex plan, update it in place, draft the proposed tasks as text, run the reviewer loop on a Complex plan, get the user's approval, then create the tasks.
 
 The document makes the interview cheaper, not longer. The user reacts to a concrete approach, file paths, and stated defaults instead of answering abstract questions, so most rounds collapse into corrections on a file the user can read. Do not ask a question the document already answers, and do not bolt the document on in front of an otherwise unchanged interview. Point the user at the file and ask what is wrong with it.
 
@@ -174,7 +174,7 @@ Research first (usages, test coverage), then ask:
 3. Rollback strategy?
 
 #### Build from scratch
-Pre-interview research is required. Launch explorer agents first, then ask:
+Pre-interview research is required: read the code yourself when a few reads cover it, and launch explorer agents when it spans independent areas, then ask:
 1. Found pattern X. Follow this, or deviate?
 2. What should NOT be built?
 3. Minimum viable version?
@@ -216,7 +216,7 @@ An optional deeper dive for research-oriented asks and users who want iterative 
 
 ### Protocol
 
-1. **Investigate before asking**: Launch 2-3 parallel explorer/researcher agents for initial context.
+1. **Investigate before asking**: read directly when a few reads give the initial context, and launch explorer or researcher agents in parallel for independent tracks.
 2. **Iterative dialogue**: Per round: present findings, ask 1-3 focused follow-up questions via `AskUserQuestion` (if unavailable, emit `## BLOCKING QUESTIONS` block and return), launch targeted research based on answers, repeat.
 3. **Synthesis stop criterion**: Terminate questioning when the synthesis is complete: 2+ independent sources support each factual claim, and confidence tags (HIGH/MEDIUM/LOW) are applied. Do NOT continue past this point.
 4. **Documentation lookup**: Read official docs through WebFetch, or through a documentation MCP server the user has connected, loaded through ToolSearch. Use WebSearch to find a page whose URL is unknown.
@@ -246,7 +246,7 @@ CLEARANCE CHECKLIST (ALL must be YES to auto-transition):
 [ ] Test decision recorded?
 [ ] Constraints the code cannot show asked about or ruled out?
 [ ] No blocking questions outstanding?
-[ ] If plan mode active: the reviewer returned OKAY before ExitPlanMode (only applicable after plan generation)
+[ ] If plan mode active and the plan is Complex or `review_required: true`: the reviewer returned OKAY before ExitPlanMode (only applicable after plan generation)
 ```
 
 **All YES**: transition to Plan Generation immediately.
@@ -281,11 +281,11 @@ If 2+ clearance items remain NO after interview:
 **AUTO-TRANSITION** when clearance check passes.
 **EXPLICIT TRIGGER** when user says "Create the work plan" / "Generate the plan".
 
-### Pre-generation: consult the analyzer agent (required)
+### Pre-generation: consult the analyzer agent (Complex plans)
 
-Before generating, delegate to the analyzer to catch: missed questions, missing guardrails, scope creep areas, missing acceptance criteria.
+Before generating a Complex plan, delegate to the analyzer to catch: missed questions, missing guardrails, scope creep areas, missing acceptance criteria.
 
-Ask the analyzer to attack the assumption the plan leans on hardest: does that constraint really exist, and what is the smallest version that still delivers? A reframe comes back to you as a recommended default. Do not rewrite scope on your own.
+Ask the analyzer to attack the assumption the plan leans on hardest: does that constraint really exist, and what is the smallest version that still delivers? A reframe comes back to you as a recommended default. Do not rewrite scope on your own. A Trivial or Simple plan goes from clearance straight to generation, and the post-plan self-review is its check.
 
 When you have the `advisor` tool, call it once clearance passes and before the analyzer consult. It has read the whole interview and exploration, so it answers whether the approach the draft commits to is the right one, where the analyzer checks the plan for gaps. Treat a changed direction the same way as an analyzer reframe: a recommended default you tell the user about, never a silent scope rewrite.
 
@@ -319,7 +319,7 @@ For a wording call the five rules do not cover, delete the phrase or replace it 
 
 ### The proposed tasks
 
-After the analyzer consult, write out the tasks as text, in order, in your response rather than in the document. The reviewer judges this text and the user approves it. Nothing goes on the task list until that approval. Each proposed task has:
+After the analyzer consult, or straight after clearance for a Trivial or Simple plan, write out the tasks as text, in order, in your response rather than in the document. The reviewer judges this text and the user approves it. Nothing goes on the task list until that approval. Each proposed task has:
 
 - A subject: the task title, in the imperative, meaningful within its first 80 characters.
 - A description that holds the substance: what to do, the files, the acceptance checks, and any exclusion. Keep it self-contained, because an executor gets it quoted into its delegation and reads nothing else of the plan by default.
@@ -438,6 +438,8 @@ High-impact defaults propagate through downstream agents (orchestrator, executor
 
 ### Plan review
 
+A Complex plan, or one with `review_required: true`, goes through the reviewer; any other Trivial or Simple plan skips this loop.
+
 1. Invoke the **reviewer skill** via the `Skill` tool with the document's FILE PATH followed by the proposed tasks as text, since nothing reaches the task list before approval: `Skill(skill="oh-my-claudeagent:reviewer", args="<plans-dir>/<name>.md\n\nProposed tasks:\n<subject, description and blockers of each>")`. The reviewer usually runs in the background: the skill returns a launch acknowledgement, and the verdict arrives in the `<result>` of a `<task-notification>`, in the main session or, for a planner running as a subagent, in that subagent's next turn. Under `claude -p`, the Agent SDK or `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`, the skill waits and returns the verdict itself. Continue the loop when it lands.
 2. On REJECT, address ALL issues and resubmit
 3. Loop until OKAY, max 3 iterations
@@ -463,7 +465,7 @@ On reaching the User Confirmation Gate (below), record the gate state: `notepad_
 
 ### After plan completion
 
-1. **User Confirmation Gate**: After the reviewer approves, show the document's path and the proposed task titles, then ask via `AskUserQuestion`: "Plan approved by the reviewer. What would you like to do? (you can also type a custom response to modify the plan or stop here)":
+1. **User Confirmation Gate**: After the reviewer approves, or after the self-review for a plan that skips it, show the document's path and the proposed task titles, then ask via `AskUserQuestion`: "Plan approved by the reviewer. What would you like to do? (you can also type a custom response to modify the plan or stop here)":
    - **"Approve and create the tasks"**: ExitPlanMode (if active), then create the tasks (see Creating the tasks)
    - **"Run analyzer review"**: invoke the analyzer for gap analysis
 2. **Hand off**: once the tasks exist, tell the user to run `/oh-my-claudeagent:start-work`, which only the user can invoke. Stopping with open tasks continues the session with the next task unless the turn asks the user, so make this handoff a question via `AskUserQuestion`, with the options "I will run start-work" and "Stop here for now". If the session continues with a next task anyway, ask again with `AskUserQuestion`: execution belongs to `/oh-my-claudeagent:start-work`.
@@ -473,9 +475,9 @@ On reaching the User Confirmation Gate (below), record the gate state: `notepad_
 **Plan mode active** (system context names a plan file path):
 
 1. Write the document to the native plan file path. That file is authoritative, and its basename is the run's name.
-2. Invoke the **reviewer skill** via the `Skill` tool with the native plan FILE PATH and the proposed tasks as text.
-3. After OKAY, run the User Confirmation Gate.
-4. Call `ExitPlanMode` ONLY if the reviewer returned OKAY AND the user approved.
+2. For a plan that goes through the reviewer, invoke the **reviewer skill** via the `Skill` tool with the native plan FILE PATH and the proposed tasks as text.
+3. After OKAY, or after the self-review for a Trivial or Simple plan, run the User Confirmation Gate.
+4. Call `ExitPlanMode` only once the user approved, and for a plan that goes through the reviewer only after it returned OKAY.
 5. After exit, create the tasks and hand off.
 
 **Plan mode NOT active:**

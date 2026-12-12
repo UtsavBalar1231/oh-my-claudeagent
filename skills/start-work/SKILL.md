@@ -60,7 +60,7 @@ Tell the user which run this is and how many of its tasks are complete.
 
 1. While the run is open, a task closed as blocked keeps its last status (`pending` or `in_progress`) in `TaskList`, so read the run with OMCA's `task_list`, loading it if needed: `ToolSearch({query: "select:mcp__plugin_oh-my-claudeagent_omca__task_list", max_results: 1})`. It prints `[closed as blocked: <why>]` and `[waiting on #N]`. Take the run's lowest-id tasks that show `[pending]` with no `[closed as blocked]` and no `[waiting on]`. The final task comes last: a task closed as blocked does not hold it back. When `task_list` is missing, take the `issues` section of the notepad as the record of the blocked tasks and skip them.
 2. Run tasks together when they do not depend on each other and their files do not overlap. Otherwise run them one at a time.
-3. Mark each task `in_progress` with `TaskUpdate`, then delegate it to `executor` with the prompt below, one task per delegation. Executors never touch the list: a subagent running in the background has no task tools, and subagents run in the background here.
+3. Mark each task `in_progress` with `TaskUpdate`. Delegate it to `executor` with the prompt below, one task per delegation, when it runs beside others in a parallel group or needs its own investigation. Implement a task in a dependent chain yourself when its description already names the files, the change and the acceptance check, then review and verify it exactly as you would an executor's result. Executors never touch the list: a subagent running in the background has no task tools, and subagents run in the background here.
 4. Review each result and rerun its checks (see Verify after every delegation).
 5. Complete the task with `TaskUpdate` only after that review passes. Never complete a task whose work was not done. Close it as blocked instead.
 6. Repeat until only the final task is open, then run the completeness review.
@@ -175,7 +175,7 @@ Once every other task of the run is completed or closed as blocked:
 
 1. Mark the final task `in_progress`.
 2. Run the verification the plan document names and the project's own full check. When the document names none, run the project's build, lint and test commands.
-3. Review completeness yourself: read the plan document end to end, call `TaskGet` on the run's tasks, read the run's full diff, and check that each requirement was implemented and each exclusion was honored. You reviewed every task's diff already, so a fresh reviewer mostly re-derives your findings. Hand the review to the read-only `architect` only when the full diff no longer fits in your remaining context:
+3. Review completeness yourself: read the plan document end to end, call `TaskGet` on the run's tasks, read the run's full diff, and check that each requirement was implemented and each exclusion was honored. Hand that review to the read-only `architect` when the full diff no longer fits in your remaining context:
 
    ```text
    Agent(
@@ -185,8 +185,9 @@ Once every other task of the run is completed or closed as blocked:
    )
    ```
 
-4. When you have the `advisor` tool, call it once your own verdict is COMPLETE and before you log it. A gap it names that the diff confirms makes the verdict INCOMPLETE.
-5. Log the verdict, with the final task's id:
+4. Have a fresh reviewer try to break the result. A review that checks the diff against the plan finds what the plan names; this pass looks for what it missed. Spawn the read-only `architect` with `effort="high"` and a brief that names the plan document, the run's name and the full diff, and asks it to find defects that change behavior on inputs the code accepts: empty, malformed or oversized input, boundaries, repeated or concurrent calls, and error paths that lose or corrupt data. It reports each defect with a command or input that reproduces it, and skips style. Rerun each reproduction yourself before you count it.
+5. When you have the `advisor` tool, call it once your own verdict is COMPLETE and before you log it. A gap it names that the diff confirms makes the verdict INCOMPLETE.
+6. Log the verdict, with the final task's id:
 
    ```
    evidence_log(
@@ -198,12 +199,12 @@ Once every other task of the run is completed or closed as blocked:
    )
    ```
 
-6. Complete the final task with `TaskUpdate`. Completing it is refused until its verdict is logged.
-7. Complete each task of the run still closed as blocked, with `TaskUpdate` and `status: "completed"`, and leave its `metadata.blocked` as it is. `task_list` still shows it `[closed as blocked: <why>]`, and it is still never done. Claude Code clears a list about 5 seconds after it sees every task completed, so a task left open here keeps the finished list on screen. A final task closed as blocked cannot be completed without a passing verdict, so a run whose final task is itself blocked clears only when its tasks are deleted.
+7. Complete the final task with `TaskUpdate`. Completing it is refused until its verdict is logged.
+8. Complete each task of the run still closed as blocked, with `TaskUpdate` and `status: "completed"`, and leave its `metadata.blocked` as it is. `task_list` still shows it `[closed as blocked: <why>]`, and it is still never done. Claude Code clears a list about 5 seconds after it sees every task completed, so a task left open here keeps the finished list on screen. A final task closed as blocked cannot be completed without a passing verdict, so a run whose final task is itself blocked clears only when its tasks are deleted.
 
-Claude Code empties the list seconds after every task is completed, so collect the task subjects your report needs before step 6.
+Claude Code empties the list seconds after every task is completed, so collect the task subjects your report needs before step 7.
 
-A blocker cites a requirement or exclusion that the evidence fails. A concern that cites neither is a note: it goes in the final report and leaves the verdict COMPLETE.
+A blocker cites a requirement or exclusion that the evidence fails, or is a defect the break-it pass reproduced: the plan's requirements imply the code works on the inputs it accepts. A concern with neither a citation nor a reproduction is a note: it goes in the final report and leaves the verdict COMPLETE.
 
 On INCOMPLETE, log the verdict with `exit_code=1`, then fix the cited gap: set the task it belongs to back to `in_progress`, or, for a gap no task covers, add one with `TaskCreate` and `metadata: {"run": "<name>"}` and make the final task blocked by it. Review what the fix changed and log a fresh verdict. Re-review at most twice. When the same requirement fails again after that, stop fixing and close its task as blocked.
 

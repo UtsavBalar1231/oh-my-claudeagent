@@ -39,13 +39,13 @@ Scale a delegation by picking the agent whose declared tier and effort fit the w
 
 ## Workflow
 
-Pipeline: **planner → analyzer → reviewer → user approval → tasks on the task list → `/oh-my-claudeagent:start-work`.**
+Pipeline: **planner → analyzer → reviewer → user approval → tasks on the task list → `/oh-my-claudeagent:start-work`**, with the analyzer and reviewer for Complex plans.
 
 1. `planner` interviews the user and writes a free-form plan document. When the user wants to understand or research something rather than get a plan, it runs an interview and returns a synthesis, with no plan document.
-2. `analyzer` gap-analyzes the document.
-3. `reviewer` reviews the document and the proposed tasks for clarity, verifiability, completeness.
+2. For a Complex plan, `analyzer` gap-analyzes the document.
+3. For a Complex plan, `reviewer` reviews the document and the proposed tasks for clarity, verifiability, completeness.
 4. **User approves** (ExitPlanMode or confirmation). Only then does the planner create the run's tasks on Claude Code's task list, ending with a `Final verification` task blocked by all the others. The tasks hold the work, and the document holds the why.
-5. `/oh-my-claudeagent:start-work` executes the open run end-to-end at depth 0. The main session spawns `executor` for each task (parallel when tasks do not depend on each other), reviews each result, completes the tasks itself, and runs a completeness review on the final task before reporting back to the user. Completing the final task is refused until its verdict is logged.
+5. `/oh-my-claudeagent:start-work` executes the open run end-to-end at depth 0. The main session hands each task in a parallel group to an `executor` and does a fully specified task in a dependent chain itself, reviews each result, completes the tasks itself, and runs a completeness review on the final task before reporting back to the user. Completing the final task is refused until its verdict is logged.
 
 User runs `/oh-my-claudeagent:start-work`. Do not auto-start execution.
 
