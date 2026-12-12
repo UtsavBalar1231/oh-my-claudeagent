@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Each rule said once:** the session guidance no longer repeats rules the output style, the
+  orchestrator or Claude Code itself already gives: evidence logging, the plan pipeline, per-call
+  effort and the advisor's timing. The output style drops its generic memory note, which Claude
+  Code's own memory instructions cover, and the plan command points at the planner's steps instead
+  of keeping its own copy, which had drifted.
+
 ## [4.8.0] - 2026-12-12
 
 ### Added
