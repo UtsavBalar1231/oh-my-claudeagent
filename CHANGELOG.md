@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Image previews keep their proportions:** a picture OMCA previews under a Read sizes its box
   from the cell size the terminal reports, so it keeps its shape on fonts whose cells are not twice
   as tall as they are wide. Where the terminal reports none, as inside tmux, the 2:1 estimate stays.
+- **Whole rows press in Claude Desktop:** each task in `/tasklist`, each link on a task's page, the
+  fold rows and each Evidence entry are one button across the row, as in the terminal, so a click
+  anywhere on the row opens it. VS Code still makes only the row's name a button, since it draws a
+  button's label alone.
 
 ### Fixed
 

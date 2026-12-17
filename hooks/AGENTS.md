@@ -75,6 +75,15 @@ description; the final task's page shows the newest verdict naming it, read from
 page opens. Blank rows go first and then the counts row when the pane runs short. Closing the pane
 stops the timer and forgets its place without touching the `omca` pane.
 
+A task row, a page's link and a fold are each one Button whose `Text` children are the row's pieces,
+so a click anywhere on the row presses it; the Evidence tab's entries are drawn the same way. The
+terminal and Desktop draw those children (Desktop's bundled Claude Code 2.1.347), and Desktop gets
+them `mono`, padded as on the terminal to `BUTTON_CHROME_CELLS` short of the pane, since its Button
+pads each side and cuts what runs past with an ellipsis. VS Code and
+mobile draw only a Button's label, so there the label is the Button between the row's text
+(`hasRowButtons` in `ui.ts`). A Button that holds a `Box` (a card) needs Claude Code 2.1.337, above
+the floor, so a row's Button holds Text only and pads with spaces instead of a spacer Box.
+
 These features redraw Claude Code's own transcript rows on the terminal, and every other surface
 keeps the engine's rows. None of them reads a file during a drawing, and the row hooks read only
 atoms written once per turn or per finished agent, since a row subscribes to every atom it reads.
@@ -370,6 +379,3 @@ overflowing region, a row, a page (`bodyRows`) or an end (`contentRows`) at a ti
   request is billed outside the conversation, and the engine validator asserts the mod's `calls:`
   line holds no `model.*`. `ui.offer` stays unregistered: it
   rewrites Claude Code's own upsells, hints and prompt suggestions, and OMCA has none to change.
-  Whole-row Buttons stay terminal-only for now: Desktop draws a Button's `Text` children with their
-  color and weight (seen in Desktop's bundled Claude Code 2.1.347), while VS Code draws only the
-  label, and OMCA's rows have not yet been laid out and pressed that way on Desktop.
