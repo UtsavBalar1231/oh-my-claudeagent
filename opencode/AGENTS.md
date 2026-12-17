@@ -52,7 +52,8 @@ permissions, so read-only delegation must be explicit. Permission rules from the
 config and the session come after an agent's own and win, so the specialists' contract is
 also held in `execute.before`, which sees every call, Code Mode's inner calls included:
 read-only agents never edit, run a shell, generate images or video, or use the `opencode_*`
-tools in `HOST_MUTATORS`; specialists never schedule automations or delegate; `omca` never
+tools in `HOST_MUTATORS`; specialists never schedule automations or delegate, through
+`subagent` or the `SESSION_DELEGATION` tools that create or prompt another session; `omca` never
 delegates to `general` or `explore`. Each agent's native deny rules list the same tools, so a
 denied tool is also hidden from it. `omca_ast_replace` with `dry_run: false` and
 `omca_notepad_compact` refuse read-only agents in `tools.ts`. Specialists cannot call

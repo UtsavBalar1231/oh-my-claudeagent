@@ -10,7 +10,7 @@ import { runState } from "../src/core/native-tasks.ts"
 import { NOTEPAD_SECTIONS, toPlanName } from "../src/core/notepad.ts"
 import { ownTasks } from "../src/core/run-line.ts"
 import { projectRoot } from "../servers/io.ts"
-import { AUTOMATION_TOOLS, checkAgentTool, checkDelegation, checkEdit, checkShell, type GuardResult, HOST_MUTATORS, MEDIA_TOOLS } from "./guard.ts"
+import { AUTOMATION_TOOLS, checkAgentTool, checkDelegation, checkEdit, checkShell, type GuardResult, HOST_MUTATORS, MEDIA_TOOLS, SESSION_DELEGATION } from "./guard.ts"
 import { generate, parseModelRef } from "./lib.ts"
 import { Omca } from "./rpc.ts"
 import { operationScope } from "./permissions.ts"
@@ -99,7 +99,7 @@ async function setup(ctx: Context) {
         ...(a.color === undefined ? {} : { color: a.color }),
         ...(model ? { model } : {}),
       }
-      const actions = new Set([...a.deny, "subagent", "question", ...AUTOMATION_TOOLS, ...(READ_ONLY_AGENTS.has(a.id) ? ["edit", "shell", ...HOST_MUTATORS, ...MEDIA_TOOLS] : [])])
+      const actions = new Set([...a.deny, "subagent", ...SESSION_DELEGATION, "question", ...AUTOMATION_TOOLS, ...(READ_ONLY_AGENTS.has(a.id) ? ["edit", "shell", ...HOST_MUTATORS, ...MEDIA_TOOLS] : [])])
       const deny = [...actions].map((action) => ({ action, resource: "*", effect: "deny" as const }))
       return { id: a.id, fields, deny }
     })
@@ -234,6 +234,10 @@ async function setup(ctx: Context) {
     if (event.agent === "plan" && event.action === "subagent" && event.resources.some((id) => id !== "explore" && !READ_ONLY_AGENTS.has(id))) {
       event.effect = "deny"
       event.message = "OMCA planning cannot launch execution-capable specialists"
+    }
+    if (event.agent === "plan" && SESSION_DELEGATION.includes(event.action)) {
+      event.effect = "deny"
+      event.message = "OMCA planning cannot start or prompt another session"
     }
   })
 

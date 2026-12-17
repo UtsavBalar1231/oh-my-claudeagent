@@ -180,8 +180,8 @@ test("every specialist is denied automations natively, and read-only ones host m
   const fake = fakeContext()
   await plugin.setup(fake.ctx)
   const denied = (id: string) => ((fake.agents.get(id)?.permissions ?? []) as Rec[]).filter((p) => p.effect === "deny").map((p) => p.action)
-  const automations = ["automation_create", "automation_pause", "automation_resume", "automation_delete"]
-  expect(denied("omca-executor")).toEqual(expect.arrayContaining(automations))
+  const automations = ["automation_create", "automation_update", "automation_pause", "automation_resume", "automation_delete"]
+  expect(denied("omca-executor")).toEqual(expect.arrayContaining([...automations, "subagent", "opencode_session_create", "opencode_session_prompt"]))
   expect(denied("omca-executor")).not.toContain("generate_image")
   expect(denied("omca-explorer")).toEqual(expect.arrayContaining([...automations, "opencode_session_interrupt", "generate_image", "generate_video"]))
 })
@@ -515,6 +515,11 @@ test("native Plan omits mutation tools and allows only explicitly read-only chil
     const permission = { action: "subagent", agent: "plan", resources: [target], effect: "allow" }
     await hook(fake, "permission.evaluate")(permission)
     expect(permission.effect).toBe("allow")
+  }
+  for (const action of ["opencode_session_create", "opencode_session_prompt"]) {
+    const permission = { action, agent: "plan", resources: ["*"], effect: "allow" }
+    await hook(fake, "permission.evaluate")(permission)
+    expect(permission.effect).toBe("deny")
   }
   const build = { action: "subagent", agent: "build", resources: ["general"], effect: "allow" }
   await hook(fake, "permission.evaluate")(build)
