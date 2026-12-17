@@ -361,7 +361,7 @@ reads, the ledger and notepads, and links the JSON Schema for the ledger.
 | Stop checks, guidance, context injection | Yes | When bun is on the app's `PATH` | Yes | When bun is on the app's `PATH` | Unless `allowManagedHooksOnly` or `disableAllHooks` |
 | Guard decisions | Yes | When the app's Claude Code is 2.1.336 or later | Yes | Yes | Unless `allowManagedModsOnly`, `allowManagedHooksOnly` or `disableAllHooks` |
 | Band, pane, Tasks pane, doctor | Yes | As guard decisions, with [Desktop's differences](usage.md#desktop-and-vs-code) | No | Drawn by the extension, not checked by OMCA | As the guard |
-| Turn line, agent rows, receipts and image previews in the transcript | Yes, pictures where the terminal draws them (kitty, Ghostty, iTerm2 3.5 or later, and tmux 3.3 or later with passthrough on) | No: Desktop keeps its own rows, and the turn's figures and receipt arrive as a text row beneath the answer | No | No | As the guard |
+| Turn line, agent rows, receipts and image previews in the transcript | Yes, pictures where the terminal draws them (kitty, Ghostty, iTerm2 3.5 or later, and tmux 3.3 or later with passthrough on) | No: Desktop keeps its own rows, and the turn's figures and receipt arrive as a text row beneath the answer | No | As Desktop, not checked by OMCA | As the guard |
 | Status line | Yes: the mod draws it with no setup, or setup points the `statusLine` setting at OMCA's renderer | Not documented | No | Not documented | Unless `allowManagedHooksOnly` or `disableAllHooks`; the mod's own line also as the guard |
 
 Every row needs Claude Code 2.1.336 or later on that surface. The manifests declare

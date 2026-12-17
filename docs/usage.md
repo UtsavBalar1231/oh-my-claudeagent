@@ -99,7 +99,9 @@ The adapter supports OpenCode 2.4.5 or later in the 2.x release line. Add the pa
 
 OpenCode checks the `#semver:^4.5.0` ref at startup and every 24 hours and installs a newer
 match within the range. The plugin refuses to load on OpenCode older than 2.4.5, so an
-auto-updating install on an older OpenCode keeps the version it had.
+auto-updating install on an older OpenCode keeps the version it had. Under a `plugin.use` policy,
+OpenCode 2.5.0 and later need an allow rule for the exact Git source above: a wildcard no longer
+matches a Git source.
 
 For a local checkout, use its `opencode/` directory as the plugin path. Published
 packages load their server and `./tui` exports together; do not add a second copy
@@ -791,9 +793,7 @@ than 2.1.323 loads OMCA without its mod; from 2.1.323 to 2.1.335 it does not loa
 Mods are off when `disableAllHooks` is set in any settings file, when
 Claude Code starts with `--safe-mode` or `--bare`, when your organization sets
 `allowManagedModsOnly` or `allowManagedHooksOnly`, when Anthropic turns them off remotely, or
-after the mod worker crashes three times. Using Desktop can save that remote
-switch as off in `~/.claude.json`, which then turns mods off in the terminal too; removing `cachedGrowthBookFeatures.tengu_plugin_hooks_modules` from that file and restarting
-clears it ([#99130](https://github.com/anthropics/claude-code/issues/99130)). With two copies of
+after the mod worker crashes three times. With two copies of
 OMCA enabled from different marketplaces, only one copy's hooks and mod load, and `/plugin` notes
 the other under Errors; disable one copy and run `/reload-plugins`. A session where nothing draws,
 such as `claude -p`, runs the guard but shows no band or pane.

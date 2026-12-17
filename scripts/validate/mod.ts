@@ -75,7 +75,7 @@ export function toolCheckAllow(sources: readonly Source[]): Outcome {
 export function compactMessages(sources: readonly Source[]): Outcome {
   const problems = sources
     .filter((s) => mentions(s.text, "session.compact") && /\bmessages\s*:|[{,]\s*messages\s*[,}]/.test(s.text))
-    .map((s) => `${s.path}: session.compact answers with messages, which are lost on resume`);
+    .map((s) => `${s.path}: session.compact answers with messages, which a client before 2.1.347 undoes on resume when a kept message holds a tool call`);
   return verdict(problems, "no session.compact handler answers with messages");
 }
 

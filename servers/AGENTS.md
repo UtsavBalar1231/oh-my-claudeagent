@@ -35,6 +35,10 @@ the same stdio loop, with no SDK.
 - Run the specs with `bun test servers`, and the handshake check with `just validate --check mcp`; `just typecheck` covers this
   directory through `tsconfig.runtime.json`.
 - Keep a tool description under 2,048 characters, a margin OMCA keeps under Claude Code's cap; a longer one is truncated.
+- The server declines MCP's structured output, resources, prompts, elicitation, sampling, logging,
+  roots, apps, event subscriptions and tasks: the formatted text is the answer, the existing tools
+  cover the data, and state reaches the mod and the status line through `.omca/` files, so the
+  server has nothing to push.
 
 The state files these tools read and write are `verification-evidence.json` (the append-only
 evidence log, `command` and `output_snippet` capped at 2000 characters, `verified_by` and `task_id`
