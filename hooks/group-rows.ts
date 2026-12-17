@@ -108,6 +108,12 @@ async function previewRows(host: Host, kit: Kit, e: Input<"ui.render ToolGroup">
   if (previews.length === 0) return [];
   const g = glyphs(resolvedSession().glyphTier);
   const sources = await sourcesOf(host, previews);
+  let cell: { width: number; height: number } | undefined;
+  try {
+    cell = (await host.engine.cellPixels()).value;
+  } catch (error) {
+    host.log(`group rows: cannot read the terminal's cell size: ${reason(error)}`);
+  }
   // Past the first few, a read keeps its caption alone, so a burst of screenshots stays a list.
   return previews.flatMap((preview, index) => {
     const isLink = preview.path !== "";
@@ -116,7 +122,7 @@ async function previewRows(host: Host, kit: Kit, e: Input<"ui.render ToolGroup">
     const source = sources[index];
     if (kit.Image === undefined || source === undefined || pictures[kindOf(source)] === false) return [caption];
     const key = `preview-${index}`;
-    const box = previewBox(preview, columns - PREVIEW_INDENT);
+    const box = previewBox(preview, columns - PREVIEW_INDENT, cell);
     probe(host, e.requestId, key, source);
     const picture = kit.Image({ key, source, columns: box.columns, rows: box.rows, alt: preview.path || " " });
     return [caption, kit.Box({ key: `preview-box-${index}`, paddingLeft: PREVIEW_INDENT, children: [picture] })];

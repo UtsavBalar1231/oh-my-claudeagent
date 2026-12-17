@@ -20,6 +20,7 @@ const ATOMS = [
   "turns",
 ].map((key) => ({ plugin: PLUGIN, key }));
 const ENGINE_SERVERS = { plugin: "engine", key: "servers" };
+const ENGINE_CELL_PIXELS = { plugin: "engine", key: "cellPixels" };
 const ENGINE_FOCUS = { plugin: "engine", key: "focus" };
 
 test("the module registers exactly the dispatchers, env reads and atoms of the contract", async ($, on) => {
@@ -131,7 +132,7 @@ test("the module registers exactly the dispatchers, env reads and atoms of the c
         ],
         writes: ["CLAUDE_CODE_ENABLE_TODO_TOOLS", "CLAUDE_CODE_TASK_LIST_ID", "OMCA_TASK_LIST_OWNER"],
       },
-      state: { reads: [ENGINE_FOCUS, ENGINE_SERVERS, ...ATOMS], writes: ATOMS, kept: ["agents", "lanes", "notices", "pages", "runs"].map((key) => ({ plugin: PLUGIN, key })) },
+      state: { reads: [ENGINE_CELL_PIXELS, ENGINE_FOCUS, ENGINE_SERVERS, ...ATOMS], writes: ATOMS, kept: ["agents", "lanes", "notices", "pages", "runs"].map((key) => ({ plugin: PLUGIN, key })) },
       hosts: { named: [], unread: ["ui.toast"] },
       registers: { command: [], tool: [], agent: [], unread: ["command.register"] },
     },

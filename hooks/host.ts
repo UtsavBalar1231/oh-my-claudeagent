@@ -105,6 +105,8 @@ export type Host = {
     servers: () => Promise<StateRead<EngineServers>>;
     /** Whether the terminal window has the focus, as the engine keeps it. */
     focus: () => Promise<StateRead<PluginState["engine"]["focus"]>>;
+    /** One terminal cell's size in pixels as the terminal last said it; undefined where none did, as in tmux. */
+    cellPixels: () => Promise<StateRead<PluginState["engine"]["cellPixels"]>>;
   };
 };
 

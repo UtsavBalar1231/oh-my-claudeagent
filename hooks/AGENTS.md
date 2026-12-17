@@ -108,7 +108,9 @@ atoms written once per turn or per finished agent, since a row subscribes to eve
   the feature blits it once: a refusal that names the alt means the terminal shows that kind only as
   text, and every later preview of that kind is the name row alone. tmux and iTerm2 3.5 and later
   draw bytes and not a file, and a refusal carrying `fix: "tmux-passthrough"` writes one transcript
-  line naming tmux's `allow-passthrough` and `focus-events`.
+  line naming tmux's `allow-passthrough` and `focus-events`. The picture's box follows the cell
+  size the terminal reports (`engine.cellPixels`), or a cell twice as tall as it is wide where it
+  reports none or the client refuses the read.
   A TaskUpdate call whose completion OMCA held gets OMCA's refusal row appended, and a group whose
   every call is a guard refusal draws each call's header and refusal rows in its place. Those two follow
   `blocker-rows` in `OMCA_DISABLED_HOOKS`. An expanded group is left as drawn.

@@ -66,6 +66,16 @@ describe("previewBox", () => {
   test("a narrow transcript narrows the box", () => {
     expect(previewBox({ width: 1600, height: 400 }, 40)).toEqual({ columns: 40, rows: 5 });
   });
+
+  test("a terminal that reports its cell size shapes the box by that cell", () => {
+    expect(previewBox({ width: 1600, height: 400 }, 80, { width: 10, height: 25 })).toEqual({ columns: 72, rows: 7 });
+    expect(previewBox({ width: 1000, height: 1000 }, 120, { width: 10, height: 25 })).toEqual({ columns: 50, rows: 20 });
+    expect(previewBox({ width: 1000, height: 1000 }, 120, { width: 9, height: 18 })).toEqual(previewBox({ width: 1000, height: 1000 }, 120));
+  });
+
+  test("a cell size with no area falls back to a cell twice as tall as it is wide", () => {
+    expect(previewBox({ width: 1600, height: 400 }, 80, { width: 0, height: 0 })).toEqual({ columns: 72, rows: 9 });
+  });
 });
 
 describe("previewCaption", () => {
