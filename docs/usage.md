@@ -267,8 +267,9 @@ exit code is the check's own, such as `just test` or `cd web && bun test > out.l
 pipe, a `;` list, the background, a heredoc or a command substitution is not, and neither is a
 runner OMCA does not recognize, such as `python -m pytest` or `npx vitest`. The agent logs
 everything else with `evidence_log`: such a check, a manual check, a run sent to the background
-once it ends, and the final verdict. When OMCA skips a check that names a runner, it tells the
-model so. These checks run when a session tries to stop:
+once it ends, and the final verdict. On OpenCode, a plain check that outlasts its shell timeout
+and moves to the background is logged when it ends. When OMCA skips a check that names a runner,
+it tells the model so. These checks run when a session tries to stop:
 
 - **Task continuation**: the run still has open tasks, the final task included.
 - **Drift guard**: the last reply claims the work is done while a changed line still holds a

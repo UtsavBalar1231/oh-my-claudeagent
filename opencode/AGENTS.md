@@ -83,8 +83,12 @@ catches every error.
 `checks.ts` logs each finished plain test, build or lint `shell` command (`plainCheckType` in
 `src/core/verification.ts`), seen in `execute.after`, in the checkout's evidence ledger, as Claude
 Code's `verification-recorder` does: `origin: "observed"`, the agent as `verified_by`, and the
-tail of the output with secrets masked. A run still in the background has no exit code and logs
-nothing, nor does a command that is not plain or a run by the plan agent. It writes only
+tail of the output with secrets masked. A plain check that OpenCode moves to the background at its
+timeout is logged when OpenCode's inbox notice of its end arrives (`session.inbox.enqueued`, read
+by `shellEnd` and paired with the call by shell id in `backgroundRuns`); a run that ends cancelled,
+failed or without an exit code, or whose notice never comes (OpenCode sends none when a `wait` call
+claimed the result or the session closed), logs nothing, nor does a command that is not plain or a
+run by the plan agent. A logged end refreshes the panel as a foreground call does. It writes only
 OMCA-owned paths, the append rotates the ledger when it is over its cap, and it asks for no
 permission, since the shell call itself was approved.
 `OMCA_DISABLED_HOOKS=verification-recorder` turns it off. A checkout's sessions

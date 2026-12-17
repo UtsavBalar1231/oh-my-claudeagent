@@ -144,6 +144,7 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     commit(ws, "one")
     writeFileSync(join(ws, "file.txt"), "two\n")
     commit(ws, "two", "-a")
+    writeFileSync(join(ws, "omca-slow.spec.ts"), 'import { test } from "bun:test"\ntest("slow", async () => { await Bun.sleep(3000); throw new Error("OMCA-SLOW-FAIL") })\n')
 
     const server = await startServer(root, ws, { OMCA_COMMENT_GATE: "deny" })
     fixture = { root, ws, server, stopProvider: provider.stop, stubLog: provider.requests, baseline: 0 }
@@ -323,6 +324,15 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     const entries = (JSON.parse(readFileSync(join(need().ws, ".omca", "evidence", "verification-evidence.json"), "utf8")) as { entries: Record<string, unknown>[] }).entries
     const logged = entries.findLast((entry) => entry.command === "bun test ./omca-no-such-spec")
     verify(logged !== undefined && logged.type === "test" && logged.exit_code !== 0 && logged.origin === "observed" && logged.verified_by === "omca", `checks: the failing check was not logged: ${JSON.stringify(logged)}`)
+  }, SLOW)
+
+  test("a plain check that outlasts its shell timeout is logged with its exit code when it ends in the background", async () => {
+    await run("slow-check", "omca")
+    const ledger = join(need().ws, ".omca", "evidence", "verification-evidence.json")
+    const logged = () => existsSync(ledger) ? (JSON.parse(readFileSync(ledger, "utf8")) as { entries: Record<string, unknown>[] }).entries.findLast((entry) => entry.command === "bun test ./omca-slow.spec.ts") : undefined
+    await until("slow-check: the backgrounded check's ledger entry", 30_000, async () => logged() !== undefined, diagnostics)
+    const entry = logged()
+    verify(entry?.type === "test" && entry.exit_code === 1 && entry.origin === "observed" && entry.verified_by === "omca" && String(entry.output_snippet).includes("OMCA-SLOW-FAIL"), `slow-check: wrong ledger entry: ${JSON.stringify(entry)}`)
   }, SLOW)
 
   test.each([
