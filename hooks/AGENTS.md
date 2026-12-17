@@ -370,5 +370,6 @@ overflowing region, a row, a page (`bodyRows`) or an end (`contentRows`) at a ti
   request is billed outside the conversation, and the engine validator asserts the mod's `calls:`
   line holds no `model.*`. `ui.offer` stays unregistered: it
   rewrites Claude Code's own upsells, hints and prompt suggestions, and OMCA has none to change.
-  Whole-row Buttons stay terminal-only: the mods reference says Desktop draws a Button's children
-  and VS Code only its label, and Desktop has not been checked drawing them.
+  Whole-row Buttons stay terminal-only for now: Desktop draws a Button's `Text` children with their
+  color and weight (seen in Desktop's bundled Claude Code 2.1.347), while VS Code draws only the
+  label, and OMCA's rows have not yet been laid out and pressed that way on Desktop.

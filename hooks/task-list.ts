@@ -237,7 +237,7 @@ type RowSpec = { key: string; label: string; lead: readonly Piece[]; body: reado
 
 /**
  * One pressable row. On the terminal the row is one Button whose Text children are the pieces, so a
- * click anywhere on it presses; a remote surface strips a Button's children, so there the label is the Button.
+ * click anywhere on it presses; VS Code draws only a Button's label, so off the terminal the label is the Button.
  */
 function pressRow(view: View, spec: RowSpec): RenderElement {
   const { kit } = view;
