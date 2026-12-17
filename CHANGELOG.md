@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or later.
 - **Runs on OpenCode 2.6.0:** CI loads the adapter in OpenCode 2.6.0, built against
   `@opencode/plugin` 2.6.0 and `@opentui` 0.9.18, the version OpenCode's own terminal client runs.
-  The adapter still loads on OpenCode 2.4.5 or later.
+  The adapter still loads on OpenCode 2.4.5 or later. The setup docs say that under a `plugin.use`
+  policy, OpenCode 2.5.0 and later need an allow rule for OMCA's exact Git source.
 - **Prompts match current concurrency limits:** the orchestrator, `/oh-my-claudeagent:start-work`,
   GitHub triage and the note after a refused spawn call the subagent limit at least 20, since
   Claude Code 2.1.349 raised its default to 64 (32 with 4 GB of memory or less) and the refusal
@@ -23,9 +24,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The docs follow VS Code's mod support:** they no longer say the VS Code chat panel shows no
   OMCA interface, since the extension draws mod bands and panes from Claude Code 2.1.304. OMCA's
   interface is checked in the terminal and Desktop only.
+- **Image previews keep their proportions:** a picture OMCA previews under a Read sizes its box
+  from the cell size the terminal reports, so it keeps its shape on fonts whose cells are not twice
+  as tall as they are wide. Where the terminal reports none, as inside tmux, the 2:1 estimate stays.
 
 ### Fixed
 
+- **OpenCode logs a check that outlasts its shell timeout:** OpenCode moves a shell call to the
+  background at its timeout, and a plain test, build or lint check moved that way was never logged.
+  The adapter now logs it with its real exit code and output when OpenCode's notice of its end
+  arrives, on OpenCode 2.4.5 and later.
+- **No second copy of an imported `AGENTS.md`:** when a project's `CLAUDE.md` imports an
+  `AGENTS.md` with `@`, OMCA no longer injects that file again after a Read, since Claude Code
+  loaded it with the `CLAUDE.md`. Every other `AGENTS.md` on the path is injected as before.
 - **Specialists cannot delegate through OpenCode's session tools:** OpenCode 2.6.0 adds
   `opencode_session_create` and `opencode_session_prompt`, which start or prompt another session.
   OMCA's specialists are now denied both, as they are `subagent`, and native Plan is denied both so
