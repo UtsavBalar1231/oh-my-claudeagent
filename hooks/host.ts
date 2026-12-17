@@ -105,12 +105,14 @@ export type Host = {
     servers: () => Promise<StateRead<EngineServers>>;
     /** Whether the terminal window has the focus, as the engine keeps it. */
     focus: () => Promise<StateRead<PluginState["engine"]["focus"]>>;
+    /** One terminal cell's size in pixels as the terminal last said it; undefined where none did, as in tmux. */
+    cellPixels: () => Promise<StateRead<PluginState["engine"]["cellPixels"]>>;
   };
 };
 
 // A write that loses its version means another landed, so a burst of n writers settles within n - 1
-// retries. Up to 20 subagents spawn at once, each also stepping; the bound only stops a runaway engine.
-const WRITE_ATTEMPTS = 64;
+// retries. Dozens of subagents can run at once, each also stepping; the bound only stops a runaway engine.
+const WRITE_ATTEMPTS = 256;
 
 // Several hooks write one atom between awaits, so each write is read, changed and set at the
 // version it read. A change that returns the value unchanged writes nothing and redraws nothing.

@@ -165,12 +165,15 @@ const FAMILIES: Family[] = [
         call("Agent", { description: "probe-beta", prompt: "probe-beta", subagent_type: "general-purpose" }),
         say("launched beta"),
         call("TaskUpdate", { taskId: "2", status: "completed" }),
+        call("Agent", { description: "probe-gamma", prompt: "probe-gamma", subagent_type: "general-purpose" }),
+        say("launched gamma"),
         say("done"),
       ],
       subagent: [],
       agents: {
         "probe-alpha": [bash("bun run build"), say("alpha done")],
         "probe-beta": [call(EVIDENCE_LOG_TOOL, { evidence_type: "build", command: "bun run build", exit_code: 0, output_snippet: "ok" }), say("beta done")],
+        "probe-gamma": [say("gamma done")],
       },
     }),
     seed: (project) => seedFile(project, "package.json", '{"scripts":{"build":"echo ok"}}\n'),
@@ -190,9 +193,9 @@ const FAMILIES: Family[] = [
       );
       const logged = delegationEvidence(o.project);
       checks.check(
-        JSON.stringify(logged) === JSON.stringify([false, true]),
-        `${label}: only the delegation that called evidence_log is recorded as having logged evidence`,
-        `${label}: delegation records say evidence_logged ${JSON.stringify(logged)} in start order, expected [false,true]`,
+        JSON.stringify(logged) === JSON.stringify([true, true, false]),
+        `${label}: the delegations that ran a plain build or called evidence_log are recorded as having logged evidence, and the one that did neither is not`,
+        `${label}: delegation records say evidence_logged ${JSON.stringify(logged)} in start order, expected [true,true,false]`,
       );
     },
     control(checks, o, label) {

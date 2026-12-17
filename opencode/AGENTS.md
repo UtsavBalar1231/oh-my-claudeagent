@@ -19,7 +19,9 @@ Run `just build-opencode` after UI or RPC changes. Do not edit the artifact by
 hand or bundle host packages into it; CI checks its source freshness.
 
 `setup` throws before registering anything when OpenCode is older than 2.4.5, the floor in
-`index.ts`; a major-0 development build or a version that does not parse is not checked.
+`index.ts`; a major-0 development build or a version that does not parse is not checked. CI
+installs a newer OpenCode, so a sync or release that keeps the floor runs `just test-opencode`
+with the floor's `opencode` on `PATH` as well.
 
 Use the public OpenCode V2 APIs and the installed SDK types. Do not import private
 OpenCode services, local credential files, or its SQLite database.
@@ -50,7 +52,8 @@ permissions, so read-only delegation must be explicit. Permission rules from the
 config and the session come after an agent's own and win, so the specialists' contract is
 also held in `execute.before`, which sees every call, Code Mode's inner calls included:
 read-only agents never edit, run a shell, generate images or video, or use the `opencode_*`
-tools in `HOST_MUTATORS`; specialists never schedule automations or delegate; `omca` never
+tools in `HOST_MUTATORS`; specialists never schedule automations or delegate, through
+`subagent` or the `SESSION_DELEGATION` tools that create or prompt another session; `omca` never
 delegates to `general` or `explore`. Each agent's native deny rules list the same tools, so a
 denied tool is also hidden from it. `omca_ast_replace` with `dry_run: false` and
 `omca_notepad_compact` refuse read-only agents in `tools.ts`. Specialists cannot call
@@ -80,8 +83,12 @@ catches every error.
 `checks.ts` logs each finished plain test, build or lint `shell` command (`plainCheckType` in
 `src/core/verification.ts`), seen in `execute.after`, in the checkout's evidence ledger, as Claude
 Code's `verification-recorder` does: `origin: "observed"`, the agent as `verified_by`, and the
-tail of the output with secrets masked. A run still in the background has no exit code and logs
-nothing, nor does a command that is not plain or a run by the plan agent. It writes only
+tail of the output with secrets masked. A plain check that OpenCode moves to the background at its
+timeout is logged when OpenCode's inbox notice of its end arrives (`session.inbox.enqueued`, read
+by `shellEnd` and paired with the call by shell id in `backgroundRuns`); a run that ends cancelled,
+failed or without an exit code, or whose notice never comes (OpenCode sends none when a `wait` call
+claimed the result or the session closed), logs nothing, nor does a command that is not plain or a
+run by the plan agent. A logged end refreshes the panel as a foreground call does. It writes only
 OMCA-owned paths, the append rotates the ledger when it is over its cap, and it asks for no
 permission, since the shell call itself was approved.
 `OMCA_DISABLED_HOOKS=verification-recorder` turns it off. A checkout's sessions

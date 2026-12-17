@@ -112,7 +112,7 @@ describe("mod session.compact messages", () => {
     for (const answer of ["{ messages: [] }", "{ instructions, messages }", "{ messages }"]) {
       expect(compactMessages([other("hooks/compact.ts", `"session.compact"; return ${answer};`)])).toEqual({
         status: "fail",
-        detail: "hooks/compact.ts: session.compact answers with messages, which are lost on resume",
+        detail: "hooks/compact.ts: session.compact answers with messages, which a client before 2.1.347 undoes on resume when a kept message holds a tool call",
       });
     }
   });

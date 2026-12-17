@@ -117,6 +117,12 @@ const styleOf = ({ text: _text, ...style }: Piece): TextStyle => style;
 /** Whether the surface lays the tree out in pixels and scrolls the pane itself, as every one but the terminal does. */
 export const isRemote = (kit: Kit): boolean => kit.surface !== "terminal";
 
+/** Whether the surface draws a Button's `Text` children, so one Button can be a whole row; VS Code and mobile draw only its label. */
+export const hasRowButtons = (kit: Kit): boolean => kit.surface === "terminal" || kit.surface === "desktop";
+
+/** A remote surface pads a native button on each side, about two cells wider than what it holds (seen on Desktop, 2.1.347). */
+export const BUTTON_CHROME_CELLS = 2;
+
 /** The gap between the rows of a remote surface. */
 export const ROW_GAP: Space = "md";
 

@@ -40,18 +40,26 @@ export function imagePreview(call: GroupCall): ImagePreview | null {
   return { path: inputText(call.input, "file_path"), base64: isPngHead(base64) ? base64 : "", width, height };
 }
 
-// A terminal cell is about twice as tall as it is wide.
+// A terminal cell is about twice as tall as it is wide, where the terminal reports no cell size.
 const CELL_ASPECT = 2;
 const MAX_COLUMNS = 72;
 const MAX_ROWS = 20;
 const MIN_SIDE = 2;
 
-/** The box of cells that shows the picture at its own aspect within `columns`, no more than 72 wide and 20 tall. */
-export function previewBox({ width, height }: Pick<ImagePreview, "width" | "height">, columns: number): { columns: number; rows: number } {
+/**
+ * The box of cells that shows the picture at its own aspect within `columns`, no more than 72 wide and 20 tall,
+ * shaped by the terminal's own cell size in pixels when it reported one.
+ */
+export function previewBox(
+  { width, height }: Pick<ImagePreview, "width" | "height">,
+  columns: number,
+  cell?: { width: number; height: number },
+): { columns: number; rows: number } {
+  const aspect = cell !== undefined && cell.width > 0 && cell.height > 0 ? cell.height / cell.width : CELL_ASPECT;
   const wide = Math.max(MIN_SIDE, Math.min(MAX_COLUMNS, columns));
-  const rows = Math.round((wide * height) / width / CELL_ASPECT);
+  const rows = Math.round((wide * height) / width / aspect);
   if (rows <= MAX_ROWS) return { columns: wide, rows: Math.max(MIN_SIDE, rows) };
-  return { columns: Math.max(MIN_SIDE, Math.round((MAX_ROWS * CELL_ASPECT * width) / height)), rows: MAX_ROWS };
+  return { columns: Math.max(MIN_SIDE, Math.round((MAX_ROWS * aspect * width) / height)), rows: MAX_ROWS };
 }
 
 const INDENT = "  ⎿  ";

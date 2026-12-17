@@ -49,7 +49,7 @@ Use the title, labels, author and PR fields, without opening the item.
 
 ## 4. Bound the run
 
-The session has no limit on total subagents, and batches of five stay under the concurrent one (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`, 20 by default). What limits a run is time and this conversation's context, since each finished worker's result lands here. Choose how many items to take from the user's stated scope, or else from the size of the list against the context you have left.
+The session has no limit on total subagents, and batches of five stay under the concurrent one (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`, at least 20). What limits a run is time and this conversation's context, since each finished worker's result lands here. Choose how many items to take from the user's stated scope, or else from the size of the list against the context you have left.
 
 When the list is longer than that, take the most recently updated items and write the rest to `{OUTDIR}/SKIPPED.md`, one line each with number, type, title and `updatedAt`. State both counts in `SUMMARY.md` and in your final message. A partial run is fine as long as it says it is partial.
 

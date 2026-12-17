@@ -58,10 +58,10 @@ function project(): { root: string; shipped: string; rule: (name: string, text: 
 
 type Injector = (tool: string, filePath: string) => Promise<string | undefined>;
 
-function session(root: string): Injector {
+function session(root: string, agentId = ""): Injector {
   const sessionId = crypto.randomUUID();
   return async (tool, filePath) => {
-    const output = await dispatch({ event: "PostToolUse", session_id: sessionId, tool_name: tool, tool_input: { file_path: filePath } }, root, NOW);
+    const output = await dispatch({ event: "PostToolUse", session_id: sessionId, agent_id: agentId, tool_name: tool, tool_input: { file_path: filePath } }, root, NOW);
     return output.hookSpecificOutput?.additionalContext as string | undefined;
   };
 }
@@ -120,6 +120,53 @@ describe("AGENTS.md and README.md on Read", () => {
       process.env.OMCA_NATIVE_AGENTS_MD = "1";
       expect(await session(root)("Read", file)).toBe(`[AGENTS.md from ${join(root, "subdir")}]: # Gated Agents Guide`);
     }
+  });
+
+  test("an AGENTS.md a CLAUDE.md on the path imports is left out, and an unimported one still injects", async () => {
+    const { root } = project();
+    write(join(root, "CLAUDE.md"), "# Project\n\nSee @AGENTS.md\n");
+    write(join(root, "AGENTS.md"), "# Root Agents\n");
+    write(join(root, "README.md"), "# Root README\n");
+    write(join(root, "sub", "AGENTS.md"), "# Sub Agents\n");
+    const file = write(join(root, "sub", "file.txt"), "");
+    expect(await session(root)("Read", file)).toBe([`[AGENTS.md from ${join(root, "sub")}]: # Sub Agents`, `[README.md from ${root}]: # Root README`].join("\n"));
+  });
+
+  test("a subagent's Read still injects the imported AGENTS.md, since it may start without the CLAUDE.md", async () => {
+    const { root } = project();
+    write(join(root, "CLAUDE.md"), "@AGENTS.md\n");
+    write(join(root, "AGENTS.md"), "# Root Agents\n");
+    const file = write(join(root, "file.txt"), "");
+    expect(await session(root, "agent-1")("Read", file)).toBe(`[AGENTS.md from ${root}]: # Root Agents`);
+  });
+
+  test("an import with a trailing period or inside any code form does not count, so the AGENTS.md is injected", async () => {
+    const forms = [
+      "See @AGENTS.md.\n",
+      "~~~\n@AGENTS.md\n~~~\n",
+      "````\n```\n@AGENTS.md\n````\n",
+      "Run ``@AGENTS.md`` here\n",
+      "```\n@AGENTS.md\n",
+      "<!-- @AGENTS.md -->\n",
+      "    @AGENTS.md\n",
+    ];
+    for (const form of forms) {
+      const { root } = project();
+      write(join(root, "CLAUDE.md"), form);
+      write(join(root, "AGENTS.md"), "# Root Agents\n");
+      const file = write(join(root, "file.txt"), "");
+      expect({ form, context: await session(root)("Read", file) }).toEqual({ form, context: `[AGENTS.md from ${root}]: # Root Agents` });
+    }
+  });
+
+  test("a nested CLAUDE.md imports its folder's AGENTS.md by a relative path, and an import inside code does not count", async () => {
+    const { root } = project();
+    write(join(root, "CLAUDE.md"), "Run `@AGENTS.md` to see\n\n```\n@AGENTS.md\n```\n");
+    write(join(root, "AGENTS.md"), "# Root Agents\n");
+    write(join(root, "sub", ".claude", "CLAUDE.md"), "@../AGENTS.md\n");
+    write(join(root, "sub", "AGENTS.md"), "# Sub Agents\n");
+    const file = write(join(root, "sub", "file.txt"), "");
+    expect(await session(root)("Read", file)).toBe(`[AGENTS.md from ${root}]: # Root Agents`);
   });
 
   test("native-loading skip is off by default: AGENTS.md excerpt injected with the gate unset", async () => {

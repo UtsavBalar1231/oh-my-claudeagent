@@ -12,7 +12,7 @@
 
 ✻ Waiting for executor, explorer, architect · NN.Nk in NN out · $X.XX
 
- executor  Fix the heading parser                      1s · 2 calls · 9.0k tok
+ executor  Fix the heading parser                     1s · 2 calls · 10.2k tok
   ⎿  Fenced lines are skipped now, and the heading tests pass.
 
 ● ok
@@ -35,6 +35,6 @@
 ─────────────────────────────────────────────── oh-my-claudeagent:orchestrator ─
 ❯ 
 ────────────────────────────────────────────────────────────────────────────────
-  ⏸ manual mode on · /tasks to see subagents · ← for agents · ↓ to manage
+  ⏸ manual mode on · /tasks to see subagents · ← for agents
 
   ● main

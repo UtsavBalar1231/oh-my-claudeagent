@@ -10,11 +10,11 @@ import { runState } from "../src/core/native-tasks.ts"
 import { NOTEPAD_SECTIONS, toPlanName } from "../src/core/notepad.ts"
 import { ownTasks } from "../src/core/run-line.ts"
 import { projectRoot } from "../servers/io.ts"
-import { AUTOMATION_TOOLS, checkAgentTool, checkDelegation, checkEdit, checkShell, type GuardResult, HOST_MUTATORS, MEDIA_TOOLS } from "./guard.ts"
+import { AUTOMATION_TOOLS, checkAgentTool, checkDelegation, checkEdit, checkShell, type GuardResult, HOST_MUTATORS, MEDIA_TOOLS, SESSION_DELEGATION } from "./guard.ts"
 import { generate, parseModelRef } from "./lib.ts"
 import { Omca } from "./rpc.ts"
 import { operationScope } from "./permissions.ts"
-import { recordCheck } from "./checks.ts"
+import { backgroundRuns, recordCheck, shellEnd } from "./checks.ts"
 import { COMMAND_SOURCE, createContinuation } from "./continuation.ts"
 import { currentRun, readSnapshot, readTaskFiles, rootOf, TASKS_DIR } from "./state.ts"
 import { registerTools } from "./tools.ts"
@@ -99,7 +99,7 @@ async function setup(ctx: Context) {
         ...(a.color === undefined ? {} : { color: a.color }),
         ...(model ? { model } : {}),
       }
-      const actions = new Set([...a.deny, "subagent", "question", ...AUTOMATION_TOOLS, ...(READ_ONLY_AGENTS.has(a.id) ? ["edit", "shell", ...HOST_MUTATORS, ...MEDIA_TOOLS] : [])])
+      const actions = new Set([...a.deny, "subagent", ...SESSION_DELEGATION, "question", ...AUTOMATION_TOOLS, ...(READ_ONLY_AGENTS.has(a.id) ? ["edit", "shell", ...HOST_MUTATORS, ...MEDIA_TOOLS] : [])])
       const deny = [...actions].map((action) => ({ action, resource: "*", effect: "deny" as const }))
       return { id: a.id, fields, deny }
     })
@@ -235,6 +235,10 @@ async function setup(ctx: Context) {
       event.effect = "deny"
       event.message = "OMCA planning cannot launch execution-capable specialists"
     }
+    if (event.agent === "plan" && SESSION_DELEGATION.includes(event.action)) {
+      event.effect = "deny"
+      event.message = "OMCA planning cannot start or prompt another session"
+    }
   })
 
   await ctx.session.hook("context", async (event) => {
@@ -305,32 +309,59 @@ async function setup(ctx: Context) {
     }
   })
 
-  await ctx.tool.hook("execute.after", async (event) => {
-    if (event.tool !== "shell" && !EDIT_TOOLS.includes(event.tool)) return
-    if (event.tool === "shell" && event.status === "completed") {
-      const input = (event.input ?? {}) as Record<string, unknown>
-      const output = event.result.output as { exitCode?: unknown } | undefined
-      const content = event.result.content
-      try {
-        const { location } = await sessionAt(event.sessionID)
-        await recordCheck(rootOf(location.directory), {
-          sessionID: event.sessionID, messageID: event.messageID, callID: event.id, agent: event.agent,
-          command: String(input.command ?? ""),
-          exitCode: typeof output?.exitCode === "number" ? output.exitCode : null,
-          output: typeof content === "string" ? content : (content ?? []).map((part) => part.type === "text" ? part.text : "").join(""),
-        })
-      } catch (error) {
-        console.error("omca: could not log the shell run in the evidence ledger", error)
-      }
-    }
-    await changed(event.sessionID)
+  const background = backgroundRuns(async (run) => recordCheck(rootOf((await sessionAt(run.sessionID)).location.directory), run))
+  const refresh = async (sessionID: string) => {
+    await changed(sessionID)
     try {
-      const { parentID } = await sessionAt(event.sessionID)
+      const { parentID } = await sessionAt(sessionID)
       if (parentID) await changed(parentID)
     } catch (error) {
       console.error("omca: could not refresh the parent session after a native mutation", error)
     }
+  }
+
+  await ctx.tool.hook("execute.after", async (event) => {
+    if (event.tool !== "shell" && !EDIT_TOOLS.includes(event.tool)) return
+    if (event.tool === "shell" && event.status === "completed") {
+      const input = (event.input ?? {}) as Record<string, unknown>
+      const output = event.result.output as { exitCode?: unknown; shellID?: unknown } | undefined
+      const content = event.result.content
+      const run = { sessionID: event.sessionID, messageID: event.messageID, callID: event.id, agent: event.agent, command: String(input.command ?? "") }
+      try {
+        if (typeof output?.exitCode !== "number" && typeof output?.shellID === "string") await background.started(output.shellID, run)
+        else {
+          const { location } = await sessionAt(event.sessionID)
+          await recordCheck(rootOf(location.directory), {
+            ...run,
+            exitCode: typeof output?.exitCode === "number" ? output.exitCode : null,
+            output: typeof content === "string" ? content : (content ?? []).map((part) => part.type === "text" ? part.text : "").join(""),
+          })
+        }
+      } catch (error) {
+        console.error("omca: could not log the shell run in the evidence ledger", error)
+      }
+    }
+    await refresh(event.sessionID)
   })
+
+  // A check moved to the background ends in an inbox notice that carries its exit code and output.
+  const watching = new AbortController()
+  void (async () => {
+    try {
+      for await (const event of ctx.event.subscribe({ types: ["session.inbox.enqueued"], signal: watching.signal })) {
+        try {
+          const end = event.type === "session.inbox.enqueued" ? shellEnd(event.data.item) : null
+          if (end !== null && (await background.ended(end.shellID, end)) === true) await refresh(event.data.sessionID)
+        } catch (error) {
+          console.error("omca: could not log the background shell run in the evidence ledger", error)
+        }
+      }
+      if (!watching.signal.aborted) console.error("omca: OpenCode ended its event stream, so checks moved to the background go unlogged")
+    } catch (error) {
+      if (!watching.signal.aborted) console.error("omca: stopped watching background shell runs, so their checks go unlogged", error)
+    }
+  })()
+  return () => watching.abort()
 }
 
 export default Plugin.define({ id: "omca", setup })

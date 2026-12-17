@@ -1,5 +1,5 @@
                                                                   │                                                   ✕
- ▐▛███▛█   Claude Code v2.1.332                                   │1: Agents  2: Evidence  3: Notepad
+ ▐▛███▛█   Claude Code v2.1.351                                   │1: Agents  2: Evidence  3: Notepad
 ▝▜██████▀  Sonnet 5.5 with high effort · API Usage Billing        │──────────────────────────────────────────────────
  ▝▝   ▝▝   @oh-my-claudeagent:orchestrator · ~/…/cwd              │                   explorer · Map the router cal…
                                                                   │      ▄▄▄▄         running · Ns · NN.Nk tokens ·…
@@ -33,7 +33,7 @@
 ─────────────────────────────────────────────────────────────────────────────────────────────── Map the router callers ─
 ❯ Message @oh-my-claudeagent:e……
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ⏸ manual mode on · /tasks to see subagents · esc to stop · ← for agents · ↓ to manage
+  ⏸ manual mode on · /tasks to see subagents · ← for agents
 
   ◯ main
   ● oh-my-claudeagent:explorer   Map the router callers                                             Ns · ↓ N.Nk tokens

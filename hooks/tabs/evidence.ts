@@ -18,7 +18,7 @@ import type { Input } from "../dispatch.ts";
 import { fillPrompt, type Host, reason, type State } from "../host.ts";
 import { blanks, buttonRow, noticeRow, refocus, type TabView, type View, wrapAt } from "../pane.ts";
 import { codeUnits, resetOffset, ScrollRegion, type Unit } from "../regions.ts";
-import { Card, Field, isRemote, Line, Pieces } from "../ui.ts";
+import { BUTTON_CHROME_CELLS, Card, Field, hasRowButtons, isRemote, Line, Pieces } from "../ui.ts";
 
 type Ledger = State["ledger"];
 type Entry = Ledger["entries"][number];
@@ -27,8 +27,6 @@ type Block = { element: RenderElement; height: number };
 const POINTER_CELLS = 2;
 const MARK_CELLS = 1;
 const CLOCK_CELLS = 5;
-// A remote surface draws the clock as a native button about two cells wider than its label.
-const CLOCK_CHROME_CELLS = 2;
 const TYPE_CELLS = 6;
 const AGENT_CELLS = 12;
 const SEARCH = "search";
@@ -239,9 +237,9 @@ function remoteEntryRow(host: Host, view: View, entry: Entry, index: number, lay
 // The row is one Button: its pieces are the Button's Text children, padded to the row's width so a
 // click anywhere on it selects the entry and the focus or hover background spans it. The clock stays
 // dim on the focused row; a coloured piece keeps its colour there and under hover, and the rest reads
-// bold on the focus background.
+// bold on the focus background. Desktop sets the pieces on its monospaced cell and draws its own hover.
 function entryRow(host: Host, view: View, entry: Entry, index: number, layout: Layout, isFocused: boolean): RenderElement {
-  if (isRemote(view.kit)) return remoteEntryRow(host, view, entry, index, layout, isFocused);
+  if (!hasRowButtons(view.kit)) return remoteEntryRow(host, view, entry, index, layout, isFocused);
   const { Box, Button, Text } = view.kit;
   const { fitted } = fitCommand(view, entry, layout);
   const lead: Piece[] = [{ text: isFocused ? `${view.g.pointer} ` : "  " }, outcome(view, entry.exitCode), gap];
@@ -258,6 +256,16 @@ function entryRow(host: Host, view: View, entry: Entry, index: number, layout: L
   const shown = (pieces: readonly Piece[]): readonly Piece[] =>
     isFocused ? pieces.map((piece) => (isMarked(piece) ? { ...piece, bold: true } : { text: piece.text, color: ON_SURFACE, bold: true })) : pieces;
   const pieces = [...shown(lead), { text: clockOf(entry.at), dimColor: true as const }, ...shown(fitPieces(rest, width - piecesWidth(lead) - CLOCK_CELLS, view.g.ellipsis))];
+  const label = oneLine(masked(view, entry.command).text);
+  const onPress = view.press(() => select(host, index));
+  if (isRemote(view.kit)) {
+    return Box({
+      key: `entry-row-${index}`,
+      flexDirection: "column",
+      ...(isFocused ? { backgroundColor: TONE_KEYS.focus } : {}),
+      children: [Button({ key: `entry-${index}`, label, plain: true, onPress, children: pieces.map(({ text, ...style }) => Text({ ...style, mono: true, children: [text] })) })],
+    });
+  }
   const pad = width - piecesWidth(pieces);
   const lit = (piece: Piece) =>
     isFocused
@@ -268,11 +276,11 @@ function entryRow(host: Host, view: View, entry: Entry, index: number, layout: L
     children: [
       Button({
         key: `entry-${index}`,
-        label: oneLine(masked(view, entry.command).text),
+        label,
         plain: true,
         // The pointer inverts a Button; the row shows the focus background under it instead.
         hover: { inverse: false },
-        onPress: view.press(() => select(host, index)),
+        onPress,
         children: [...pieces, ...(pad > 0 ? [{ text: " ".repeat(pad) }] : [])].map((piece) => {
           const { text, ...style } = piece;
           return Text({ ...style, ...lit(piece), children: [text] });
@@ -499,7 +507,7 @@ function timeline(host: Host, view: View, ledger: Ledger, shown: readonly number
     const empty = "No entry matches the filter. Press t or x to change it.";
     return { elements: [view.kit.Text({ dimColor: true, wrap: "wrap", children: [empty] })], height: wrapText(empty, list.width).length };
   }
-  const layout = layoutOf(ledger.entries, list.width - (isRemote(view.kit) ? CLOCK_CHROME_CELLS : 0));
+  const layout = layoutOf(ledger.entries, list.width - (isRemote(view.kit) ? BUTTON_CHROME_CELLS : 0));
   if (isRemote(view.kit)) return remoteTimeline(host, view, items, current, layout, list);
   const days = items.map(({ entry }) => dayOf(entry.at));
   const opensDay = days.map((day, position) => position === 0 || days[position - 1] !== day);

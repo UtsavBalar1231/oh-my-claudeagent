@@ -208,6 +208,20 @@ test("a PNG a Read call returned is previewed under its group, at its aspect, wi
   expect(images).toEqual([{ key: "preview-0", source: { png: PNG }, columns: 72, rows: 9, alt: "shots/step-1.png" }]);
 });
 
+test("a terminal that reports its cell size gets a preview box shaped by that cell", async ($, on) => {
+  on("state.get", { plugin: "engine", key: "cellPixels" } as never, () => ({ value: { value: { width: 10, height: 25 }, version: 1 } as never }));
+  await engine($, on);
+  const { images } = await groupDrawing($, [shot(1)]);
+  expect(images).toEqual([{ key: "preview-0", source: { png: PNG }, columns: 72, rows: 7, alt: "shots/step-1.png" }]);
+});
+
+test("a client that refuses the cell size keeps the preview at a cell twice as tall as it is wide", async ($, on) => {
+  on("state.get", { plugin: "engine", key: "cellPixels" } as never, () => ({ deny: "engine.cellPixels is not declared" }) as never);
+  await engine($, on);
+  const { images } = await groupDrawing($, [shot(1)]);
+  expect(images).toEqual([{ key: "preview-0", source: { png: PNG }, columns: 72, rows: 9, alt: "shots/step-1.png" }]);
+});
+
 test("a terminal that draws only the alt, as tmux does, keeps the caption alone once the first preview's probe says so", async ($, on) => {
   const w = await engine($, on);
   w.blitDeny = "the Image draws its alt there";

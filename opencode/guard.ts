@@ -25,7 +25,9 @@ export const HOST_MUTATORS = [
 export const MEDIA_TOOLS = ["generate_image", "generate_video"]
 // An automation runs a prompt, code or a shell command later and unattended, so only the
 // coordinator schedules one. `automation_list` stays open.
-export const AUTOMATION_TOOLS = ["automation_create", "automation_pause", "automation_resume", "automation_delete"]
+export const AUTOMATION_TOOLS = ["automation_create", "automation_update", "automation_pause", "automation_resume", "automation_delete"]
+// Creating or prompting another session hands it work, which a specialist never does.
+export const SESSION_DELEGATION = ["opencode_session_create", "opencode_session_prompt"]
 
 // OpenCode runs every other shell it accepts with POSIX grammar: sh, bash, zsh, dash, ksh, and a
 // POSIX fallback for fish and nu.
@@ -43,9 +45,9 @@ export function checkAgentTool(agent: string, tool: string, target: string, spec
   if (specialists.has(agent) && AUTOMATION_TOOLS.includes(tool)) {
     return { deny: true, reason: `${agent} is a specialist, so it cannot schedule automations` }
   }
-  if (tool !== "subagent") return ALLOW
+  if (tool !== "subagent" && !SESSION_DELEGATION.includes(tool)) return ALLOW
   if (specialists.has(agent)) return { deny: true, reason: `${agent} is a specialist and does not delegate` }
-  if (agent === "omca" && BUILT_IN_WORKERS.includes(target)) {
+  if (tool === "subagent" && agent === "omca" && BUILT_IN_WORKERS.includes(target)) {
     return { deny: true, reason: `OMCA delegates to its own specialists, not to the built-in ${target} agent` }
   }
   return ALLOW

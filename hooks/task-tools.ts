@@ -111,7 +111,7 @@ export const taskTools: Features = {
       const isHandedDown = !isUnset && parsed?.list === list && parsed.sessionId !== sessionId;
       const answers = await Promise.all([
         ...(tools === undefined || tools === "" ? [host.enableTaskTools()] : []),
-        ...(isUnset || isHandedDown ? [claim(host, sessionId, await listFor(host, sessionId))] : []),
+        ...(isUnset || isHandedDown ? [listFor(host, sessionId).then((id) => claim(host, sessionId, id))] : []),
       ]);
       for (const { deny } of answers) if (deny !== undefined) host.log(`omca could not set up the task list: ${deny}`);
       return undefined;

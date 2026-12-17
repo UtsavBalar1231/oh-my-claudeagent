@@ -54,6 +54,19 @@ function fakeContext(options: Rec = {}, agentThrows = false) {
   const stored = new Map<string, unknown>()
   let permission = (_input: Rec) => {}
   let listed: Rec[] | Error = []
+  const inbox: Rec[] = []
+  let wake = () => {}
+  const event = {
+    subscribe: ({ signal }: { signal?: AbortSignal } = {}) => ({
+      async *[Symbol.asyncIterator]() {
+        while (!signal?.aborted) {
+          const next = inbox.shift()
+          if (next !== undefined) yield next
+          else await new Promise<void>((resolve) => { wake = resolve; signal?.addEventListener("abort", () => resolve(), { once: true }) })
+        }
+      },
+    }),
+  }
   const hookOn = (domain: string) => async (name: string, callback: Hook) => {
     hooks[`${domain}.${name}`] = callback
     return registration
@@ -120,6 +133,7 @@ function fakeContext(options: Rec = {}, agentThrows = false) {
       },
     },
     shell: { hook: hookOn("shell") },
+    event,
     storage: {
       get: async (key: string) => stored.get(key),
       set: async (key: string, value: unknown) => { stored.set(key, value) },
@@ -146,7 +160,8 @@ function fakeContext(options: Rec = {}, agentThrows = false) {
       },
     },
   }
-  return { ctx: ctx as unknown as Plugin.Context, agents, skills, commands, mcp, hooks, prompts, gets, tools, permissions, sessions, session, rpcHandlers, stored, interruptions, invalidations, failInvalidation: () => { failInvalidation = true }, deny: (fn: typeof permission) => { permission = fn }, list: (models: Rec[] | Error) => { listed = models } }
+  const emit = (data: Rec) => { inbox.push({ type: "session.inbox.enqueued", data }); wake() }
+  return { ctx: ctx as unknown as Plugin.Context, emit, agents, skills, commands, mcp, hooks, prompts, gets, tools, permissions, sessions, session, rpcHandlers, stored, interruptions, invalidations, failInvalidation: () => { failInvalidation = true }, deny: (fn: typeof permission) => { permission = fn }, list: (models: Rec[] | Error) => { listed = models } }
 }
 
 function hook(fake: ReturnType<typeof fakeContext>, name: string): Hook {
@@ -180,8 +195,8 @@ test("every specialist is denied automations natively, and read-only ones host m
   const fake = fakeContext()
   await plugin.setup(fake.ctx)
   const denied = (id: string) => ((fake.agents.get(id)?.permissions ?? []) as Rec[]).filter((p) => p.effect === "deny").map((p) => p.action)
-  const automations = ["automation_create", "automation_pause", "automation_resume", "automation_delete"]
-  expect(denied("omca-executor")).toEqual(expect.arrayContaining(automations))
+  const automations = ["automation_create", "automation_update", "automation_pause", "automation_resume", "automation_delete"]
+  expect(denied("omca-executor")).toEqual(expect.arrayContaining([...automations, "subagent", "opencode_session_create", "opencode_session_prompt"]))
   expect(denied("omca-executor")).not.toContain("generate_image")
   expect(denied("omca-explorer")).toEqual(expect.arrayContaining([...automations, "opencode_session_interrupt", "generate_image", "generate_video"]))
 })
@@ -389,11 +404,36 @@ test("the tool hook logs a finished check in the ledger, a refused or background
   const ledger = join(fake.ctx.location.directory, ".omca", "evidence", "verification-evidence.json")
   const shell = { tool: "shell", sessionID: "ses_one", agent: "omca", messageID: "msg_1", input: { command: "bun test" } }
   await after({ ...shell, id: "call_refused", status: "error", error: new Error("refused") })
-  await after({ ...shell, id: "call_background", status: "completed", result: { output: {}, content: [] } })
+  await after({ ...shell, id: "call_background", status: "completed", result: { output: { exitCode: null, shellID: "shl_waiting" }, content: [] } })
   expect(existsSync(ledger)).toBe(false)
   await after({ ...shell, id: "call_ran", status: "completed", result: { output: { exitCode: 1 }, content: [{ type: "text", text: "3 pass\n1 fail\n" }] } })
   expect(JSON.parse(readFileSync(ledger, "utf8")).entries).toEqual([expect.objectContaining({ type: "test", command: "bun test", exit_code: 1, output_snippet: "3 pass\n1 fail", verified_by: "omca", origin: "observed" })])
   expect((await call("task_update", { taskId: "1", status: "completed" })).content).toBe("Task #1 [completed] Work")
+})
+
+test("a plain check moved to the background is logged when OpenCode's notice of its end arrives, until the plugin stops", async () => {
+  const fake = fakeContext()
+  const stop = await plugin.setup(fake.ctx)
+  const after = hook(fake, "tool.execute.after")
+  const ledger = join(fake.ctx.location.directory, ".omca", "evidence", "verification-evidence.json")
+  const entries = () => (existsSync(ledger) ? (JSON.parse(readFileSync(ledger, "utf8")).entries as Rec[]) : [])
+  const settled = async (count: number) => { for (let tries = 0; tries < 200 && entries().length < count; tries += 1) await Bun.sleep(5) }
+  const shell = { tool: "shell", sessionID: "ses_one", agent: "omca", messageID: "msg_1", status: "completed", input: { command: "bun test" } }
+  const notice = (shellID: string, exit: number) => fake.emit({ sessionID: "ses_one", item: { type: "synthetic", payload: {
+    text: `<background-result kind="shell" id="${shellID}" state="completed" command="bun test">\n2 pass\n1 fail\nExit code: ${exit}\n</background-result>`,
+    metadata: { source: "shell", shellID, jobID: shellID, state: "completed", exit },
+  } } })
+  await after({ ...shell, id: "call_first", result: { output: { exitCode: null, shellID: "shl_1" }, content: [] } })
+  expect(entries()).toEqual([])
+  notice("shl_1", 1)
+  await settled(1)
+  expect(entries().map((entry) => [entry.exit_code, entry.output_snippet, (entry.provenance as Rec).call_id])).toEqual([[1, "2 pass\n1 fail\nExit code: 1", "call_first"]])
+  expect(typeof stop).toBe("function")
+  if (typeof stop === "function") await stop()
+  await after({ ...shell, id: "call_late", result: { output: { exitCode: null, shellID: "shl_2" }, content: [] } })
+  notice("shl_2", 0)
+  await Bun.sleep(50)
+  expect(entries()).toHaveLength(1)
 })
 
 test("command arguments are substituted literally", async () => {
@@ -515,6 +555,11 @@ test("native Plan omits mutation tools and allows only explicitly read-only chil
     const permission = { action: "subagent", agent: "plan", resources: [target], effect: "allow" }
     await hook(fake, "permission.evaluate")(permission)
     expect(permission.effect).toBe("allow")
+  }
+  for (const action of ["opencode_session_create", "opencode_session_prompt"]) {
+    const permission = { action, agent: "plan", resources: ["*"], effect: "allow" }
+    await hook(fake, "permission.evaluate")(permission)
+    expect(permission.effect).toBe("deny")
   }
   const build = { action: "subagent", agent: "build", resources: ["general"], effect: "allow" }
   await hook(fake, "permission.evaluate")(build)

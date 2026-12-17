@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { recordCheck, type ShellRun } from "./checks.ts"
+import { backgroundRuns, recordCheck, type ShellRun, shellEnd } from "./checks.ts"
 
 const roots: string[] = []
 
@@ -104,5 +104,51 @@ describe("recordCheck", () => {
     process.env.OMCA_DISABLED_HOOKS = "verification-recorder"
     expect(await recordCheck(root, run())).toBe(false)
     expect(entries(root)).toEqual([])
+  })
+})
+
+describe("shellEnd", () => {
+  const item = (metadata: Record<string, unknown>, text = '<background-result kind="shell" id="shl_1" state="completed" command="bun test">\n1 pass\nExit code: 0\n</background-result>') =>
+    ({ type: "synthetic", payload: { text, metadata } })
+
+  test("a finished background shell run gives its id, exit code and the output inside the notice", () => {
+    expect(shellEnd(item({ source: "shell", shellID: "shl_1", state: "completed", exit: 0 }))).toEqual({ shellID: "shl_1", exitCode: 0, output: "1 pass\nExit code: 0" })
+  })
+
+  test("a command with a redirect leaves nothing of the opening tag in the output", () => {
+    const text = '<background-result kind="shell" id="shl_1" state="completed" command="bun test > out.log">\n1 pass\n</background-result>'
+    expect(shellEnd(item({ source: "shell", shellID: "shl_1", state: "completed", exit: 0 }, text))?.output).toBe("1 pass")
+  })
+
+  test("a run cancelled, failed or ended without an exit code, another notice and a user item give nothing", () => {
+    expect(shellEnd(item({ source: "shell", shellID: "shl_1", state: "cancelled" }))).toBeNull()
+    expect(shellEnd(item({ source: "shell", shellID: "shl_1", state: "error", exit: 1 }))).toBeNull()
+    expect(shellEnd(item({ source: "shell", shellID: "shl_1", state: "completed" }))).toBeNull()
+    expect(shellEnd(item({ source: "subagent", shellID: "shl_1", state: "completed", exit: 0 }))).toBeNull()
+    expect(shellEnd({ type: "user", payload: { text: "hi" } })).toBeNull()
+  })
+})
+
+describe("backgroundRuns", () => {
+  const start = (callID: string) => ({ sessionID: "ses_1", messageID: "msg_1", callID, agent: "omca", command: "bun test" })
+
+  test("a start and its end pair in either order, once", async () => {
+    const recorded: ShellRun[] = []
+    const runs = backgroundRuns(async (run) => { recorded.push(run); return true })
+    expect(runs.started("shl_1", start("call_1"))).toBeUndefined()
+    expect(await runs.ended("shl_1", { exitCode: 1, output: "1 fail" })).toBe(true)
+    expect(runs.ended("shl_2", { exitCode: 0, output: "2 pass" })).toBeUndefined()
+    expect(await runs.started("shl_2", start("call_2"))).toBe(true)
+    expect(runs.ended("shl_1", { exitCode: 1, output: "again" })).toBeUndefined()
+    expect(recorded).toEqual([{ ...start("call_1"), exitCode: 1, output: "1 fail" }, { ...start("call_2"), exitCode: 0, output: "2 pass" }])
+  })
+
+  test("each side keeps its newest 64 entries", async () => {
+    const recorded: string[] = []
+    const runs = backgroundRuns(async (run) => { recorded.push(run.callID); return true })
+    for (let n = 0; n < 65; n += 1) runs.started(`shl_${n}`, start(`call_${n}`))
+    expect(runs.ended("shl_0", { exitCode: 0, output: "" })).toBeUndefined()
+    await runs.ended("shl_64", { exitCode: 0, output: "" })
+    expect(recorded).toEqual(["call_64"])
   })
 })

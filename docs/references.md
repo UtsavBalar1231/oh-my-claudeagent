@@ -244,7 +244,7 @@ session. `all` or `*` turns off every one. Set it in the environment Claude Code
 | `final-task-guard` | The refusals on updates that mark the final task blocked, delete it or unmark it, leaving the completion check on |
 | `task-completed` | The Claude Code `TaskCompleted` hook, which holds a run's final task until its verdict is logged |
 | `verification-recorder` | Logging each finished plain build, test, lint or typecheck command in the evidence ledger, on Claude Code and OpenCode, and recording each agent's last run, which the turn line and the Stats page read |
-| `context-injector` | `AGENTS.md`, `README.md` and rule injection when a file is read or edited; a file outside the session's project or its worktrees gets only the session's rules |
+| `context-injector` | `AGENTS.md`, `README.md` and rule injection when a file is read or edited, leaving out an `AGENTS.md` that a `CLAUDE.md` on the path imports with `@`; a file outside the session's project or its worktrees gets only the session's rules |
 | `comment-gate` | The comment check on writes |
 | `delegation-guard` | The OpenCode adapter's refusal of a delegation prompt that runs words together |
 | `empty-task-response` | The note on an empty or transitional agent report to the caller, and the refusal of a subagent's first such hand-back, which Claude Code then asks it to send again; concise findings need no fixed headers |
@@ -308,9 +308,9 @@ The plugin applies none of these.
 | `availableModels` | An allowlist must include `sonnet`, `opus` and `fable`, or the agents on a missing tier cannot run. Name the alias: `claude-fable-5-1` permits Fable 5.1 alone, and `fable` resolves to Fable 5.2, or to Fable 5 in Claude apps gateway sessions unless `ANTHROPIC_DEFAULT_FABLE_MODEL` says otherwise |
 | `permissions.deny` with `Agent(model:fable)` | Gates per-call escalations to the `fable` tier. It cannot cap an agent's declared tier, because those calls carry no `model` |
 | `subagentPromptCacheTtl` | `"1h"` keeps a long parallel run's cache warm, at a higher write price |
-| `idleCompaction` | On by default in an interactive terminal, the VS Code chat panel and a local or SSH Desktop Code tab, for a conversation on the one-hour cache with auto-compaction on. About an hour after the last request, while the computer stays awake, a conversation over the threshold compacts before that cache expires. `false` turns it off, as does `DISABLE_AUTO_COMPACT` |
+| `idleCompaction` | On by default in an interactive terminal, the VS Code chat panel and a local or SSH Desktop Code tab, for a conversation on the one-hour cache with auto-compaction on. About an hour after the last request, while the computer stays awake, a conversation over the threshold compacts before that cache expires. `false` turns it off, as does `DISABLE_AUTO_COMPACT`, and in the VS Code chat panel and the Desktop app so does `precomputeCompactionEnabled: false` |
 | `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS` | Context size at which idle compaction applies. Default 200000, lowest 100000 |
-| `CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` | Default 10. A wider parallel group runs in series. Claude Code reads it but its docs do not list it |
+| `CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` | From Claude Code 2.1.348, unset means no cap, and a number caps how many of one reply's tool calls run at once |
 
 Do not add `Write(<path>)`, `NotebookEdit(<path>)` or `Glob(<path>)` rules: they never match.
 `Edit(<path>)` covers every file-editing tool, the file commands Claude Code recognizes in Bash
@@ -360,8 +360,8 @@ reads, the ledger and notepads, and links the JSON Schema for the ledger.
 | `omca` MCP tools | Yes | When bun is on the app's `PATH` | Yes | When bun is on the app's `PATH` | Unless `allowManagedMcpServersOnly` |
 | Stop checks, guidance, context injection | Yes | When bun is on the app's `PATH` | Yes | When bun is on the app's `PATH` | Unless `allowManagedHooksOnly` or `disableAllHooks` |
 | Guard decisions | Yes | When the app's Claude Code is 2.1.336 or later | Yes | Yes | Unless `allowManagedModsOnly`, `allowManagedHooksOnly` or `disableAllHooks` |
-| Band, pane, Tasks pane, doctor | Yes | As guard decisions, with [Desktop's differences](usage.md#desktop-and-vs-code) | No | No ([anthropics/claude-code#99045](https://github.com/anthropics/claude-code/issues/99045)) | As the guard |
-| Turn line, agent rows, receipts and image previews in the transcript | Yes, pictures where the terminal draws them (kitty, Ghostty, iTerm2 3.5 or later, and tmux 3.3 or later with passthrough on) | No: Desktop keeps its own rows, and the turn's figures and receipt arrive as a text row beneath the answer | No | No | As the guard |
+| Band, pane, Tasks pane, doctor | Yes | As guard decisions, with [Desktop's differences](usage.md#desktop-and-vs-code) | No | Drawn by the extension, not checked by OMCA | As the guard |
+| Turn line, agent rows, receipts and image previews in the transcript | Yes, pictures where the terminal draws them (kitty, Ghostty, iTerm2 3.5 or later, and tmux 3.3 or later with passthrough on) | No: Desktop keeps its own rows, and the turn's figures and receipt arrive as a text row beneath the answer | No | As Desktop, not checked by OMCA | As the guard |
 | Status line | Yes: the mod draws it with no setup, or setup points the `statusLine` setting at OMCA's renderer | Not documented | No | Not documented | Unless `allowManagedHooksOnly` or `disableAllHooks`; the mod's own line also as the guard |
 
 Every row needs Claude Code 2.1.336 or later on that surface. The manifests declare
@@ -378,7 +378,7 @@ loads no plugins.
 ## Platform support
 
 CI runs the validator, the lint, the type checks, the bun specs, the mod tests, a smoke session
-and the OpenCode adapter specs against Claude Code 2.1.337. Pushes to main and pull requests run
+and the OpenCode adapter specs against Claude Code 2.1.351. Pushes to main and pull requests run
 on Linux; a release tag or a manual run adds macOS and Windows. The
 guard reads Bash and PowerShell commands, including `cmd /c` and `Invoke-Expression`, and
 resolves home and project paths per platform. The README screenshots are captured with tmux,

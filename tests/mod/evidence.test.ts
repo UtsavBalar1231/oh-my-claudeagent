@@ -14,6 +14,7 @@ import {
   ROOT,
   run,
   SIZES,
+  textOf,
   type Size,
   topRows,
   world,
@@ -444,7 +445,7 @@ test("an entry's row is one Button: its children draw the glyph, time, type, com
   await ui.unmount();
 });
 
-test("a desktop surface draws an entry as a Box around a time Button, and the terminal as one Button of Text", async ($, on) => {
+test("the terminal and desktop draw an entry as one Button of Text, and VS Code as a Box around a time Button", async ($, on) => {
   const w = world(on, FILES);
   const terminal = await openEvidence($, DOCK_190);
   const terminalRow = nodeByKey(await terminal.drawn(), "entry-1");
@@ -453,16 +454,32 @@ test("a desktop surface draws an entry as a Box around a time Button, and the te
   expect(nodeByKey(await terminal.drawn(), "entry-time-1")).toBeUndefined();
   await terminal.unmount();
 
-  w.surfaces = ["desktop"];
-  await $.command.run(run("", DOCK_190.columns));
-  const desktop = await $.ui.mount(pane("desktop", DOCK_190));
-  await desktop.press({ key: "2" });
-  await desktop.redraw();
+  const remote = async (surface: "desktop" | "vscode") => {
+    w.surfaces = [surface];
+    await $.command.run(run("", DOCK_190.columns));
+    const ui = await $.ui.mount(pane(surface, DOCK_190));
+    await ui.press({ key: "2" });
+    await ui.redraw();
+    return ui;
+  };
+  const desktop = await remote("desktop");
   const desktopRow = nodeByKey(await desktop.drawn(), "entry-1");
-  expect(desktopRow?.type).toBe("Box");
-  const time = nodeByKey(desktopRow, "entry-time-1");
-  expect([time?.type, time?.props?.["label"]]).toEqual(["Button", "09:30"]);
+  expect([desktopRow?.type, desktopRow?.props?.["label"]]).toEqual(["Button", "just lint"]);
+  const texts = childrenOf(desktopRow ?? { type: "Button" });
+  expect(texts.every((child) => isNode(child) && child.type === "Text" && child.props?.["mono"] === true)).toBe(true);
+  expect(textOf(desktopRow)).toContain("09:30");
+  expect(textOf(desktopRow)).toContain("just lint");
+  expect(nodeByKey(await desktop.drawn(), "entry-time-1")).toBeUndefined();
+  await desktop.press({ key: "entry-1" });
+  expect(nodeByKey(await desktop.drawn(), "entry-row-1")?.props?.["backgroundColor"]).toBe("selectionBg");
   await desktop.unmount();
+
+  const vscode = await remote("vscode");
+  const vscodeRow = nodeByKey(await vscode.drawn(), "entry-1");
+  expect(vscodeRow?.type).toBe("Box");
+  const time = nodeByKey(vscodeRow, "entry-time-1");
+  expect([time?.type, time?.props?.["label"], childrenOf(time ?? { type: "Button" })]).toEqual(["Button", "09:30", []]);
+  await vscode.unmount();
 });
 
 test("a run whose output is taller than the card shows the more cue, and every output line is reachable by scrolling", async ($, on) => {

@@ -441,6 +441,9 @@ async function captureAt(view: View, root: string, cols: number, rows: number, i
     mkdirSync(config);
     writeFileSync(join(config, ".claude.json"), JSON.stringify({ hasCompletedOnboarding: true }));
     writeFileSync(join(config, "settings.json"), JSON.stringify(sessionSettings(view, inline)));
+    // Claude Code warns, on machines with a ~/.claude/CLAUDE.md, that it no longer loads under CLAUDE_CONFIG_DIR
+    // unless the config's CLAUDE.md imports it.
+    writeFileSync(join(config, "CLAUDE.md"), "@~/.claude/CLAUDE.md\n");
     const claude = `claude --plugin-dir ${quote(REPO)} --session-id ${SESSION_ID} --permission-mode default`;
     tmux.run([
       ...TERMINAL_OPTIONS,

@@ -75,6 +75,15 @@ description; the final task's page shows the newest verdict naming it, read from
 page opens. Blank rows go first and then the counts row when the pane runs short. Closing the pane
 stops the timer and forgets its place without touching the `omca` pane.
 
+A task row, a page's link and a fold are each one Button whose `Text` children are the row's pieces,
+so a click anywhere on the row presses it; the Evidence tab's entries are drawn the same way. The
+terminal and Desktop draw those children (Desktop's bundled Claude Code 2.1.347), and Desktop gets
+them `mono`, padded as on the terminal to `BUTTON_CHROME_CELLS` short of the pane, since its Button
+pads each side and cuts what runs past with an ellipsis. VS Code and
+mobile draw only a Button's label, so there the label is the Button between the row's text
+(`hasRowButtons` in `ui.ts`). A Button that holds a `Box` (a card) needs Claude Code 2.1.337, above
+the floor, so a row's Button holds Text only and pads with spaces instead of a spacer Box.
+
 These features redraw Claude Code's own transcript rows on the terminal, and every other surface
 keeps the engine's rows. None of them reads a file during a drawing, and the row hooks read only
 atoms written once per turn or per finished agent, since a row subscribes to every atom it reads.
@@ -108,7 +117,9 @@ atoms written once per turn or per finished agent, since a row subscribes to eve
   the feature blits it once: a refusal that names the alt means the terminal shows that kind only as
   text, and every later preview of that kind is the name row alone. tmux and iTerm2 3.5 and later
   draw bytes and not a file, and a refusal carrying `fix: "tmux-passthrough"` writes one transcript
-  line naming tmux's `allow-passthrough` and `focus-events`.
+  line naming tmux's `allow-passthrough` and `focus-events`. The picture's box follows the cell
+  size the terminal reports (`engine.cellPixels`), or a cell twice as tall as it is wide where it
+  reports none or the client refuses the read.
   A TaskUpdate call whose completion OMCA held gets OMCA's refusal row appended, and a group whose
   every call is a guard refusal draws each call's header and refusal rows in its place. Those two follow
   `blocker-rows` in `OMCA_DISABLED_HOOKS`. An expanded group is left as drawn.
@@ -366,4 +377,5 @@ overflowing region, a row, a page (`bodyRows`) or an end (`contentRows`) at a ti
   `set` backdrop) is decoration for desktop and mobile with no OMCA state to show. `$.model`
   (`fork`, `complete`, `classify`) has no use because the mod makes no model call of its own, so no
   request is billed outside the conversation, and the engine validator asserts the mod's `calls:`
-  line holds no `model.*`.
+  line holds no `model.*`. `ui.offer` stays unregistered: it
+  rewrites Claude Code's own upsells, hints and prompt suggestions, and OMCA has none to change.

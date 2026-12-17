@@ -1,5 +1,5 @@
 
- ▐▛███▛█   Claude Code v2.1.332
+ ▐▛███▛█   Claude Code v2.1.351
 ▝▜██████▀  Opus 5.5 · API Usage Billing
  ▝▝   ▝▝   @oh-my-claudeagent:orchestrator · ~/…/cwd
 
@@ -32,7 +32,7 @@
 ● The totals now round to cents and the tests pass.
 
   ┌─────────────────┬───────────┐
-  │      Step       │   St Jump to bottom (ctrl+End) ↓
+  │      Step       │   St Jump to bottom (ctrl+end) ↓
                                                             ◐ medium · /effort
 ─────────────────────────────────────────────── oh-my-claudeagent:orchestrator ─
 ❯ 
