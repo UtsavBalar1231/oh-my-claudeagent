@@ -310,7 +310,7 @@ The plugin applies none of these.
 | `subagentPromptCacheTtl` | `"1h"` keeps a long parallel run's cache warm, at a higher write price |
 | `idleCompaction` | On by default in an interactive terminal, the VS Code chat panel and a local or SSH Desktop Code tab, for a conversation on the one-hour cache with auto-compaction on. About an hour after the last request, while the computer stays awake, a conversation over the threshold compacts before that cache expires. `false` turns it off, as does `DISABLE_AUTO_COMPACT` |
 | `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS` | Context size at which idle compaction applies. Default 200000, lowest 100000 |
-| `CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` | Default 10. A wider parallel group runs in series. Claude Code reads it but its docs do not list it |
+| `CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` | From Claude Code 2.1.348, unset means no cap, and a number caps how many of one reply's tool calls run at once |
 
 Do not add `Write(<path>)`, `NotebookEdit(<path>)` or `Glob(<path>)` rules: they never match.
 `Edit(<path>)` covers every file-editing tool, the file commands Claude Code recognizes in Bash
