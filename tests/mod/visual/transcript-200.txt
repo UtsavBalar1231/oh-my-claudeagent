@@ -1,5 +1,5 @@
 
- ▐▛███▛█   Claude Code v2.1.332
+ ▐▛███▛█   Claude Code v2.1.351
 ▝▜██████▀  Opus 5.5 · API Usage Billing
  ▝▝   ▝▝   @oh-my-claudeagent:orchestrator · ~/.cache/tmp/omca-visual-200x50-XXXXXX/cwd
 
@@ -40,10 +40,10 @@
   └─────────────────┴───────────┘
 
 ✻ Waiting for 3 background agents to finish
-  NN.Nk in NN out · $X.XX ·  just test not logged
+  NN.Nk in NN out · $X.XX ·  just lint logged
 
- explorer  Map the totals callers                                           0s · 2 ca Jump to bottom (ctrl+End) ↓
-
+ explorer  Map the totals callers                                           0s · 2 ca Jump to bottom (ctrl+end) ↓
+                                                                                                                                                         OMCA: Verification failed: just lint (exit 1)
 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── oh-my-claudeagent:orchestrator ─
 ❯ 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

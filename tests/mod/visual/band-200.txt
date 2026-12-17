@@ -1,5 +1,5 @@
 
- ▐▛███▛█   Claude Code v2.1.332
+ ▐▛███▛█   Claude Code v2.1.351
 ▝▜██████▀  Opus 5.5 · API Usage Billing
  ▝▝   ▝▝   @oh-my-claudeagent:orchestrator · ~/.cache/tmp/omca-visual-200x50-XXXXXX/cwd
 
@@ -14,7 +14,7 @@
 
 ● The tests ran and the executor is porting the snapshot.
 
-✻ Waiting for executor · NN.Nk in NN out · $X.XX ·  just test not logged
+✻ Waiting for executor · NN.Nk in NN out · $X.XX ·  just test logged
 
 
 

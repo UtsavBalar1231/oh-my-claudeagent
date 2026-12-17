@@ -1,5 +1,5 @@
 
- ▐▛███▛█   Claude Code v2.1.332
+ ▐▛███▛█   Claude Code v2.1.351
 ▝▜██████▀  Opus 5.5 · API Usage Billing
  ▝▝   ▝▝   @oh-my-claudeagent:orchestrator · ~/…/cwd
 
@@ -11,7 +11,7 @@
 
 ● The tests ran.
 
-✻ Worked for 0s · NN.Nk in NN out · $X.XX ·  just test not logged
+✻ Worked for 0s · done HH:MM · NN.Nk in NN out · $X.XX ·  just test logged
 
 
 
