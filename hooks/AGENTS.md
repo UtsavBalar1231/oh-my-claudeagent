@@ -366,4 +366,7 @@ overflowing region, a row, a page (`bodyRows`) or an end (`contentRows`) at a ti
   `set` backdrop) is decoration for desktop and mobile with no OMCA state to show. `$.model`
   (`fork`, `complete`, `classify`) has no use because the mod makes no model call of its own, so no
   request is billed outside the conversation, and the engine validator asserts the mod's `calls:`
-  line holds no `model.*`.
+  line holds no `model.*`. `ui.offer` stays unregistered: it
+  rewrites Claude Code's own upsells, hints and prompt suggestions, and OMCA has none to change.
+  Whole-row Buttons stay terminal-only: the mods reference says Desktop draws a Button's children
+  and VS Code only its label, and Desktop has not been checked drawing them.

@@ -758,8 +758,8 @@ On Desktop the mod draws differently:
 - The transcript keeps Desktop's own rows: Desktop draws its own turn footer, so the turn's
   figures and receipt arrive as a text row beneath the answer.
 
-The VS Code chat panel runs OMCA's hooks and its guard but draws none of its interface: no band
-and no pane ([anthropics/claude-code#99045](https://github.com/anthropics/claude-code/issues/99045)).
+The VS Code chat panel runs OMCA's hooks and its guard, and the extension draws mod bands and
+panes. OMCA's interface is checked in the terminal and Desktop, not in VS Code.
 The [availability table](references.md#where-each-feature-works) lists each feature by app.
 
 ## Troubleshooting
@@ -795,7 +795,7 @@ switch as off in `~/.claude.json`, which then turns mods off in the terminal too
 clears it ([#99130](https://github.com/anthropics/claude-code/issues/99130)). With two copies of
 OMCA enabled from different marketplaces, only one copy's hooks and mod load, and `/plugin` notes
 the other under Errors; disable one copy and run `/reload-plugins`. A session where nothing draws,
-such as `claude -p` or the VS Code chat panel, runs the guard but shows no band or pane.
+such as `claude -p`, runs the guard but shows no band or pane.
 `OMCA_DISABLED_HOOKS=mod-notice` silences the message.
 
 **`plan` or `start-work` stops before it starts.** Both skills call `health_check` first and
