@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Runs on Claude Code 2.1.351:** the mod builds against Claude Code 2.1.351's engine types, and
+  CI and the install check test with it and with bun 1.4.5. OMCA still needs Claude Code 2.1.336
+  or later.
+- **Runs on OpenCode 2.6.0:** CI loads the adapter in OpenCode 2.6.0, built against
+  `@opencode/plugin` 2.6.0 and `@opentui` 0.9.18, the version OpenCode's own terminal client runs.
+  The adapter still loads on OpenCode 2.4.5 or later.
+- **Prompts match current concurrency limits:** the orchestrator, `/oh-my-claudeagent:start-work`,
+  GitHub triage and the note after a refused spawn call the subagent limit at least 20, since
+  Claude Code 2.1.349 raised its default to 64 (32 with 4 GB of memory or less) and the refusal
+  names the session's own. The orchestrator and start-work no longer say that a reply's tool calls
+  run 10 at a time, which stopped holding in Claude Code 2.1.348.
+- **The docs follow VS Code's mod support:** they no longer say the VS Code chat panel shows no
+  OMCA interface, since the extension draws mod bands and panes from Claude Code 2.1.304. OMCA's
+  interface is checked in the terminal and Desktop only.
+
+### Fixed
+
+- **Specialists cannot delegate through OpenCode's session tools:** OpenCode 2.6.0 adds
+  `opencode_session_create` and `opencode_session_prompt`, which start or prompt another session.
+  OMCA's specialists are now denied both, as they are `subagent`, and native Plan is denied both so
+  it cannot hand a plan to an executing session. `automation_update`, also new, joins the
+  automation tools only the coordinator may use.
+
 ## [4.9.0] - 2026-12-13
 
 ### Changed
