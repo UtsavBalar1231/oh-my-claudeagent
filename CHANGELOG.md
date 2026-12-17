@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.10.0] - 2026-12-17
+
 ### Changed
 
 - **Runs on Claude Code 2.1.351:** the mod builds against Claude Code 2.1.351's engine types, and
@@ -3951,6 +3953,7 @@ for multi-agent orchestration.
 - Shellcheck fixes applied across all hook scripts
 - Ruff fixes applied to Python MCP servers
 
+[4.10.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.9.0...v4.10.0
 [4.9.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.8.0...v4.9.0
 [4.8.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.7.0...v4.8.0
 [4.7.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.6.0...v4.7.0
