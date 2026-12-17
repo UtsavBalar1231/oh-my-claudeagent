@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CLAUDE_CODE_VERSION: 2.1.337
+  CLAUDE_CODE_VERSION: 2.1.351
 
 # A macOS minute costs ten Linux minutes and a Windows minute two, so pull requests and pushes to
 # main run on Linux. A release tag and a manual run (`gh workflow run ci.yml --ref <branch>`) add
@@ -44,7 +44,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
           no-cache: true
 
       - name: Run validation suites
@@ -82,7 +82,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
           no-cache: true
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -141,7 +141,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
           no-cache: true
 
       # scripts/qa/install-verify.spec.ts runs `claude plugin validate` only when claude is on PATH.
@@ -205,7 +205,7 @@ jobs:
             echo "The TypeScript hooks module and shared code on Claude Code $CLAUDE_CODE_VERSION: oxlint, the three tsc projects and the bun spec files in parallel, in file order with a check that the run listed every spec file on macOS and Windows, and in a seeded random order on Linux (mirrors \`just lint\`, \`typecheck\` and \`test\`)."
             echo ""
             echo "### If this fails"
-            echo "A lint finding, a type error, a failing test, or a spec run that crashed or stopped before every spec file ran. Run the matching \`just\` recipe locally with Claude Code $CLAUDE_CODE_VERSION and bun 1.4.4 to see the exact failure."
+            echo "A lint finding, a type error, a failing test, or a spec run that crashed or stopped before every spec file ran. Run the matching \`just\` recipe locally with Claude Code $CLAUDE_CODE_VERSION and bun 1.4.5 to see the exact failure."
           } >> "$GITHUB_STEP_SUMMARY"
 
   mod:
@@ -227,7 +227,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
           no-cache: true
 
       # The hooks module needs a client that loads mods, so the version is pinned and
@@ -293,7 +293,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
           no-cache: true
 
       - name: Install Claude Code CLI
