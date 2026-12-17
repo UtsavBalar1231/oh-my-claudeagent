@@ -2,7 +2,7 @@ import { type Engine, expect, type Plugin, test } from "claude-code/testing";
 import { displayWidth, usableColumns } from "../../src/core/ui-kit.ts";
 import { joinPath } from "../../src/core/path.ts";
 import { TASK_TOOLS_OFF } from "../../src/core/native-tasks.ts";
-import { bodyColumns, focusRequests, isAscii, LAYOUTS, LEDGER, local, pane, POSIX, rows, run, SESSION, type Size, SIZES, spreadRows, usage, world, write } from "./world.ts";
+import { bodyColumns, childrenOf, focusRequests, isAscii, isNode, LAYOUTS, LEDGER, local, nodeByKey, pane, POSIX, rows, run, SESSION, type Size, SIZES, spreadRows, textOf, usage, world, write } from "./world.ts";
 
 const DOCK: Size = { columns: 160, rows: 45, placement: "dock" };
 const SHORT: Size = { columns: 160, rows: 16, placement: "dock" };
@@ -497,12 +497,59 @@ test("every row fits the pane at every size", async ($, on) => {
   }
 });
 
-test("a remote surface draws every task", async ($, on) => {
-  const w = world(on, filesOf(...many(30)));
+test("a remote surface draws every task of a hundred waiting on one, under Desktop's size cap", async ($, on) => {
+  const w = world(on, filesOf(...many(100).map((task, index) => (index === 0 ? task : { ...task, blockedBy: ["1"] }))));
   w.surfaces = ["desktop"];
   await $.command.run(tasklist());
   const ui = await $.ui.mount({ ...pane("desktop", DOCK), requestId: "tasklist" });
-  for (const n of [1, 15, 30]) expect(await ui.find({ key: `task-${n}` })).toBeDefined();
+  const tree = await ui.drawn();
+  for (let n = 1; n <= 100; n += 1) expect(nodeByKey(tree, `task-${n}`)).toBeDefined();
+  expect(textOf(tree)).not.toContain("more than Claude Desktop draws");
+  await ui.unmount();
+});
+
+async function openOn($: Engine, w: ReturnType<typeof world>, surface: "desktop" | "vscode") {
+  w.surfaces = [surface];
+  await $.command.run(tasklist());
+  return $.ui.mount({ ...pane(surface, DOCK), requestId: "tasklist" });
+}
+
+const isMonoText = (child: unknown) => isNode(child) && child.type === "Text" && child.props?.["mono"] === true;
+
+test("desktop draws each task, link and fold as one Button of monospaced Text, labelled for its action", async ($, on) => {
+  const w = world(on, filesOf(...WORK));
+  const ui = await openOn($, w, "desktop");
+  const row = nodeByKey(await ui.drawn(), "task-2");
+  expect([row?.type, row?.props?.["label"]]).toEqual(["Button", "Port the parser"]);
+  expect(childrenOf(row ?? { type: "Button" }).every(isMonoText)).toBe(true);
+  expect(norm(textOf(row))).toBe("◐ #2  Port the parser  executor");
+  const fold = nodeByKey(await ui.drawn(), "fold-done");
+  expect([fold?.type, fold?.props?.["label"]]).toEqual(["Button", "Show done"]);
+  expect(norm(textOf(fold))).toBe("Done ✓ 1 ─ show ─");
+  await ui.press({ key: "fold-done" });
+  expect(norm(textOf(nodeByKey(await ui.drawn(), "task-1")))).toBe("✓ #1  Map the auth flow");
+
+  await ui.press({ key: "task-2" });
+  const link = nodeByKey(await ui.drawn(), "link-2-3");
+  expect(link?.type).toBe("Button");
+  expect(childrenOf(link ?? { type: "Button" }).every(isMonoText)).toBe(true);
+  await ui.press({ key: "link-2-3" });
+  expect(textOf(await ui.drawn())).toContain("Add the migration");
+  expect(nodeByKey(await ui.drawn(), "link-3-2")).toBeDefined();
+  await ui.unmount();
+});
+
+test("VS Code draws only a Button's label, so a task row keeps a label Button between its text", async ($, on) => {
+  const w = world(on, filesOf(...WORK));
+  const ui = await openOn($, w, "vscode");
+  const tree = await ui.drawn();
+  const row = nodeByKey(tree, "task-2");
+  expect([row?.type, row?.props?.["label"], childrenOf(row ?? { type: "Button" })]).toEqual(["Button", "Port the parser", []]);
+  expect(textOf(nodeByKey(tree, "line-task-2"))).toContain("executor");
+  const fold = nodeByKey(tree, "fold-done");
+  expect([fold?.props?.["label"], childrenOf(fold ?? { type: "Button" })]).toEqual(["Show done", []]);
+  await ui.press({ key: "task-2" });
+  expect(nodeByKey(await ui.drawn(), "link-2-3")?.props?.["label"]).toBe("Add the migration");
   await ui.unmount();
 });
 
