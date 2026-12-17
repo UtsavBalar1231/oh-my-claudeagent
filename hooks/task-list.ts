@@ -11,7 +11,7 @@ import { blanks, bodyRows, dockColumns, INLINE_REQUEST_ROWS, keyButton, noticeRo
 import { aimKeys, commitLayout, committedLayout, hasOverflow, markdownUnits, newLayout, resetOffset, scrollAt, scrollKeyed, ScrollRegion, type Unit } from "./regions.ts";
 import * as evidence from "./tabs/evidence.ts";
 import { hasTaskTools } from "./task-tools.ts";
-import { hasRowButtons, isRemote, kitOf, Line, rowsAtLeast, type TextStyle } from "./ui.ts";
+import { BUTTON_CHROME_CELLS, hasRowButtons, isRemote, kitOf, Line, rowsAtLeast, type TextStyle } from "./ui.ts";
 
 const TASK_PANE = "tasklist";
 export const TASK_COMMAND = "tasklist";
@@ -278,10 +278,14 @@ function pressRow(view: View, spec: RowSpec): RenderElement {
   });
 }
 
+/** The cells a pressable row's pieces fill: Desktop pads the row's Button on each side. */
+const rowCells = (view: View): number => view.width - (isRemote(view.kit) && hasRowButtons(view.kit) ? BUTTON_CHROME_CELLS : 0);
+
 type Columns = { id: number; aside: number };
 
 function taskItem(host: Host, view: View, task: NativeTask, group: GroupName, columns: Columns, tasks: readonly NativeTask[]): Item {
-  const { g, width } = view;
+  const { g } = view;
+  const width = rowCells(view);
   const mark = markOf(g, group, task);
   const lead: Piece[] = [{ text: mark.text, color: mark.color }, muted(` ${padStart(`#${task.id}`, columns.id)}  `)];
   const leadCells = piecesWidth(lead);
@@ -310,7 +314,7 @@ function groupItems(host: Host, view: View, group: TaskGroup, idCells: number, t
 }
 
 function foldItem(view: View, key: string, head: readonly Piece[], tail: string, controlLabel: string, onPress: () => void): Item {
-  const pieces = rulePieces(view, head, tail);
+  const pieces = rulePieces({ ...view, width: rowCells(view) }, head, tail);
   return {
     kind: "fold",
     rows: 1,
@@ -549,8 +553,9 @@ function linkUnits(host: Host, view: View, name: string, ids: readonly string[],
     if (other === undefined) return { element: Line(kit, fitPieces([muted(g.dot), number, muted("not on the list")], width, g.ellipsis)), rows: 1 };
     const mark = markOf(g, groupOf(other, tasks), other);
     const lead: Piece[] = [{ text: mark.text, color: mark.color }, number];
-    const subject = fitEnd(shownText(view, other.subject), width - piecesWidth(lead), g.ellipsis);
-    const body: Piece[] = [{ text: subject, ...(other.status === "completed" ? { dimColor: true as const } : {}) }, spaces(width - piecesWidth(lead) - displayWidth(subject))];
+    const room = rowCells(view) - piecesWidth(lead);
+    const subject = fitEnd(shownText(view, other.subject), room, g.ellipsis);
+    const body: Piece[] = [{ text: subject, ...(other.status === "completed" ? { dimColor: true as const } : {}) }, spaces(room - displayWidth(subject))];
     const element = pressRow(view, { key: `${LINK}${task.id}-${id}`, label: shownText(view, other.subject), lead, body, aside: [], isCurrent: false, onPress: () => press(host, view, id, tasks) });
     return { element, rows: 1 };
   });

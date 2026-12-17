@@ -78,7 +78,8 @@ stops the timer and forgets its place without touching the `omca` pane.
 A task row, a page's link and a fold are each one Button whose `Text` children are the row's pieces,
 so a click anywhere on the row presses it; the Evidence tab's entries are drawn the same way. The
 terminal and Desktop draw those children (Desktop's bundled Claude Code 2.1.347), and Desktop gets
-them `mono`, padded as on the terminal, so the columns line up with the `mono` rules. VS Code and
+them `mono`, padded as on the terminal to `BUTTON_CHROME_CELLS` short of the pane, since its Button
+pads each side and cuts what runs past with an ellipsis. VS Code and
 mobile draw only a Button's label, so there the label is the Button between the row's text
 (`hasRowButtons` in `ui.ts`). A Button that holds a `Box` (a card) needs Claude Code 2.1.337, above
 the floor, so a row's Button holds Text only and pads with spaces instead of a spacer Box.

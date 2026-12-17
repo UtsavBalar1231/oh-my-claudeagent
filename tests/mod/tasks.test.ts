@@ -2,6 +2,7 @@ import { type Engine, expect, type Plugin, test } from "claude-code/testing";
 import { displayWidth, usableColumns } from "../../src/core/ui-kit.ts";
 import { joinPath } from "../../src/core/path.ts";
 import { TASK_TOOLS_OFF } from "../../src/core/native-tasks.ts";
+import { BUTTON_CHROME_CELLS } from "../../hooks/ui.ts";
 import { bodyColumns, childrenOf, focusRequests, isAscii, isNode, LAYOUTS, LEDGER, local, nodeByKey, pane, POSIX, rows, run, SESSION, type Size, SIZES, spreadRows, textOf, usage, world, write } from "./world.ts";
 
 const DOCK: Size = { columns: 160, rows: 45, placement: "dock" };
@@ -516,10 +517,13 @@ async function openOn($: Engine, w: ReturnType<typeof world>, surface: "desktop"
 
 const isMonoText = (child: unknown) => isNode(child) && child.type === "Text" && child.props?.["mono"] === true;
 
-test("desktop draws each task, link and fold as one Button of monospaced Text, labelled for its action", async ($, on) => {
+test("desktop draws each task, link and fold as one Button of monospaced Text, labelled for its action and inside its padding", async ($, on) => {
   const w = world(on, filesOf(...WORK));
   const ui = await openOn($, w, "desktop");
-  const row = nodeByKey(await ui.drawn(), "task-2");
+  const cells = usableColumns(bodyColumns(DOCK)) - BUTTON_CHROME_CELLS;
+  const list = await ui.drawn();
+  for (const key of ["task-2", "task-3", "task-4", "fold-done"]) expect(displayWidth(textOf(nodeByKey(list, key)))).toBe(cells);
+  const row = nodeByKey(list, "task-2");
   expect([row?.type, row?.props?.["label"]]).toEqual(["Button", "Port the parser"]);
   expect(childrenOf(row ?? { type: "Button" }).every(isMonoText)).toBe(true);
   expect(norm(textOf(row))).toBe("◐ #2  Port the parser  executor");
@@ -532,6 +536,7 @@ test("desktop draws each task, link and fold as one Button of monospaced Text, l
   await ui.press({ key: "task-2" });
   const link = nodeByKey(await ui.drawn(), "link-2-3");
   expect(link?.type).toBe("Button");
+  expect(displayWidth(textOf(link))).toBe(cells);
   expect(childrenOf(link ?? { type: "Button" }).every(isMonoText)).toBe(true);
   await ui.press({ key: "link-2-3" });
   expect(textOf(await ui.drawn())).toContain("Add the migration");

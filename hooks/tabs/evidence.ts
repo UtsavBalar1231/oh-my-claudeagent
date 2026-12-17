@@ -18,7 +18,7 @@ import type { Input } from "../dispatch.ts";
 import { fillPrompt, type Host, reason, type State } from "../host.ts";
 import { blanks, buttonRow, noticeRow, refocus, type TabView, type View, wrapAt } from "../pane.ts";
 import { codeUnits, resetOffset, ScrollRegion, type Unit } from "../regions.ts";
-import { Card, Field, hasRowButtons, isRemote, Line, Pieces } from "../ui.ts";
+import { BUTTON_CHROME_CELLS, Card, Field, hasRowButtons, isRemote, Line, Pieces } from "../ui.ts";
 
 type Ledger = State["ledger"];
 type Entry = Ledger["entries"][number];
@@ -27,8 +27,6 @@ type Block = { element: RenderElement; height: number };
 const POINTER_CELLS = 2;
 const MARK_CELLS = 1;
 const CLOCK_CELLS = 5;
-// A remote surface draws a native button about two cells wider than what it holds: the clock, or Desktop's whole row.
-const CLOCK_CHROME_CELLS = 2;
 const TYPE_CELLS = 6;
 const AGENT_CELLS = 12;
 const SEARCH = "search";
@@ -509,7 +507,7 @@ function timeline(host: Host, view: View, ledger: Ledger, shown: readonly number
     const empty = "No entry matches the filter. Press t or x to change it.";
     return { elements: [view.kit.Text({ dimColor: true, wrap: "wrap", children: [empty] })], height: wrapText(empty, list.width).length };
   }
-  const layout = layoutOf(ledger.entries, list.width - (isRemote(view.kit) ? CLOCK_CHROME_CELLS : 0));
+  const layout = layoutOf(ledger.entries, list.width - (isRemote(view.kit) ? BUTTON_CHROME_CELLS : 0));
   if (isRemote(view.kit)) return remoteTimeline(host, view, items, current, layout, list);
   const days = items.map(({ entry }) => dayOf(entry.at));
   const opensDay = days.map((day, position) => position === 0 || days[position - 1] !== day);
