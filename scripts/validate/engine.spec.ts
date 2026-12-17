@@ -33,17 +33,11 @@ describe("engine checks", () => {
 });
 
 describe("validate manifest", () => {
-  test("a report whose only warnings are the type check's import-extension finding passes", () => {
-    const stdout = report([section("/p/hooks/register.ts", { warnings: [IMPORT_FINDING, IMPORT_FINDING] })]);
-    expect(judgeValidate({ code: 0, stdout, stderr: "" })).toMatchObject({ status: "pass" });
-  });
-
-  test("any other warning beside the import-extension finding fails, naming its file", () => {
-    const other = { path: "line 3, column 1", message: "error TS2741: Property 'Progress' is missing", code: null };
-    const stdout = report([section("/p/hooks/register.ts", { warnings: [IMPORT_FINDING, other] })]);
+  test("a type-check warning in the hooks module fails, naming its file", () => {
+    const stdout = report([section("/p/hooks/register.ts", { warnings: [IMPORT_FINDING] })]);
     expect(judgeValidate({ code: 0, stdout, stderr: "" })).toEqual({
       status: "fail",
-      detail: "/p/hooks/register.ts: error TS2741: Property 'Progress' is missing",
+      detail: `/p/hooks/register.ts: ${IMPORT_FINDING.message}`,
     });
   });
 
@@ -56,7 +50,7 @@ describe("validate manifest", () => {
     expect(judgeValidate({ code: 0, stdout, stderr: "" })).toEqual({ status: "fail", detail: "/p/.claude-plugin/plugin.json: Unrecognized field: engines" });
   });
 
-  test("an error fails even when it is the import-extension text", () => {
+  test("an error fails", () => {
     const stdout = report([section("/p/hooks/register.ts", { errors: [IMPORT_FINDING] })], false);
     expect(judgeValidate({ code: 1, stdout, stderr: "" })).toMatchObject({ status: "fail" });
   });

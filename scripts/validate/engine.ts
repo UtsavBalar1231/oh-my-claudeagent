@@ -15,10 +15,6 @@ export function forbiddenCalls(output: string): string[] {
   );
 }
 
-// The validator's type check of the hooks module ignores the plugin's own tsconfig, so it reports
-// every relative `.ts` import, which the engine loads (probed on 2.1.323).
-const IMPORT_EXTENSION = "error TS5097:";
-
 function parsed(stdout: string): unknown {
   try {
     return JSON.parse(stdout);
@@ -27,7 +23,7 @@ function parsed(stdout: string): unknown {
   }
 }
 
-/** Fails on every error and warning in a `--json` report except the type check's import-extension finding. */
+/** Fails on every error and warning in a `--json` report. */
 export function judgeValidate(result: Run, subject = "the manifest and the hooks module"): Outcome {
   const report = parsed(result.stdout);
   if (!isRecord(report)) {
@@ -37,7 +33,7 @@ export function judgeValidate(result: Run, subject = "the manifest and the hooks
   const messages = (list: unknown) => asList(list).flatMap((finding) => text(asRecord(finding)["message"]) ?? []);
   const problems = [report["manifest"], ...asList(report["contents"])].flatMap((section) => {
     const { file, errors, warnings } = asRecord(section);
-    const found = [...messages(errors), ...messages(warnings).filter((message) => !message.startsWith(IMPORT_EXTENSION))];
+    const found = [...messages(errors), ...messages(warnings)];
     return found.map((message) => `${text(file) ?? "?"}: ${message}`);
   });
   if (problems.length === 0 && (result.code !== 0 || report["success"] !== true)) problems.push(`claude plugin validate exited ${result.code} and reported no finding`);
