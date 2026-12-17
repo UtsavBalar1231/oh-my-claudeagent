@@ -423,7 +423,7 @@ export const agentsTracker: Features = {
       }));
       const last = result.toolUses.at(-1);
       const [detail, output] = await Promise.all([
-        last === undefined ? undefined : masked(host, toolDetail(last.name, last.input, await host.session.root()), LINE_CELLS),
+        last === undefined ? undefined : host.session.root().then((root) => masked(host, toolDetail(last.name, last.input, root), LINE_CELLS)),
         masked(host, lastLine(result.answer), LINE_CELLS),
       ]);
       const names = result.toolUses.map((use) => use.name);

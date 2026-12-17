@@ -99,7 +99,9 @@ The adapter supports OpenCode 2.4.5 or later in the 2.x release line. Add the pa
 
 OpenCode checks the `#semver:^4.5.0` ref at startup and every 24 hours and installs a newer
 match within the range. The plugin refuses to load on OpenCode older than 2.4.5, so an
-auto-updating install on an older OpenCode keeps the version it had.
+auto-updating install on an older OpenCode keeps the version it had. Under a `plugin.use` policy,
+OpenCode 2.5.0 and later need an allow rule for the exact Git source above: a wildcard no longer
+matches a Git source.
 
 For a local checkout, use its `opencode/` directory as the plugin path. Published
 packages load their server and `./tui` exports together; do not add a second copy
@@ -119,7 +121,8 @@ remain available. Specialists run as child sessions: `omca-explorer`,
 `omca-build-fixer` and `omca-executor`.
 Read-only specialists use native read/search tools without shell or file edits.
 With OMCA enabled, native Plan delegates only to Explore or OMCA's read-only
-specialists. Execution-capable children require Build or OMCA. The OMCA coordinator
+specialists, and cannot start or prompt another session.
+Execution-capable children require Build or OMCA. The OMCA coordinator
 denies delegation to native General and Explore and routes work to its specialists.
 Build retains access to General and Explore. Other custom delegation targets keep
 their existing permissions.
@@ -266,8 +269,9 @@ exit code is the check's own, such as `just test` or `cd web && bun test > out.l
 pipe, a `;` list, the background, a heredoc or a command substitution is not, and neither is a
 runner OMCA does not recognize, such as `python -m pytest` or `npx vitest`. The agent logs
 everything else with `evidence_log`: such a check, a manual check, a run sent to the background
-once it ends, and the final verdict. When OMCA skips a check that names a runner, it tells the
-model so. These checks run when a session tries to stop:
+once it ends, and the final verdict. On OpenCode, a plain check that outlasts its shell timeout
+and moves to the background is logged when it ends. When OMCA skips a check that names a runner,
+it tells the model so. These checks run when a session tries to stop:
 
 - **Task continuation**: the run still has open tasks, the final task included.
 - **Drift guard**: the last reply claims the work is done while a changed line still holds a
@@ -757,8 +761,8 @@ On Desktop the mod draws differently:
 - The transcript keeps Desktop's own rows: Desktop draws its own turn footer, so the turn's
   figures and receipt arrive as a text row beneath the answer.
 
-The VS Code chat panel runs OMCA's hooks and its guard but draws none of its interface: no band
-and no pane ([anthropics/claude-code#99045](https://github.com/anthropics/claude-code/issues/99045)).
+The VS Code chat panel runs OMCA's hooks and its guard, and the extension draws mod bands and
+panes. OMCA's interface is checked in the terminal and Desktop, not in VS Code.
 The [availability table](references.md#where-each-feature-works) lists each feature by app.
 
 ## Troubleshooting
@@ -789,12 +793,10 @@ than 2.1.323 loads OMCA without its mod; from 2.1.323 to 2.1.335 it does not loa
 Mods are off when `disableAllHooks` is set in any settings file, when
 Claude Code starts with `--safe-mode` or `--bare`, when your organization sets
 `allowManagedModsOnly` or `allowManagedHooksOnly`, when Anthropic turns them off remotely, or
-after the mod worker crashes three times. Using Desktop can save that remote
-switch as off in `~/.claude.json`, which then turns mods off in the terminal too; removing `cachedGrowthBookFeatures.tengu_plugin_hooks_modules` from that file and restarting
-clears it ([#99130](https://github.com/anthropics/claude-code/issues/99130)). With two copies of
+after the mod worker crashes three times. With two copies of
 OMCA enabled from different marketplaces, only one copy's hooks and mod load, and `/plugin` notes
 the other under Errors; disable one copy and run `/reload-plugins`. A session where nothing draws,
-such as `claude -p` or the VS Code chat panel, runs the guard but shows no band or pane.
+such as `claude -p`, runs the guard but shows no band or pane.
 `OMCA_DISABLED_HOOKS=mod-notice` silences the message.
 
 **`plan` or `start-work` stops before it starts.** Both skills call `health_check` first and

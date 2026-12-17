@@ -188,6 +188,7 @@ function bindHost($: EngineInterface, options: Options): Host {
     engine: {
       servers: () => $.state.get({ plugin: "engine", key: "servers" }),
       focus: () => $.state.get({ plugin: "engine", key: "focus" }),
+      cellPixels: () => $.state.get({ plugin: "engine", key: "cellPixels" }),
     },
   };
 }
