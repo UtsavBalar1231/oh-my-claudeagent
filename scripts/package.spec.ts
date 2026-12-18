@@ -20,6 +20,9 @@ const SHIPPED: Record<string, string> = {
 };
 
 const EXCLUDED: Record<string, string> = {
+  "servers/codex/run.ts": "ts",
+  ".agents/plugins/marketplace.json": "{}",
+  "tmp/codex-marketplace/plugin.json": "{}",
   ".github/assets/hero.png": "x",
   ".github/workflows/ci.yml": "x",
   ".omca/state/b.json": "x",

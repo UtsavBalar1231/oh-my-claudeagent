@@ -1,13 +1,15 @@
-import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { entriesOf, namesTask, readLedger, treeMovedSince, type Evidence } from "../src/core/evidence.ts";
+import { join, resolve } from "node:path";
+import { entriesOf, namesTask, readLedger, passingVerdict, type Evidence } from "../src/core/evidence.ts";
 import { type NativeTask, parseTask, runState } from "../src/core/native-tasks.ts";
 import { NOTEPAD_SECTIONS, parseEntries, toPlanName } from "../src/core/notepad.ts";
 import { LEDGER } from "../src/core/omca-paths.ts";
 import { ownTasks } from "../src/core/run-line.ts";
 import { redact } from "../src/core/visual.ts";
-import { hasCode, projectRoot } from "../servers/io.ts";
+import { contained, readLocal, rootOf } from "../servers/local-state.ts";
+export { contained, readLocal, rootOf, STATE_FILE_BYTE_LIMIT } from "../servers/local-state.ts";
+import { hasCode } from "../servers/io.ts";
 import type { ContinuationStatus } from "./continuation.ts";
 
 export type Run = { name: string; tasks: NativeTask[] };
@@ -28,8 +30,6 @@ export interface Snapshot {
 }
 
 export const TASKS_DIR = ".omca/state/tasks";
-/** Registry-free state ceiling for the ledger and each notepad section; oversized files are refused. */
-export const STATE_FILE_BYTE_LIMIT = 4 * 1024 * 1024;
 /** Checked before allocating a task file's read buffer or parsing it. */
 export const TASK_FILE_BYTE_LIMIT = 256 * 1024;
 /** Bounds how many files one read of the list opens. */
@@ -40,64 +40,6 @@ const TASK_FILE = /^\d+\.json$/;
 
 function requireSession(sessionID: string): void {
   if (sessionID.trim() === "" || /[\r\n\0]/.test(sessionID)) throw new Error("A native session ID is required");
-}
-
-function canonical(path: string): string {
-  try {
-    return realpathSync.native(path);
-  } catch (error) {
-    if (!hasCode(error, "ENOENT")) throw error;
-    if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error("Dangling symlinks are not allowed");
-    const parent = dirname(path);
-    if (parent === path) throw error;
-    return join(canonical(parent), basename(path));
-  }
-}
-
-function inside(root: string, path: string): boolean {
-  const rel = relative(root, path);
-  return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`));
-}
-
-export const rootOf = (directory: string): string => realpathSync.native(projectRoot(resolve(directory)));
-
-/** The path with its symlinks resolved, refused when it would land outside the checkout. */
-export function contained(path: string, root: string): string {
-  if (!inside(root, path)) throw new Error("Path is outside the allowed checkout");
-  const actual = canonical(path);
-  if (!inside(root, actual)) throw new Error("Path escapes its allowed directory through a symlink");
-  return actual;
-}
-
-function readBoundedFile(path: string, limit: number): Buffer {
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
-  try {
-    const stat = fstatSync(fd);
-    if (!stat.isFile()) throw new Error("Expected a regular file");
-    if (stat.size > limit) throw new Error(`File exceeds the ${limit}-byte native read limit`);
-    const bytes = Buffer.alloc(stat.size + 1);
-    let length = 0;
-    while (length < bytes.length) {
-      const count = readSync(fd, bytes, length, bytes.length - length, null);
-      if (count === 0) break;
-      length += count;
-    }
-    if (length > stat.size) throw new Error("File grew during inspection; refresh before reading it");
-    return bytes.subarray(0, length);
-  } finally {
-    closeSync(fd);
-  }
-}
-
-export function readLocal(root: string, path: string, limit = STATE_FILE_BYTE_LIMIT): Buffer | null {
-  const actual = contained(path, root);
-  if (actual !== resolve(path)) throw new Error("OMCA state paths must not contain symlinks");
-  try {
-    return readBoundedFile(actual, limit);
-  } catch (error) {
-    if (hasCode(error, "ENOENT")) return null;
-    throw error;
-  }
 }
 
 /** Every task on this checkout's list in id order, counting the files that do not hold the task they name. */
@@ -137,9 +79,7 @@ function evidenceVerdict(entries: Evidence[], run: Run | null): Snapshot["eviden
   const finals = entries.filter((entry) => entry.type === "final_verification" && entry.taskId !== "");
   const latest = finals.findLast((entry) => namesTask(entry, ref));
   if (latest === undefined) return finals.length === 0 ? "missing" : "stale";
-  if (latest.exitCode !== 0 || treeMovedSince(entries, latest)) return "stale";
-  const lastFinal = entries.lastIndexOf(latest);
-  if (entries.slice(lastFinal + 1).some((entry) => entry.exitCode !== 0 && (entry.taskId === "" || entry.taskId === final.id))) return "stale";
+  if (!passingVerdict(entries, ref)) return "stale";
   return "historical";
 }
 

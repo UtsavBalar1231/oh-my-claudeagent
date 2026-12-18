@@ -297,3 +297,40 @@ describe("the list as the model reads it", () => {
     expect(formatTasks([])).toBe("The task list is empty.");
   });
 });
+
+test("the newest matching verdict wins", async () => {
+  await finalRun();
+  ledger({ task_id: "2" }, { task_id: "2", exit_code: 1 });
+  await expect(update({ taskId: "2", status: "completed" })).rejects.toThrow("no passing");
+  ledger({ task_id: "2", exit_code: 1 }, { task_id: "2" });
+  expect(await update({ taskId: "2", status: "completed" })).toMatchObject({ status: "completed" });
+});
+
+test("rejects promotion at completion, duplicate finals and indirect cycles before writing", async () => {
+  await create();
+  await expect(update({ taskId: "1", status: "completed", metadata: { final: true } })).rejects.toThrow("open task");
+  await create();
+  await create("Review", { run: "work", final: true });
+  await expect(create("Again", { run: "work", final: true })).rejects.toThrow("already");
+  await update({ taskId: "1", addBlocks: ["2"] });
+  await update({ taskId: "3", addBlockedBy: ["2"] });
+  await expect(update({ taskId: "1", addBlockedBy: ["3"] })).rejects.toThrow("cycle");
+  expect(stored("1").blockedBy).toEqual([]);
+});
+
+test("a passing final cannot close over an open predecessor", async () => {
+  await finalRun();
+  ledger({ task_id: "2" });
+  await expect(update({ taskId: "2", status: "completed", addBlockedBy: ["1"] })).rejects.toThrow("open dependencies");
+  expect(stored("1").blocks).toEqual([]);
+});
+
+test("bad counters and unreadable tasks cannot cause id reuse or destructive rollover", async () => {
+  await create();
+  const dir = join(root, TASKS_DIR);
+  writeFileSync(join(dir, ".highwatermark"), "1junk");
+  await expect(create()).rejects.toThrow("high water");
+  writeFileSync(join(dir, "2.json"), "{");
+  await expect(update({ taskId: "1", status: "deleted" })).rejects.toThrow("unreadable");
+  expect(stored("1").id).toBe("1");
+});
