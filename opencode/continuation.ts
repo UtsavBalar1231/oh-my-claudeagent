@@ -48,7 +48,7 @@ const isArmed = (value: unknown): value is Armed =>
   (value.stopped === null || typeof value.stopped === "string")
 
 export function nudge(run: string, open: number, next: NativeTask): string {
-  return `[OMCA CONTINUATION] Run "${oneLine(run)}" was approved with /omca-start-work and still has ${open} open ${open === 1 ? "task" : "tasks"}; the next is #${next.id} ${oneLine(next.subject)}. Keep working through the open tasks without waiting for a go-ahead. Complete a task with omca_task_update once its work is checked. If a decision only the user can make blocks the next task, ask it with the question tool; if the task cannot proceed, close it with omca_task_update metadata {"blocked": "<why>"}.`
+  return `[OMCA CONTINUATION] Run "${oneLine(run)}" still has ${open} open ${open === 1 ? "task" : "tasks"}; the next is #${next.id} ${oneLine(next.subject)}. Keep working through the open tasks without waiting for a go-ahead. Complete a task with omca_task_update once its work is checked. If a decision only the user can make blocks the next task, ask it with the question tool; if the task cannot proceed, close it with omca_task_update metadata {"blocked": "<why>"}.`
 }
 
 /**

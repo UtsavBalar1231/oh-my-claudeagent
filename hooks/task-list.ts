@@ -1,5 +1,5 @@
 import type { CommandRunResult, RenderElement, Timer } from "claude-code";
-import { namesTask } from "../src/core/evidence.ts";
+import { namesTask, passingVerdict } from "../src/core/evidence.ts";
 import { windowEnd } from "../src/core/list-window.ts";
 import { groupTasks, isOpen, type NativeTask, openBlockers, parseTask, runState, TASK_TOOLS_OFF, type TaskGroup, taskListDir, withHistory } from "../src/core/native-tasks.ts";
 import { isRecord } from "../src/core/tool-input.ts";
@@ -570,10 +570,10 @@ function verdictUnits(view: View, task: NativeTask, list: string, ledger: Ledger
   if (ledger.error !== null) return [head, ...wrapPieces([{ text: shownText(view, ledger.error), color: TONE_KEYS.fail }], width).map(one)];
   const entry = ledger.entries.findLast((each) => namesTask(each, { list, run: task.run, id: task.id }));
   if (entry === undefined) return [head, one([muted(`No verdict names #${task.id} yet`)])];
-  const isPass = entry.exitCode === 0;
+  const isPass = passingVerdict(ledger.entries, { list, run: task.run, id: task.id }) !== undefined;
   const outcome: Piece[] = [
     { text: isPass ? g.check : g.cross, color: isPass ? TONE_KEYS.ok : TONE_KEYS.fail },
-    { text: isPass ? " Passed" : " Failed", bold: true },
+    { text: isPass ? " Passed" : entry.exitCode === 0 ? " Stale" : " Failed", bold: true },
     muted(` ${g.dot} exit ${entry.exitCode} ${g.dot} ${formatWhen(entry.at)}`),
   ];
   const said = firstLine(shownText(view, entry.snippet));

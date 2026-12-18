@@ -110,3 +110,7 @@ Historical evidence, completed tasks, and current-checkout verification are diff
 
 Run `just test-opencode` for adapter tests and `just ci` before claiming the change
 verified. Integration tests require the supported OpenCode executable on PATH.
+
+`state.ts` re-exports the checkout containment and bounded-read helpers from
+`servers/local-state.ts`. `guard.ts` re-exports the shell checks from
+`servers/shell-guard.ts`. Test both adapters after editing those modules.
