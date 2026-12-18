@@ -85,3 +85,14 @@ setup:
 # Bump the version, tag it and commit the packaged tree to the plugin branch; never pushes
 release version:
 	bun scripts/release.ts '{{ version }}'
+
+# Build a local Codex marketplace into a new directory
+build-codex dest="tmp/codex-marketplace":
+	bun scripts/build-codex.ts "{{dest}}"
+
+test-codex:
+	bun test --timeout=30000 ./servers/codex/
+
+# Install into a disposable Codex home
+smoke-codex:
+	bun scripts/qa/codex-smoke.ts

@@ -1,0 +1,171 @@
+# Oh-My-Codex-Agent
+
+OMCA uses separate host packages. The Codex package bundles the runner, hooks,
+read-only MCP server and five explicit skills plus an automatic router. It shares shell checks, Git tree
+stamps, locks and bounded file reads with the other adapters. It requires Bun and
+Git on the machine executing the commands. The CLI qualification target is Codex
+0.178.0. Desktop and remote execution need separate qualification.
+
+## Try it in isolation
+
+From the development checkout run `bun install --frozen-lockfile` and
+`just smoke-codex`. The smoke test uses a disposable home and a loopback
+Responses server. It installs the package, requests the status tool and checks
+the returned text. No account or real model is needed.
+
+For interactive testing use a new marketplace directory and a separate home.
+The existing compatibility install may use the same marketplace name.
+
+```sh
+just build-codex tmp/omca-native
+export CODEX_HOME="$(mktemp -d)"
+codex plugin marketplace add "$PWD/tmp/omca-native"
+codex plugin add oh-my-codex-agent@omca
+codex plugin list
+codex mcp list
+codex
+```
+
+Review hooks in the native trust prompt. Without trust the skills and MCP
+tool remain usable, but shell checks and automatic continuation are inactive.
+Use the skill picker to select setup, plan, start-work, review or handoff from
+oh-my-codex-agent. The installer leaves user agent definitions alone. The two
+role templates are optional. In the CLI, open `/statusline`, choose a provider,
+then select **OMCA progress**. Switch back to **Default status line** to disable
+it. Without a custom footer, ask for the OMCA status tool with the checkout root.
+
+## Terminal display
+
+Leave `tui.max_conversation_width` unset to use the available width. An open
+sidebar reserves its own space through `tui.sidebar_width_percent`. The OMCA
+provider groups session, workspace and usage on separate rows in the stock
+0.178.0 fullscreen CLI. Meters show the percentage **used** for context and
+rate limits. Times beside 5h and 7d are local reset times. Git counts use
+`~` for modified, `+` for staged and `?` for untracked entries. Git refreshes
+at most once every five seconds per displayed checkout. Set `OMCA_GLYPHS=unicode`
+or `ascii` before starting the server if your font lacks Nerd Font icons.
+Inline mode and short windows can clip rows. Switch to the default footer
+for native PR and task fields.
+
+Set `OMCA_COMPACT=1` for a shorter footer. The plugin leaves the native
+composer, transcript, agent panes, keyboard shortcuts and desktop UI intact.
+
+## Work in the main conversation
+
+Launch stock `codex`. On CLI 0.178.0, enable the native checklist in
+`config.toml` if the model does not have the tool.
+
+```toml
+[tools.update_plan]
+enabled = true
+```
+
+OMCA asks the coordinator to interview you before open design decisions,
+use a native checklist for multi-step work and keep routine updates quiet.
+Codex controls how the checklist is displayed and collapsed. Plan mode uses
+a written plan. Clients without a footer use short chat summaries.
+
+During work, the footer prioritizes the active step, progress, observed
+agent roles, blockers and check results. Ask “show tasks”, “what failed?”,
+“block task 3” or “move task 4 before task 2” in chat. Keep prerequisites
+first and stable task numbers when moving steps. A blocked step appears
+as pending with a [blocked] label. Automatic tracking never arms continuation.
+Explicit managed runs remain authoritative and use the runner's own guards.
+
+Trusted hooks mirror successful native checklist calls under
+`$CODEX_HOME/omca/progress/`, keyed by checkout and thread. The plugin
+retains a bounded snapshot with short titles, task status, dependencies,
+agent roles, event IDs and observed failures. Keep secrets out of task titles.
+No raw prompt, command, output, or agent message is copied. Stop and interrupt
+hide live progress. A resumed thread can query the saved checklist without
+restarting execution. Set `OMCA_DISABLED_HOOKS=tracking` to stop collection.
+Remove the progress directory while Codex is closed to clear saved snapshots.
+The old standalone panel and its watch file are no longer used.
+
+## Local compatibility build
+
+For mixed Codex versions, use a dedicated local marketplace. The 0.173.0-alpha.4
+app server sees portable skills but skips portable hooks. The local build uses
+a Codex manifest and relative MCP launch path for compatibility. It keeps the
+same runner, hooks and skills. Use a new output directory and keep it available
+while the marketplace is registered.
+
+```sh
+bun scripts/qa/codex-smoke.ts --local
+bun scripts/build-codex.ts "$HOME/.local/share/omca-codex/marketplace" --local
+codex plugin marketplace add "$HOME/.local/share/omca-codex/marketplace"
+codex plugin add oh-my-codex-agent@omca-local
+codex --no-daemon
+```
+
+If you have an older Codex compatibility plugin, disable its Codex entry before
+using the replacement. Review only the OMCA commands in `/hooks`. A shared
+daemon may retain an earlier inventory. A fresh standalone CLI lets you test
+without interrupting existing sessions.
+
+## Prompt routing
+
+Ask naturally. “Plan this migration” selects planning, “review this plan”
+selects review, and “implement the plan” selects execution. “Keep going”
+routes to an existing running or paused session. Ordinary fixes get a reminder
+to check the change without creating a managed run. The prompt hook only
+supplies guidance for these requests. The coordinator performs the requested
+work under native permissions. A pause or interrupt can disarm continuation.
+
+The opt-in hook works alongside the model-selectable route skill. Without
+hook trust, automatic selection depends on the model. The explicit skills
+remain available in the picker. Set `OMCA_DISABLED_HOOKS=intent` to suppress
+prompt hints from the hook. This leaves the native skill picker and pause
+handling intact.
+
+## Chat presentation
+
+The startup hook asks for short result-first updates, grouped tool findings,
+and evidence with file locations. The MCP tool reports up to five task numbers
+per active or blocked group and the next ready task. It omits private task
+text. The client controls message layout and tool cards. Set
+`OMCA_DISABLED_HOOKS=chat` to omit startup formatting guidance.
+
+## Run lifecycle
+
+Planning is read-only. Start-work takes tasks in dependency order. A coordinator
+can start, link, begin, finish or block tasks, pause, resume, and close a run.
+The runner executes checks using fixed argument lists. The available checks are
+`just test`, `just ci`, `just typecheck`, `just lint` and `bun test`. Check what
+the project defines before running them. Use native shell permissions throughout.
+A missing executable, an interrupted check, a changed tree or a later failure
+leaves the run without a current pass. Review the full diff before finishing.
+Blocked tasks produce a partial outcome. Abandoning work preserves the gaps.
+
+Run state lives in `.omca/state/codex/<session>.json`. Keep it out of commits.
+Task titles, notes, reviews, check names, timestamps, Git tree hashes and exit
+codes stay there. Output streams go to the shell. The status tool and footer
+show progress and task titles, never evidence notes. The footer can also display the
+client-supplied model and context usage. Treat all saved work as untrusted data.
+The store is limited to 4 MiB per session and 100 tasks per run. A fork starts
+with independent state. History, comparison and handoff operate within one
+session. A handoff to another session requires fresh checks.
+
+Stop may continue an explicitly running session up to ten times. Three successive
+stalls, a pause request or an interrupt pause it. Use resume to continue or abandon to close paused work
+with outstanding tasks recorded as blocked. Only one verification check can
+run at a time. If its process dies before recording an exit, abandon the
+interrupted run and start a new one. A pause invalidates an in-flight check
+for completion even if its exit is later recorded.
+Set `OMCA_DISABLED_HOOKS=codex` to disable the adapter's hooks for diagnosis.
+Status reads never start a run. The ledger supports coordination and review,
+and anyone with write access to the checkout can change it.
+
+## Migration and rollback
+
+Keep the legacy install until native discovery, startup, permissions, task
+checks, interruption, resumption and the selected UI have passed in each client
+you use. Avoid enabling both hook sets in one home. Leave Claude Code and
+OpenCode installations independent. Back up the home configuration before
+switching marketplaces. To roll back, disable the native plugin in the client,
+restore the prior marketplace and enable its previous plugin version. Preserve
+the checkout state for handoff. Remove only optional role files you installed.
+
+Release builds use the tagged checkout. The Codex package branch contains the
+plugin at its root. The main branch marketplace pins the package commit. The development
+checkout includes the release procedure in CONTRIBUTING.md.

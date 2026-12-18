@@ -67,3 +67,12 @@
 - For an authorized release, use `just release <version>` rather than manual version
   edits. It commits and tags both trees but never pushes; add the matching CHANGELOG
   heading first. Prerequisites and push order are in `CONTRIBUTING.md`.
+
+## Native Codex
+
+- The Codex adapter is in `servers/codex/`. Its specs run under `just test`.
+  Use `just test-codex` for the adapter and `just smoke-codex` for an isolated
+  install and a headless turn against a local Responses fixture.
+- Build from source with `just build-codex <new-directory>`. Keep generated bundles
+  outside the source tree. Release builds use the tagged checkout and a separate
+  `codex-plugin` branch and `codex-plugin-v<version>` tag.

@@ -150,7 +150,7 @@ gain.
 `just release <version>` is the whole process. It runs `scripts/release.ts`, which requires a
 clean tracked tree, a checkout of `main` even with `origin/main`, a local `plugin` branch that
 contains `origin/plugin`, a `## [<version>]` heading in `CHANGELOG.md` and no existing
-`v<version>` or `plugin-v<version>` tag. It writes the version into
+`v<version>`, `plugin-v<version>` or `codex-plugin-v<version>` tag. It writes the version into
 `.claude-plugin/plugin.json`, both version fields of `.claude-plugin/marketplace.json` and
 `package.json`, commits the bump and tags it `v<version>`.
 
@@ -162,8 +162,13 @@ the typecheck and lint configs, `CONTRIBUTING.md`, the OpenCode adapter, `video/
 A second commit on `main` records the packaged commit's SHA in `marketplace.json`, as a
 `url` source with `ref: plugin`.
 
-The script never pushes. It prints one atomic push of both branches and both tags,
-`git push --atomic origin main plugin v<version> plugin-v<version>`, so the stamped SHA never
+The tagged Codex build produces a separate `codex-plugin` commit tagged
+`codex-plugin-v<version>`. The stamp commit records that SHA in
+`.agents/plugins/marketplace.json`. Run `just smoke-codex` before release and verify
+the native package in each supported client. Keep both package branches current.
+
+The script never pushes. It prints one atomic push of all branches and tags,
+`git push --atomic origin main plugin v<version> plugin-v<version> codex-plugin codex-plugin-v<version>`, so the stamped SHA never
 names a commit the remote lacks. The packaged tag is named `plugin-v<version>` because
 `release.yml` runs on `v*.*.*`. Add the CHANGELOG entry for the version first.
 
