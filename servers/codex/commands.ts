@@ -1,4 +1,5 @@
-import { observe, snapshot } from "./activity.ts";
+import { observe } from "./activity.ts";
+import { snapshot } from "./progress.ts";
 import { isHookDisabled } from "../../src/core/kill-switch.ts";
 import { workingTreeStamp } from "../tree-stamp.ts";
 import { mutate, read, summary, type Owner, type Run } from "./state.ts";
@@ -25,10 +26,10 @@ export async function command(o: Owner, [action, arg, ...rest]: string[]): Promi
       throw new Error("No automatic tracking turn available");
     }
     const call = crypto.randomUUID();
-    await observe(o, { hook_event_name: "PostToolUse", tool_name: "update_plan", turn_id: saved.turn,
+    const sidebar = await observe(o, { hook_event_name: "PostToolUse", tool_name: "update_plan", turn_id: saved.turn,
       expected: saved.revision, tool_use_id: call, tool_input: { plan: JSON.parse(arg ?? "") } });
     if (!snapshot(o)?.seen.includes(call)) throw new Error("Tracking unavailable");
-    return "Checklist saved";
+    return sidebar ? "Checklist saved. " + sidebar : "Checklist saved";
   }
   if (action === "history") return runs.map((r) => ({ id: r.id, title: r.title, status: summary(r) }));
   if (action === "status" || action === "handoff") {

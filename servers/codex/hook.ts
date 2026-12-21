@@ -13,7 +13,8 @@ export async function hook(input: unknown): Promise<Record<string, unknown>> {
   if (isHookDisabled(disabled, "codex")) return {};
   if ((event === "PreToolUse" && input.tool_name === "update_plan") || event === "PostToolUse" || event === "SubagentStart" || event === "SubagentStop") {
     if (!isHookDisabled(disabled, "tracking") && input.session_id) {
-      await observe(owner(input.cwd, input.session_id, input.session_id), input).catch(() => {});
+      const sidebar = await observe(owner(input.cwd, input.session_id, input.session_id), input).catch(() => {});
+      if (sidebar) return { hookSpecificOutput: { hookEventName: event, additionalContext: sidebar } };
     }
     return {};
   }

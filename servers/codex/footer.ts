@@ -1,4 +1,4 @@
-import { snapshot as savedProgress } from "./activity.ts";
+import { snapshot as savedProgress, taskView } from "./progress.ts";
 import { basename } from "node:path";
 import { hostname } from "node:os";
 import { gitSummary } from "./footer-git.ts";
@@ -35,14 +35,11 @@ function workRow(o: Owner, { g, tier }: ReturnType<typeof statusGlyphs>): Group[
   } catch {
     return [group(text("yellow", "OMCA state unavailable"))];
   }
-  const saved = savedProgress(o);
-  const live = saved?.active && Date.now() - saved.updated < 3600000 ? saved : undefined;
-  const managed = run?.phase === "running" ? run : undefined;
-  const tasks = managed ? managed.tasks.map((t, i) => ({ ...t, id: i + 1 })) : live?.seen.some((id) => !id.startsWith("stop:")) ? live.steps : [];
-  const active = tasks.find((t) => t.state === "active");
-  const blocked = tasks.filter((t) => t.state === "blocked").length;
-  const done = tasks.filter((t) => t.state === "done").length;
-  const agents = live?.agents.filter((a) => a.active) ?? [];
+  const view = taskView(run, savedProgress(o));
+  const { live, agents } = view;
+  const managed = view.managed?.phase === "running" ? view.managed : undefined;
+  const tasks = view.current ? view.tasks : [];
+  const { active, blocked, done } = view;
   if ((tasks.length && (managed || done < tasks.length)) || agents.length) {
     const work: Group[] = [];
     const detail: Group[] = [];
@@ -52,7 +49,7 @@ function workRow(o: Owner, { g, tier }: ReturnType<typeof statusGlyphs>): Group[
       work.push(group(text(tone, managed ? "running" : "OMCA"), track, text(tone, done + "/" + tasks.length)));
       if (active) work.push(group(text("primary", "#" + active.id + " " + clean(active.title, 40))));
     }
-    if (blocked) detail.push(group(text("yellow", blocked + " blocked")));
+    if (tasks.length && blocked) detail.push(group(text("yellow", blocked + " blocked")));
     const last = managed?.checks.at(-1);
     if (last) detail.push(group(text(last.code === null ? "yellow" : last.code ? "red" : "green",
       (last.code === null ? "…" : last.code === "unavailable" ? "unavailable" : last.code ? "exit " + last.code : tier === "ascii" ? "pass" : "✓") + " " + clean(last.command, 18))));

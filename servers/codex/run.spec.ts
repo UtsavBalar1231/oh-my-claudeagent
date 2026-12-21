@@ -253,7 +253,8 @@ test("stock checklist drives the work footer without arming continuation", async
     const homeLink = join(o.root, "codex-home");
     if (process.platform !== "win32") symlinkSync(scratch, homeLink);
     process.env.CODEX_HOME = process.platform === "win32" ? scratch : homeLink;
-    const { snapshot, describe, checklist } = await import("./activity.ts");
+    const { snapshot } = await import("./progress.ts");
+    const { describe, checklist } = await import("./activity.ts");
     const { footer } = await import("./footer.ts");
     const display = () => JSON.stringify(footer({ "com.openai/codex-statusline-state": {
       app: { ui_extensions_version: 1 }, thread: { id: o.thread, workspace: { cwd: o.root }, model: { display_name: "fixture" } },

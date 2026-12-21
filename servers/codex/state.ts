@@ -1,3 +1,4 @@
+import { refreshManaged } from "./sidebar.ts";
 import { join, isAbsolute } from "node:path";
 import { withLock, writeFileAtomic } from "../io.ts";
 import { contained, readLocal, rootOf } from "../local-state.ts";
@@ -53,12 +54,14 @@ export function read(o: Owner): Store {
 export async function mutate(o: Owner, change: (runs: Run[]) => void): Promise<void> {
   const path = file(o);
   if (contained(path, o.root) !== path || contained(path + ".lock", o.root) !== path + ".lock") throw new Error("Symlinked state");
-  await withLock(path + ".lock", () => {
+  await withLock(path + ".lock", async () => {
     const store = read(o);
     change(store.runs);
     const text = JSON.stringify(store) + "\n";
     if (!store.runs.every(validRun) || Buffer.byteLength(text) > 4 * 1024 * 1024) throw new Error("Invalid or oversized state");
     writeFileAtomic(path, text);
+    const run = store.runs.at(-1);
+    if (run) await refreshManaged(o, run).catch(() => {});
   });
 }
 

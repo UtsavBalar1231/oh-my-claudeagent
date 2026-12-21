@@ -73,6 +73,27 @@ reset times and let the fields wrap together. Set `OMCA_GLYPHS=unicode`
 or `ascii` if the terminal font lacks Nerd Font icons. The plugin leaves
 the native composer, transcript, agent panes and keyboard shortcuts intact.
 
+## Task sidebar
+
+On a multi-step checklist, OMCA asks the coordinator to show `Tasks.md`
+once per checkout and thread when Codex offers `open_in_codex`. Codex
+0.179.0 opens a **Snapshot**. Press `Ctrl+Space`, release, press `s` to
+focus the sidebar, then press `Enter` to open the live file. If the pane
+already has focus, press `Enter` directly.
+
+With the default shortcuts, use `Ctrl+Space` then `t` to select a tab,
+`z` to zoom the focused pane or `c` to return to the composer. Press
+`Ctrl+Space` then `s` while the sidebar has focus to hide it. Updates
+leave it hidden. Ask to reopen the task sidebar to see it again.
+
+The footer and sidebar use the same tasks. An active managed run takes
+precedence over its checklist mirror. After work stops, the document keeps
+the last recorded state. Edit tasks in chat. OMCA replaces the Markdown
+file atomically under `$CODEX_HOME/omca/progress/` and ignores manual edits.
+Set `OMCA_DISABLED_HOOKS=sidebar` to disable the preview while retaining
+checklist tracking and the footer. Clients without a sidebar keep the
+usual checklist and chat updates.
+
 ## Work in the main conversation
 
 Launch stock `codex`. On CLI 0.178.0, enable the native checklist in

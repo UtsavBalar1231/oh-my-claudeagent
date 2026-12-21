@@ -14,6 +14,11 @@ and exclude that store from the verification stamp.
 outside the checkout. Automatic tracking never arms continuation or changes
 managed runs. Keep the stock CLI and desktop app unchanged.
 
+`progress.ts` selects the same tasks for the footer and sidebar. Keep
+`sidebar.ts` a one-way Markdown projection. Serialize both producers under
+the snapshot lock and replace the document atomically. Only the first
+eligible checklist requests a native preview. Keep later refreshes silent.
+
 `footer.ts` renders the client's selected status line items under the work row.
 `footer-git.ts` caches checkout metadata. Keep optional Git and GitHub lookups
 scoped to selected items and off the render path.
