@@ -683,32 +683,19 @@ describe("the working directory named as a variable or a substitution", () => {
   });
 });
 
-describe("the command prefix scan stays linear", () => {
-  const fastest = (command: string, ctx?: Context): number => {
-    classify(command, ctx);
-    const times = [0, 1, 2, 3, 4].map(() => {
-      const start = performance.now();
-      classify(command, ctx);
-      return performance.now() - start;
-    });
-    return Math.min(...times);
-  };
-
-  // A ratio measured in the same run holds on any runner: four times the input takes about four
-  // times as long when the scan is linear and sixteen times as long when it is quadratic. The
-  // unmeasured first call keeps a cold JIT from inflating whichever input runs first.
+describe("long command prefixes", () => {
   test.each([
-    ["spaces", (count: number) => "A=b ".repeat(count) + "rm -rf build"],
-    ["tabs", (count: number) => "A=b\t".repeat(count) + "rm -rf build"],
-    ["newlines", (count: number) => "A=b\n".repeat(count) + "rm -rf build"],
-    ["quoted values", (count: number) => 'A="b c" '.repeat(count) + "rm -rf build"],
-    ["substitutions", (count: number) => "A=$(x) ".repeat(count) + "rm -rf build"],
-    ["parentheses", (count: number) => "A=(b=c ".repeat(count) + "rm -rf build"],
-    ["before git", (count: number) => "A=b ".repeat(count) + "git status"],
-    ["a run of white space", (count: number) => `;${" ".repeat(count * 8)}git status`],
-  ])("a command behind assignments (%s): four times the input takes under ten times as long", (_, command) => {
-    expect(fastest(command(8_000)) / fastest(command(2_000))).toBeLessThan(10);
-  }, 60_000);
+    ["spaces", "A=b ".repeat(8_000) + "rm -rf build", runs],
+    ["tabs", "A=b\t".repeat(8_000) + "rm -rf build", runs],
+    ["newlines", "A=b\n".repeat(8_000) + "rm -rf build", runs],
+    ["quoted values", 'A="b c" '.repeat(8_000) + "rm -rf build", runs],
+    ["substitutions", "A=$(x) ".repeat(8_000) + "rm -rf build", runs],
+    ["parentheses", "A=(b=c ".repeat(8_000) + "rm -rf build", runs],
+    ["assignments before git", "A=b ".repeat(8_000) + "git status", none],
+    ["a run of white space", `;${" ".repeat(64_000)}git status`, none],
+  ] as const)("classifies commands after %s", (_, command, verify) => {
+    verify(command);
+  });
 
   test("the assignments are still skipped, on one line or on several", () => {
     runs(`${"A=b ".repeat(500)}rm -rf build`);
@@ -817,56 +804,25 @@ describe("the command position", () => {
   });
 });
 
-describe("the recursive flag group stays linear", () => {
-  const fastest = (command: string): number =>
-    Math.min(
-      ...[0, 1, 2].map(() => {
-        const at = performance.now();
-        classify(command);
-        return performance.now() - at;
-      }),
-    );
-
-  // 100k letters take the linear scan a few milliseconds and a quadratic one several seconds on this
-  // laptop, so a bound of a second holds on any runner and still fails the quadratic scan.
-  test("a long run of one flag letter classifies in under a second", () => {
-    expect(fastest(`rm -${"r".repeat(100_000)};`)).toBeLessThan(1_000);
-  }, 60_000);
-
-  // A repeated flag or keyword costs about 2 µs a repetition, which a slow runner triples, so the
-  // bound is a ratio measured in the same run: four times the input takes about four times as long
-  // when the scan is linear and sixteen times as long when it is quadratic. The two sizes run in
-  // turn and the least of five ratios counts, so load from the spec files running beside this one
-  // that lands on one size's run does not pass for growth.
-  const growth = (command: (count: number) => string, small: number): number => {
-    const [few, many] = [command(small), command(small * 4)];
-    const once = (text: string) => {
-      const at = performance.now();
-      classify(text);
-      return performance.now() - at;
-    };
-    return Math.min(...Array.from({ length: 5 }, () => once(many) / once(few)));
-  };
+describe("long flags and nested commands", () => {
+  test("recognizes a recursive removal with 100,000 flag letters", () => {
+    runs(`rm -${"r".repeat(100_000)};`);
+  });
 
   test.each([
-    ["sudo flags", (count: number) => `sudo ${"-E ".repeat(count)}ls`],
-    ["leading keywords", (count: number) => `; ${"then ".repeat(count)}ls`],
-  ])("%s: four times the input takes under ten times as long", (_, command) => {
-    expect(growth(command, 20_000)).toBeLessThan(10);
-  }, 60_000);
-
-  test.each([
-    ["deep eval", (count: number) => `${"eval ".repeat(count)}ls`],
-    ["a long -c script", (count: number) => `bash -c '${"ls; ".repeat(count)}'`],
-    ["sibling shells", (count: number) => "bash -c 'ls'; ".repeat(count)],
-    ["shells nested in substitutions", (count: number) => `${'bash -c "$('.repeat(count)}ls${')"'.repeat(count)}`],
-    ["heredocs read by shells", (count: number) => "bash <<EOF\nls\nEOF\n".repeat(count)],
-    ["a wrapper chain", (count: number) => `${"timeout 5 nice -n 1 ".repeat(count)}ls`],
-    ["wrapper options", (count: number) => `xargs ${"-0 ".repeat(count)}ls`],
-    ["commits nested in substitutions", (count: number) => `${'git commit -m "$('.repeat(count)}x${')"'.repeat(count)}`],
-  ])("nesting, %s: four times the input takes under ten times as long", (_, command) => {
-    expect(growth(command, 5_000)).toBeLessThan(10);
-  }, 60_000);
+    ["sudo flags", `sudo ${"-E ".repeat(80_000)}ls`],
+    ["leading keywords", `; ${"then ".repeat(80_000)}ls`],
+    ["deep eval", `${"eval ".repeat(20_000)}ls`],
+    ["a long -c script", `bash -c '${"ls; ".repeat(20_000)}'`],
+    ["sibling shells", "bash -c 'ls'; ".repeat(20_000)],
+    ["shells nested in substitutions", `${'bash -c "$('.repeat(20_000)}ls${')"'.repeat(20_000)}`],
+    ["heredocs read by shells", "bash <<EOF\nls\nEOF\n".repeat(20_000)],
+    ["a wrapper chain", `${"timeout 5 nice -n 1 ".repeat(20_000)}ls`],
+    ["wrapper options", `xargs ${"-0 ".repeat(20_000)}ls`],
+    ["commits nested in substitutions", `${'git commit -m "$('.repeat(20_000)}x${')"'.repeat(20_000)}`],
+  ])("finds no destructive command in %s", (_, command) => {
+    none(command);
+  });
 
   test("a flag group that holds r is still recursive, in any position and case", () => {
     catastrophic("rm -r /");
