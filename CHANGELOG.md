@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.10.1] - 2026-12-21
+
+### Added
+
+- **Codex support:** install Oh-My-Codex-Agent from the OMCA marketplace to track native
+  checklists in the terminal status line. Ask for tasks, agent activity or failed checks in chat.
+  Only explicitly started runs can continue automatically. See the
+  [Codex guide](https://github.com/UtsavBalar1231/oh-my-claudeagent/blob/v4.10.1/docs/codex.md).
+
+### Fixed
+
+- **Final verification:** Claude Code and OpenCode reject superseded verdicts and wait for open
+  prerequisites before completing a final task. Runs with blocked tasks report a partial result.
+- **OpenCode dependencies:** task updates reject cycles and invalid dependencies before writing
+  changes to the list.
+
 ## [4.10.0] - 2026-12-17
 
 ### Changed
@@ -3953,6 +3969,7 @@ for multi-agent orchestration.
 - Shellcheck fixes applied across all hook scripts
 - Ruff fixes applied to Python MCP servers
 
+[4.10.1]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.10.0...v4.10.1
 [4.10.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.9.0...v4.10.0
 [4.9.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.8.0...v4.9.0
 [4.8.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.7.0...v4.8.0
