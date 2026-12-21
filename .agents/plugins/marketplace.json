@@ -1,0 +1,19 @@
+{
+  "name": "omca",
+  "plugins": [
+    {
+      "name": "oh-my-codex-agent",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/UtsavBalar1231/oh-my-claudeagent.git",
+        "ref": "codex-plugin",
+        "sha": "9eac58877112617f6dd486b4797804dbb5bb3ae0"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
