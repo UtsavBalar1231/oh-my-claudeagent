@@ -178,7 +178,9 @@ The runner executes checks using fixed argument lists. The available checks are
 `just test`, `just ci`, `just typecheck`, `just lint` and `bun test`. Check what
 the project defines before running them. Use native shell permissions throughout.
 A missing executable, an interrupted check, a changed tree or a later failure
-leaves the run without a current pass. Review the full diff before finishing.
+leaves the run without a current pass. Complete or block each task, review the
+full diff and run a final check. Earlier checks remain in the history. A run
+saved without a final check needs a fresh pass before finishing.
 Blocked tasks produce a partial outcome. Abandoning work preserves the gaps.
 
 Run state lives in `.omca/state/codex/<session>.json`. Keep it out of commits.

@@ -16,6 +16,15 @@ function active(r?: Run): Run {
   return r;
 }
 
+function openTasks(run: Run) {
+  return run.tasks.some((t) => t.state === "active" || t.state === "pending");
+}
+
+function finalTree(run?: Run) {
+  const check = run?.checks.at(-1);
+  return check?.final && check.code === 0 ? check.tree : undefined;
+}
+
 export async function command(o: Owner, [action, arg, ...rest]: string[]): Promise<unknown> {
   if (o.session !== o.thread) throw new Error("Only the native coordinator owns a run");
   const runs = read(o).runs;
@@ -35,7 +44,7 @@ export async function command(o: Owner, [action, arg, ...rest]: string[]): Promi
   if (action === "status" || action === "handoff") {
     const run = arg ? runs.find((r) => r.id === arg) : current;
     if (arg && !run) throw new Error("Unknown run");
-    const tree = run?.checks.at(-1)?.tree;
+    const tree = finalTree(run);
     return { status: summary(run), evidence: tree && tree === await stamp(o) ? "matching tree" : "historical or missing", run };
   }
   if (action === "compare") {
@@ -53,7 +62,7 @@ export async function command(o: Owner, [action, arg, ...rest]: string[]): Promi
       const latest = active(all.at(-1));
       if (latest.id !== run.id || latest.revision !== run.revision) throw new Error("Run changed before check");
       if (latest.checks.some((check) => check.code === null)) throw new Error("A check is still unresolved. Wait for it or abandon an interrupted run.");
-      latest.checks.push({ command: argv.join(" "), code: null, tree: "", at: new Date().toISOString() });
+      latest.checks.push({ command: argv.join(" "), code: null, tree: "", final: !openTasks(latest), at: new Date().toISOString() });
       latest.revision++;
     });
     const before = await stamp(o);
@@ -111,11 +120,10 @@ export async function command(o: Owner, [action, arg, ...rest]: string[]): Promi
       }
     } else if (action === "pause") run.phase = "paused";
     else if (action === "finish") {
-      if (run.tasks.some((t) => t.state === "active" || t.state === "pending")) throw new Error("Open tasks remain");
+      if (openTasks(run)) throw new Error("Open tasks remain");
       if (run.checks.some((entry) => entry.code === null)) throw new Error("An unresolved check prevents completion");
-      const check = run.checks.at(-1);
-      if (!tree || check?.code !== 0 || check.tree !== tree || run.revision !== current?.revision || run.id !== current.id) {
-        throw new Error("A passing check on the current tree is required");
+      if (!tree || finalTree(run) !== tree) {
+        throw new Error("Run a passing check on the current tree after completing or blocking every task");
       }
       run.review = text(arg);
       run.phase = run.tasks.some((t) => t.state === "blocked") ? "partial" : "complete";
