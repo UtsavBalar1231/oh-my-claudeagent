@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildCodex } from "./build-codex.ts";
 
 test("the native distribution is repeatable, self-contained and never replaces an existing directory", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "omca native "));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "omca native ")));
   try {
     const first = join(dir, "one");
     const second = join(dir, "two");

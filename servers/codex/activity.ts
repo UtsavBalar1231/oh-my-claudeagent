@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { withLock, writeFileAtomic } from "../io.ts";
@@ -20,7 +20,7 @@ function dir() {
   const cache = resolve(import.meta.dir, "../../../..");
   const installed = basename(cache) === "cache" && basename(dirname(cache)) === "plugins";
   const home = installed ? dirname(dirname(cache)) : process.env.CODEX_HOME || join(homedir(), ".codex");
-  return resolve(home, "omca", "progress");
+  return join(realpathSync.native(home), "omca", "progress");
 }
 function file(o: Owner) {
   return join(dir(), key(JSON.stringify([o.root, o.session, o.thread])) + ".json");

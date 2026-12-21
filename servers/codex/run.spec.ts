@@ -22,6 +22,7 @@ afterEach(() => rmSync(o.root, { recursive: true, force: true }));
 const run = (...args: string[]) => command(o, args);
 const event = (hook_event_name: string, data = {}) => hook({ hook_event_name, session_id: o.session, cwd: o.root, ...data });
 const current = () => read(o).runs.at(-1);
+const passingTest = 'import { test } from "bun:test"; test("fixture", () => {});';
 
 test("status is passive and ownership cannot cross threads", async () => {
   await run("status");
@@ -49,20 +50,20 @@ test("atomic starts, dependencies, pause and bounded continuation", async () => 
 });
 
 test("a newer failure or an edit invalidates the check, blocked work remains partial", async () => {
-  const file = join(o.root, "justfile");
-  writeFileSync(file, "test:\n    @echo passed\n");
+  const file = join(o.root, "fixture.test.ts");
+  writeFileSync(file, passingTest);
   await run("start", "a", "one", "two");
   await run("begin", "1");
   await run("done", "1", "tested");
   await run("block", "2", "missing input");
   await expect(run("finish", "early")).rejects.toThrow("passing");
-  await run("check", "test");
-  writeFileSync(file, "test:\n    @exit 1\n");
+  await run("check", "bun");
+  writeFileSync(file, "process.exit(1);");
   await expect(run("finish", "stale")).rejects.toThrow("passing");
-  await expect(run("check", "test")).rejects.toThrow("exited");
-  writeFileSync(file, "test:\n    @echo passed\n");
+  await expect(run("check", "bun")).rejects.toThrow("exited");
+  writeFileSync(file, passingTest);
   await expect(run("finish", "old")).rejects.toThrow("passing");
-  await run("check", "test");
+  await run("check", "bun");
   await run("finish", "reviewed");
   expect(current()?.phase).toBe("partial");
   await run("start", "new", "one");
@@ -216,17 +217,25 @@ test("a missing executable prevents completion but allows a retry", async () => 
   expect(result.exitCode).toBe(1);
   expect(current()?.checks.at(-1)?.code).toBe("unavailable");
   await expect(run("finish", "review")).rejects.toThrow("passing");
-  writeFileSync(join(o.root, "justfile"), "lint:\n    @echo ok\n");
-  await run("check", "lint");
+  writeFileSync(join(o.root, "fixture.test.ts"), passingTest);
+  await run("check", "bun");
   expect(current()?.checks.map((c) => c.code)).toEqual(["unavailable", 0]);
 });
 
 test("an unresolved check excludes competitors and records its exit even across pause", async () => {
-  writeFileSync(join(o.root, "justfile"), "test:\n    @bun -e 'Bun.sleepSync(450); process.exit(1)'\nlint:\n    @echo ok\n");
+  writeFileSync(join(o.root, "fixture.test.ts"), `
+    const state = Bun.file(".omca/state/codex/root.json");
+    const deadline = Date.now() + 5000;
+    while ((await state.json()).runs[0].phase !== "paused") {
+      if (Date.now() >= deadline) process.exit(2);
+      await Bun.sleep(10);
+    }
+    process.exit(1);
+  `);
   await run("start", "demo", "one");
   await run("begin", "1");
   await run("done", "1", "checked");
-  const slow = run("check", "test").catch((error: Error) => error);
+  const slow = run("check", "bun").catch((error: Error) => error);
   for (let i = 0; i < 100 && !current()?.checks.length; i++) await Bun.sleep(5);
   await expect(run("check", "lint")).rejects.toThrow("unresolved");
   await expect(run("finish", "review")).rejects.toThrow("unresolved");
@@ -240,8 +249,10 @@ test("an unresolved check excludes competitors and records its exit even across 
 test("stock checklist drives the work footer without arming continuation", async () => {
   const home = process.env.CODEX_HOME;
   const scratch = mkdtempSync(join(tmpdir(), "omca-snapshot-"));
-  process.env.CODEX_HOME = scratch;
   try {
+    const homeLink = join(o.root, "codex-home");
+    if (process.platform !== "win32") symlinkSync(scratch, homeLink);
+    process.env.CODEX_HOME = process.platform === "win32" ? scratch : homeLink;
     const { snapshot, describe, checklist } = await import("./activity.ts");
     const { footer } = await import("./footer.ts");
     const display = () => JSON.stringify(footer({ "com.openai/codex-statusline-state": {
