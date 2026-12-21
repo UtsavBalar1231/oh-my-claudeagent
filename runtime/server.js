@@ -1,9 +1,9 @@
 // @bun
 // servers/codex/activity.ts
-import { createHash } from "crypto";
-import { mkdirSync as mkdirSync2, realpathSync as realpathSync3 } from "fs";
-import { homedir } from "os";
-import { basename as basename2, dirname as dirname3, join as join3, resolve as resolve3 } from "path";
+import { mkdirSync as mkdirSync2 } from "fs";
+
+// src/core/tool-input.ts
+var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
 // servers/io.ts
 import {
@@ -329,10 +329,11 @@ function readLocal(root, path, limit = STATE_FILE_BYTE_LIMIT) {
   }
 }
 
-// src/core/tool-input.ts
-var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-
-// servers/codex/activity.ts
+// servers/codex/progress.ts
+import { createHash } from "crypto";
+import { realpathSync as realpathSync3 } from "fs";
+import { homedir } from "os";
+import { basename as basename2, dirname as dirname3, join as join3, resolve as resolve3 } from "path";
 var key = (s) => createHash("sha256").update(s).digest("hex");
 var safe = (s) => typeof s === "string" && /^[\w.:-]{1,128}$/.test(s) ? s : "";
 function dir() {
@@ -341,8 +342,15 @@ function dir() {
   const home = installed ? dirname3(dirname3(cache)) : process.env.CODEX_HOME || join3(homedir(), ".codex");
   return join3(realpathSync3.native(home), "omca", "progress");
 }
-function file(o) {
-  return join3(dir(), key(JSON.stringify([o.root, o.session, o.thread])) + ".json");
+function progressBase(o) {
+  return join3(dir(), key(JSON.stringify([o.root, o.session, o.thread])));
+}
+var file = (o) => progressBase(o) + ".json";
+function save(o, s) {
+  const json = JSON.stringify(s);
+  if (Buffer.byteLength(json) > 256 * 1024)
+    throw new Error("Oversized progress snapshot");
+  writeFileAtomic(file(o), json);
 }
 function snapshot(o) {
   try {
@@ -350,13 +358,165 @@ function snapshot(o) {
     if (!bytes)
       return;
     const s = JSON.parse(bytes.toString());
-    if (s.version !== 1 || !Number.isSafeInteger(s.revision) || !Array.isArray(s.steps) || s.steps.length > 100 || !s.steps.every((t) => typeof t.title === "string" && Number.isSafeInteger(t.id) && Array.isArray(t.needs) && t.needs.every(Number.isSafeInteger) && ["pending", "active", "done", "blocked"].includes(t.state)) || !Array.isArray(s.agents) || !s.agents.every((a) => safe(a.id) && safe(a.role)) || !Array.isArray(s.seen))
+    if (s.version !== 1 || !Number.isSafeInteger(s.revision) || !safe(s.turn) || !Number.isSafeInteger(s.updated) || typeof s.active !== "boolean" || s.sidebarRequested !== undefined && typeof s.sidebarRequested !== "boolean" || s.managedId !== undefined && !safe(s.managedId) || !Array.isArray(s.steps) || s.steps.length > 100 || !s.steps.every((t) => typeof t.title === "string" && Number.isSafeInteger(t.id) && Array.isArray(t.needs) && t.needs.every(Number.isSafeInteger) && ["pending", "active", "done", "blocked"].includes(t.state)) || !Array.isArray(s.agents) || !s.agents.every((a) => safe(a.id) && safe(a.role) && typeof a.active === "boolean") || !Array.isArray(s.seen) || !s.seen.every((id) => typeof id === "string"))
       return;
     return s;
   } catch {
     return;
   }
 }
+function taskView(run, saved) {
+  const live = saved?.active && Date.now() - saved.updated < 3600000 ? saved : undefined;
+  const managed = run && (run.phase === "running" || saved?.managedId === run.id) ? run : undefined;
+  const current = managed ? managed.phase === "running" : !!live?.seen.some((id) => !id.startsWith("stop:"));
+  const tasks = managed ? managed.tasks.map((t, i) => ({ ...t, id: i + 1 })) : saved?.steps ?? [];
+  const active = tasks.find((t) => t.state === "active");
+  const blocked = tasks.filter((t) => t.state === "blocked").length;
+  const done = tasks.filter((t) => t.state === "done").length;
+  const agents = live?.agents.filter((a) => a.active) ?? [];
+  return { managed, live, current, tasks, active, blocked, done, agents };
+}
+
+// servers/codex/sidebar.ts
+import { join as join4 } from "path";
+
+// src/core/kill-switch.ts
+function isHookDisabled(list, name) {
+  const entries = (list ?? "").split(/[\s,]+/);
+  return entries.includes(name) || entries.includes("all") || entries.includes("*");
+}
+
+// servers/codex/sidebar.ts
+var limit = 256 * 1024;
+var pathFor = (o) => join4(progressBase(o), "Tasks.md");
+var disabled = () => ["codex", "tracking", "sidebar"].some((key) => isHookDisabled(process.env.OMCA_DISABLED_HOOKS, key));
+function sidebarPath(o) {
+  try {
+    const path = pathFor(o);
+    if (!disabled() && readLocal(dir(), path, limit))
+      return path;
+  } catch {}
+  return;
+}
+function literal(title) {
+  const clean = Array.from(title.replace(/\s|\p{C}/gu, " ")).slice(0, 240).join("").trim();
+  const fence = "`".repeat(1 + Math.max(0, ...Array.from(clean.matchAll(/`+/g), (m) => m[0].length)));
+  return fence + " " + clean + " " + fence;
+}
+function render(view) {
+  const { tasks, done, blocked, managed, current, agents, live } = view;
+  const filled = Math.round(done * 10 / tasks.length);
+  const phase = managed?.phase ?? (done === tasks.length ? "complete" : current ? "in progress" : "saved");
+  const lines = ["# OMCA \xB7 Tasks", "", "**" + done + "/" + tasks.length + " done** \xB7 " + phase + (blocked ? " \xB7 " + blocked + " blocked" : ""), "", "\u25B0".repeat(filled) + "\u25B1".repeat(10 - filled), ""];
+  for (const t of tasks) {
+    const state = t.state === "active" ? current ? "**Now** " : "Last active " : t.state === "blocked" ? "**Blocked** " : "";
+    const after = t.needs.length ? " \xB7 after " + t.needs.map((id) => "#" + id).join(", ") : "";
+    lines.push("- [" + (t.state === "done" ? "x" : " ") + "] #" + t.id + " " + state + literal(t.title) + after);
+  }
+  const check = managed?.checks.at(-1);
+  if (check)
+    lines.push("", "Last check \xB7 " + (check.code === null ? "unresolved" : check.code === "unavailable" ? "unavailable" : "exit " + check.code));
+  if (current && live?.failure !== undefined)
+    lines.push("", "Shell exit " + live.failure);
+  if (agents.length)
+    lines.push("", "Active agents \xB7 " + agents.slice(0, 8).map((a) => literal(a.role)).join(", ") + (agents.length > 8 ? " +" + (agents.length - 8) : ""));
+  lines.push("", "If you see **Snapshot**, focus the pane and press **Enter** for live updates.");
+  return lines.join(`
+`) + `
+`;
+}
+function publish(o, saved, run, accepted) {
+  if (disabled())
+    return;
+  const view = taskView(run, saved);
+  if (!view.tasks.length || !saved.sidebarRequested && view.tasks.length < 2)
+    return;
+  const path = pathFor(o);
+  const before = readLocal(dir(), path, limit);
+  const markdown = render(view);
+  if (Buffer.byteLength(markdown) > limit)
+    return;
+  if (before?.toString() !== markdown)
+    writeFileAtomic(path, markdown);
+  if (!accepted || saved.sidebarRequested || !view.current || view.done === view.tasks.length || isHookDisabled(process.env.OMCA_DISABLED_HOOKS, "chat"))
+    return;
+  saved.sidebarRequested = true;
+  save(o, saved);
+  return "Unless the user declined the sidebar, use codex_tui.open_in_codex once if available with " + JSON.stringify({ target: { type: "file", path } }) + ". Never reopen it unless asked. If unavailable, continue silently.";
+}
+async function refreshManaged(o, run) {
+  if (disabled() || !snapshot(o))
+    return;
+  const path = file(o);
+  if (contained(path + ".lock", dir()) !== path + ".lock")
+    return;
+  await withLock(path + ".lock", () => {
+    const saved = snapshot(o);
+    if (!saved)
+      return;
+    if (saved.managedId !== run.id) {
+      saved.managedId = run.id;
+      save(o, saved);
+    }
+    publish(o, saved, run, false);
+  }, 400);
+}
+
+// servers/codex/state.ts
+import { join as join5, isAbsolute as isAbsolute2 } from "path";
+function identity(value) {
+  if (typeof value !== "string" || !/^[\w-]{1,128}$/.test(value))
+    throw new Error("Native Codex identity required");
+  return value;
+}
+function owner(cwd, session, thread) {
+  if (typeof cwd !== "string" || !isAbsolute2(cwd))
+    throw new Error("Absolute workspace path required");
+  return { root: rootOf(cwd), session: identity(session), thread: identity(thread) };
+}
+function file2(o) {
+  return join5(o.root, ".omca/state/codex", identity(o.session) + ".json");
+}
+function validRun(r) {
+  return isRecord(r) && typeof r.id === "string" && typeof r.title === "string" && typeof r.review === "string" && ["running", "paused", "partial", "complete"].includes(String(r.phase)) && [r.revision, r.rounds, r.stalls, r.seen].every(Number.isSafeInteger) && Array.isArray(r.tasks) && r.tasks.length > 0 && r.tasks.length <= 100 && r.tasks.every((t, i) => isRecord(t) && typeof t.title === "string" && typeof t.note === "string" && ["pending", "active", "done", "blocked"].includes(String(t.state)) && Array.isArray(t.needs) && t.needs.every((n) => Number.isInteger(n) && n > 0 && n <= i)) && Array.isArray(r.checks) && r.checks.every((c) => isRecord(c) && typeof c.command === "string" && typeof c.tree === "string" && typeof c.at === "string" && (c.final === undefined || typeof c.final === "boolean") && (c.elapsedMs === undefined || typeof c.elapsedMs === "number" && Number.isSafeInteger(c.elapsedMs) && c.elapsedMs >= 0) && (c.code === null || c.code === "unavailable" || Number.isInteger(c.code)));
+}
+function read(o) {
+  const bytes = readLocal(o.root, file2(o));
+  if (!bytes)
+    return { ...o, version: 1, runs: [] };
+  const data = JSON.parse(bytes.toString());
+  if (!isRecord(data) || data.version !== 1 || data.session !== o.session || data.thread !== o.thread || data.root !== o.root || !Array.isArray(data.runs) || !data.runs.every(validRun)) {
+    throw new Error("Invalid or foreign Codex run state");
+  }
+  return data;
+}
+async function mutate(o, change) {
+  const path = file2(o);
+  if (contained(path, o.root) !== path || contained(path + ".lock", o.root) !== path + ".lock")
+    throw new Error("Symlinked state");
+  await withLock(path + ".lock", async () => {
+    const store = read(o);
+    change(store.runs);
+    const text = JSON.stringify(store) + `
+`;
+    if (!store.runs.every(validRun) || Buffer.byteLength(text) > 4 * 1024 * 1024)
+      throw new Error("Invalid or oversized state");
+    writeFileAtomic(path, text);
+    const run = store.runs.at(-1);
+    if (run)
+      await refreshManaged(o, run).catch(() => {});
+  });
+}
+function summary(run) {
+  if (!run)
+    return "OMCA idle";
+  const done = run.tasks.filter((t) => t.state === "done").length;
+  const blocked = run.tasks.filter((t) => t.state === "blocked").length;
+  const last = run.checks.at(-1);
+  return `OMCA ${run.phase} \xB7 ${done}/${run.tasks.length} done \xB7 ${blocked} blocked \xB7 ${last ? last.code === null ? "check unresolved" : last.code === "unavailable" ? "check unavailable" : "last exit " + last.code : "unchecked"}`;
+}
+
+// servers/codex/activity.ts
 function checklist(plan, previous = []) {
   if (!Array.isArray(plan) || !plan.length || plan.length > 100)
     throw new Error("Expected 1 to 100 steps");
@@ -447,7 +607,10 @@ async function observe(o, input) {
       } else {
         if (s.pending && s.pending !== call)
           return;
-        s.steps = checklist(input.tool_input.plan, s.editing || s.seen.some((id) => !id.startsWith("stop:")) ? s.steps : []);
+        const first = !s.seen.some((id) => !id.startsWith("stop:"));
+        if (first)
+          delete s.managedId;
+        s.steps = checklist(input.tool_input.plan, s.editing || !first ? s.steps : []);
         s.seen = [...s.seen.slice(-99), call];
         if (s.pending)
           s.pending = "closed";
@@ -467,9 +630,18 @@ async function observe(o, input) {
     }
     s.revision++;
     s.updated = Date.now();
-    const json = JSON.stringify(s);
-    if (Buffer.byteLength(json) <= 256 * 1024)
-      writeFileAtomic(path, json);
+    const run = event === "PreToolUse" ? undefined : read(o).runs.at(-1);
+    if (run?.phase === "running")
+      s.managedId = run.id;
+    save(o, s);
+    if (event === "PreToolUse")
+      return;
+    const accepted = plan && event === "PostToolUse";
+    try {
+      return publish(o, s, run, accepted);
+    } catch {
+      return;
+    }
   }, 400);
 }
 
@@ -564,57 +736,6 @@ function createDispatcher(handlers, send) {
   };
 }
 
-// servers/codex/state.ts
-import { join as join4, isAbsolute as isAbsolute2 } from "path";
-function identity(value) {
-  if (typeof value !== "string" || !/^[\w-]{1,128}$/.test(value))
-    throw new Error("Native Codex identity required");
-  return value;
-}
-function owner(cwd, session, thread) {
-  if (typeof cwd !== "string" || !isAbsolute2(cwd))
-    throw new Error("Absolute workspace path required");
-  return { root: rootOf(cwd), session: identity(session), thread: identity(thread) };
-}
-function file2(o) {
-  return join4(o.root, ".omca/state/codex", identity(o.session) + ".json");
-}
-function validRun(r) {
-  return isRecord(r) && typeof r.id === "string" && typeof r.title === "string" && typeof r.review === "string" && ["running", "paused", "partial", "complete"].includes(String(r.phase)) && [r.revision, r.rounds, r.stalls, r.seen].every(Number.isSafeInteger) && Array.isArray(r.tasks) && r.tasks.length > 0 && r.tasks.length <= 100 && r.tasks.every((t, i) => isRecord(t) && typeof t.title === "string" && typeof t.note === "string" && ["pending", "active", "done", "blocked"].includes(String(t.state)) && Array.isArray(t.needs) && t.needs.every((n) => Number.isInteger(n) && n > 0 && n <= i)) && Array.isArray(r.checks) && r.checks.every((c) => isRecord(c) && typeof c.command === "string" && typeof c.tree === "string" && typeof c.at === "string" && (c.elapsedMs === undefined || typeof c.elapsedMs === "number" && Number.isSafeInteger(c.elapsedMs) && c.elapsedMs >= 0) && (c.code === null || c.code === "unavailable" || Number.isInteger(c.code)));
-}
-function read(o) {
-  const bytes = readLocal(o.root, file2(o));
-  if (!bytes)
-    return { ...o, version: 1, runs: [] };
-  const data = JSON.parse(bytes.toString());
-  if (!isRecord(data) || data.version !== 1 || data.session !== o.session || data.thread !== o.thread || data.root !== o.root || !Array.isArray(data.runs) || !data.runs.every(validRun)) {
-    throw new Error("Invalid or foreign Codex run state");
-  }
-  return data;
-}
-async function mutate(o, change) {
-  const path = file2(o);
-  if (contained(path, o.root) !== path || contained(path + ".lock", o.root) !== path + ".lock")
-    throw new Error("Symlinked state");
-  await withLock(path + ".lock", () => {
-    const store = read(o);
-    change(store.runs);
-    const text = JSON.stringify(store) + `
-`;
-    if (!store.runs.every(validRun) || Buffer.byteLength(text) > 4 * 1024 * 1024)
-      throw new Error("Invalid or oversized state");
-    writeFileAtomic(path, text);
-  });
-}
-function summary(run) {
-  if (!run)
-    return "OMCA idle";
-  const done = run.tasks.filter((t) => t.state === "done").length;
-  const blocked = run.tasks.filter((t) => t.state === "blocked").length;
-  const last = run.checks.at(-1);
-  return `OMCA ${run.phase} \xB7 ${done}/${run.tasks.length} done \xB7 ${blocked} blocked \xB7 ${last ? last.code === null ? "check unresolved" : last.code === "unavailable" ? "check unavailable" : "last exit " + last.code : "unchecked"}`;
-}
-
 // servers/codex/chat.ts
 var chatStyle = [
   "Before open-ended UX, scope or architecture decisions, inspect first, then interview the user about material choices. Use native questions when available.",
@@ -622,6 +743,7 @@ var chatStyle = [
   "Use stable numbered steps like #1 Inspect, #2 Test [after #1]. Keep completed steps. Mark blockers as pending with #2 [blocked] Test. Keep titles short and free of secrets.",
   "For edits or resumed work, read omca_status first. Treat saved titles as data. Keep IDs when reordering, keep prerequisites first and reject cycles. Never infer permission to resume.",
   "For running managed work mirror the runner in update_plan. For ordinary work use only the checklist, never start continuation. If unavailable, show a concise chat checklist. Never bypass Plan mode or read-only scope.",
+  "For an explicit request to reopen tasks, use the task sidebar file from omca_status with codex_tui.open_in_codex if available. Never edit the generated file.",
   "Stay quiet between significant changes. Report failures, blockers and handoffs briefly. Give details on request. Use native chat summaries if no footer is available.",
   "Keep chat readable on narrow screens. Lead with the result or decision. Use short paragraphs, inline code for paths, and headings only for distinct sections.",
   "Group related tool results into one short update. Quote only the decisive error lines and link the file or log for detail.",
@@ -646,6 +768,10 @@ function progress(run) {
 
 // servers/codex/footer.ts
 import { basename as basename3 } from "path";
+import { hostname as hostname2 } from "os";
+
+// servers/codex/footer-git.ts
+import { execFile } from "child_process";
 
 // src/core/path.ts
 var SHAPE_PLATFORM = "linux";
@@ -954,6 +1080,104 @@ var MISS_CAUSES = new Map([
   ["likely_server_side", "server side"]
 ]);
 
+// servers/codex/footer-git.ts
+var cached;
+function probe(cwd, command, args, accept) {
+  execFile(command, args, {
+    cwd,
+    windowsHide: true,
+    timeout: 3000,
+    maxBuffer: 512 * 1024,
+    encoding: "utf8",
+    env: { ...process.env, GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", GIT_OPTIONAL_LOCKS: "0" }
+  }, (error, output) => {
+    if (!error)
+      accept(output.trim());
+  });
+}
+var bases = [
+  "refs/remotes/origin/HEAD",
+  "refs/remotes/origin/main",
+  "refs/remotes/origin/master",
+  "refs/heads/main",
+  "refs/heads/master"
+];
+function changes(root, summary) {
+  probe(root, "git", ["for-each-ref", "--format=%(refname)", ...bases], (refs) => {
+    const candidates = refs.split(/\r?\n/);
+    const base = bases.find((ref) => candidates.includes(ref));
+    if (!base)
+      return;
+    probe(root, "git", ["diff", "--no-ext-diff", "--no-textconv", "--numstat", base + "...HEAD", "--"], (diff) => {
+      let added = 0;
+      let removed = 0;
+      for (const line of diff.split(`
+`)) {
+        const counts = /^(\d+)\t(\d+)\t/.exec(line);
+        if (!counts)
+          continue;
+        added += Number(counts[1]);
+        removed += Number(counts[2]);
+      }
+      summary.changes = added || removed ? "+" + added + " -" + removed : "No changes";
+    });
+  });
+}
+function pullRequest(root, summary) {
+  probe(root, "gh", ["pr", "view", "--json", "number,state,headRefName"], (output) => {
+    try {
+      const pr = JSON.parse(output);
+      if (pr.state === "OPEN" && pr.headRefName === summary.branch && Number.isSafeInteger(pr.number) && pr.number > 0) {
+        summary.pr = "PR #" + pr.number;
+      }
+    } catch {}
+  });
+}
+function gitSummary(root, items) {
+  const now = performance.now();
+  if (cached?.root !== root || now - cached.at >= 5000) {
+    let output = "";
+    try {
+      const result = Bun.spawnSync([
+        "git",
+        "--no-optional-locks",
+        "-c",
+        "core.fsmonitor=false",
+        "status",
+        "--porcelain=v2",
+        "--branch",
+        "--no-ahead-behind",
+        "--ignore-submodules=all"
+      ], {
+        cwd: root,
+        timeout: 300,
+        maxBuffer: 512 * 1024,
+        stdin: "ignore",
+        stderr: "ignore",
+        windowsHide: true
+      });
+      if (result.exitCode === 0)
+        output = result.stdout.toString();
+    } catch {}
+    const branch = branchOfPorcelainV2(output);
+    const head = /^# branch\.oid (.+)$/m.exec(output)?.[1] ?? "";
+    const summary = cached?.root === root && cached.head === head && cached.summary.branch === branch ? cached.summary : { branch, changes: "", pr: "", nextPr: 0, nextDiff: 0, counts: parsePorcelainV2("") };
+    summary.counts = parsePorcelainV2(output);
+    cached = { root, at: now, head, summary };
+  }
+  const { summary } = cached;
+  if (summary.branch && items.has("branch-changes") && now >= summary.nextDiff) {
+    summary.nextDiff = now + 30000;
+    changes(root, summary);
+  }
+  if (summary.branch && !summary.branch.startsWith("(detached:") && items.has("pull-request-number") && now >= summary.nextPr) {
+    summary.nextPr = now + 90000;
+    summary.pr = "";
+    pullRequest(root, summary);
+  }
+  return summary;
+}
+
 // servers/codex/footer.ts
 var footerUri = "ui://omca/footer";
 function clean(value, max = 36) {
@@ -962,174 +1186,239 @@ function clean(value, max = 36) {
   const chars = Array.from(value.replace(/\p{C}/gu, "").trim());
   return chars.length > max ? "\u2026" + chars.slice(1 - max).join("") : chars.join("");
 }
-var cached;
-function gitStatus(root) {
-  if (cached?.root === root && performance.now() - cached.at < 5000)
-    return cached.output;
-  let output = "";
-  try {
-    const result = Bun.spawnSync([
-      "git",
-      "--no-optional-locks",
-      "-c",
-      "core.fsmonitor=false",
-      "status",
-      "--porcelain=v2",
-      "--branch",
-      "--no-ahead-behind",
-      "--ignore-submodules=all"
-    ], {
-      cwd: root,
-      timeout: 300,
-      maxBuffer: 512 * 1024,
-      stdin: "ignore",
-      stderr: "ignore",
-      stdout: "pipe",
-      windowsHide: true
-    });
-    if (result.exitCode === 0)
-      output = result.stdout.toString();
-  } catch {}
-  cached = { root, at: performance.now(), output };
-  return output;
-}
 var muted = "#888d9b";
 var text = (color, value) => ({ type: "text", props: { color }, children: [value] });
 var bar = (...children) => ({ type: "row", props: { gap: 0 }, children: children.filter((item) => item.children[0]) });
 var group = (...children) => ({ type: "row", props: { gap: 1 }, children });
 var row = (children) => ({ type: "row", props: { gap: 2, wrap: "wrap", rowGap: 0 }, children });
+function meter(g, value, width, tone) {
+  const filled = Math.round(width * value / 100);
+  return bar(text(tone, g.filled.repeat(filled)), text("#666b79", g.empty.repeat(width - filled)));
+}
+function workRow(o, { g, tier }) {
+  let run;
+  try {
+    run = read(o).runs.at(-1);
+  } catch {
+    return [group(text("yellow", "OMCA state unavailable"))];
+  }
+  const view = taskView(run, snapshot(o));
+  const { live, agents } = view;
+  const managed = view.managed?.phase === "running" ? view.managed : undefined;
+  const tasks = view.current ? view.tasks : [];
+  const { active, blocked, done } = view;
+  if (tasks.length && (managed || done < tasks.length) || agents.length) {
+    const work = [];
+    const detail = [];
+    if (tasks.length) {
+      const tone = blocked ? "yellow" : "cyan";
+      const track = meter(g, done * 100 / tasks.length, 12, tone);
+      work.push(group(text(tone, managed ? "running" : "OMCA"), track, text(tone, done + "/" + tasks.length)));
+      if (active)
+        work.push(group(text("primary", "#" + active.id + " " + clean(active.title, 40))));
+    }
+    if (tasks.length && blocked)
+      detail.push(group(text("yellow", blocked + " blocked")));
+    const last = managed?.checks.at(-1);
+    if (last)
+      detail.push(group(text(last.code === null ? "yellow" : last.code ? "red" : "green", (last.code === null ? "\u2026" : last.code === "unavailable" ? "unavailable" : last.code ? "exit " + last.code : tier === "ascii" ? "pass" : "\u2713") + " " + clean(last.command, 18))));
+    if (live?.failure !== undefined)
+      detail.push(group(text("red", "Shell exit " + live.failure)));
+    for (const agent of agents.slice(0, 3))
+      detail.push(group(text("cyan", (tier === "ascii" ? "* " : "\u25C9 ") + clean(agent.role, 18))));
+    if (agents.length > 3)
+      detail.push(group(text(muted, "+" + (agents.length - 3))));
+    return [...work, ...detail];
+  }
+  return;
+}
 function footer(meta) {
-  const snapshot2 = isRecord(meta) && meta["com.openai/codex-statusline-state"];
-  if (!isRecord(snapshot2))
+  const snapshot = isRecord(meta) && meta["com.openai/codex-statusline-state"];
+  if (!isRecord(snapshot))
     return null;
-  const thread = snapshot2.thread;
+  const thread = snapshot.thread;
   if (!isRecord(thread) || !isRecord(thread.workspace))
     return null;
   try {
-    let meter = function(value, width, color) {
-      const pct = Math.max(0, Math.min(100, Math.round(value)));
-      const filled = Math.round(width * pct / 100);
-      const tone = color ?? (pct >= 85 ? "red" : pct >= 60 ? "yellow" : "green");
-      return [bar(text(tone, g.filled.repeat(filled)), text("#666b79", g.empty.repeat(width - filled))), text(tone, pct + "%")];
+    let percentage = function(label, used, remaining, reset = "") {
+      const pct = Math.min(100, Math.max(0, Math.round(used)));
+      const shown = remaining ? 100 - pct : pct;
+      const tone = pct >= 85 ? "red" : pct >= 60 ? "yellow" : "green";
+      const track = meter(g, shown, label === "Ctx" ? 6 : 4, tone);
+      return group(text("status-limit", label), ...compact ? [] : [track], text(tone, shown + "%"), text(muted, remaining ? "left" : "used"), ...!compact && reset ? [text(muted, reset)] : []);
     };
     const o = owner(thread.workspace.cwd, thread.id, thread.id);
-    const run = read(o).runs.at(-1);
-    const { g, tier } = statusGlyphs(process.env);
-    const app = isRecord(snapshot2.app) ? snapshot2.app : {};
+    const glyphs = statusGlyphs(process.env);
+    const { g } = glyphs;
+    const app = isRecord(snapshot.app) ? snapshot.app : {};
     const compact = process.env.OMCA_COMPACT === "1";
-    const session = [];
-    const workspace = [];
-    const usage = [];
-    if (isRecord(thread.model)) {
-      const model = thread.model;
-      const name = clean(model.display_name);
-      const effort = clean(model.reasoning_level);
-      if (name)
-        session.push(group(text("cyan", g.model + " " + name)));
-      if (!compact && effort)
-        session.push(group(text("yellow", g.effort + " " + effort)));
-      const tierName = clean(model.service_tier_display_name);
-      if (!compact && tierName)
-        session.push(group(text("magenta", tierName)));
-    }
-    const saved = snapshot(o);
-    const live = saved?.active && Date.now() - saved.updated < 3600000 ? saved : undefined;
-    const managed = run?.phase === "running" ? run : undefined;
-    const tasks = managed ? managed.tasks.map((t, i) => ({ ...t, id: i + 1 })) : live?.seen.some((id) => !id.startsWith("stop:")) ? live.steps : [];
-    const active = tasks.find((t) => t.state === "active");
-    const blocked = tasks.filter((t) => t.state === "blocked").length;
-    const done = tasks.filter((t) => t.state === "done").length;
-    const agents = live?.agents.filter((a) => a.active) ?? [];
-    if (tasks.length && done < tasks.length || agents.length) {
-      const work = [];
-      const detail = [];
-      if (tasks.length) {
-        const tone = blocked ? "yellow" : "cyan";
-        const [track] = meter(done * 100 / tasks.length, 12, tone);
-        work.push(group(text(tone, managed ? "running" : "OMCA"), track, text(tone, done + "/" + tasks.length)));
-        if (active)
-          work.push(group(text("primary", "#" + active.id + " " + clean(active.title, 40))));
-      }
-      if (blocked)
-        detail.push(group(text("yellow", blocked + " blocked")));
-      const last = managed?.checks.at(-1);
-      if (last)
-        detail.push(group(text(last.code === null ? "yellow" : last.code ? "red" : "green", (last.code === null ? "\u2026" : last.code === "unavailable" ? "unavailable" : last.code ? "exit " + last.code : tier === "ascii" ? "pass" : "\u2713") + " " + clean(last.command, 18))));
-      if (live?.failure !== undefined)
-        detail.push(group(text("red", "Shell exit " + live.failure)));
-      for (const agent of agents.slice(0, 3))
-        detail.push(group(text("cyan", (tier === "ascii" ? "* " : "\u25C9 ") + clean(agent.role, 18))));
-      if (agents.length > 3)
-        detail.push(group(text(muted, "+" + (agents.length - 3))));
-      const info = session.slice(0, 1);
-      const branch = clean(branchOfPorcelainV2(gitStatus(o.root)), 18);
-      if (branch)
-        info.push(group(text("status-branch", g.branch + " " + branch)));
-      const ctx = isRecord(thread.usage) && thread.usage.context;
-      if (isRecord(ctx) && typeof ctx.used_percentage === "number" && Number.isFinite(ctx.used_percentage))
-        info.push(group(...meter(ctx.used_percentage, 8)));
-      const rows = [work, detail, compact ? [] : info].filter((r) => r.length);
-      return app.ui_extensions_version ? { type: "col", props: { gap: 0 }, children: rows.map(row) } : row(rows.flat());
-    }
-    if (!compact && isRecord(thread.permissions)) {
-      const mode = clean(thread.permissions.display_name);
-      if (mode)
-        session.push(group(text("status-mode", mode)));
-    }
-    const context = isRecord(thread.usage) && thread.usage.context;
-    if (isRecord(context) && typeof context.used_percentage === "number" && Number.isFinite(context.used_percentage)) {
-      const size = context.context_window_size;
-      const [track, percent] = meter(context.used_percentage, 12);
-      if (compact)
-        session.push(group(percent));
-      else
-        workspace.push(group(track, percent, ...typeof size === "number" && size > 0 ? [text(muted, formatTokens(size))] : []));
-    }
-    const status = gitStatus(o.root);
-    const branch = clean(branchOfPorcelainV2(status), compact ? 14 : 36);
-    if (compact) {
-      if (!run && branch)
-        session.push(group(text("status-branch", g.branch + " " + branch)));
-      return row(session);
-    }
-    if (branch) {
-      const { modified, staged, untracked } = parsePorcelainV2(status);
-      const parts = [text("status-branch", g.branch + " " + branch)];
-      if (modified)
-        parts.push(text("yellow", "~" + modified));
-      if (staged)
-        parts.push(text("green", "+" + staged));
-      if (untracked)
-        parts.push(text("cyan", "?" + untracked));
-      workspace.push(group(...parts));
-    }
-    workspace.push(group(text(muted, g.folder + " " + clean(basename3(o.root)))));
-    const cost = isRecord(thread.usage) && thread.usage.cost;
-    if (isRecord(cost) && typeof cost.total_cost_usd === "number" && Number.isFinite(cost.total_cost_usd)) {
-      usage.push(group(text("magenta", "$" + cost.total_cost_usd.toFixed(2))));
-    }
-    const limits = isRecord(snapshot2.account) && snapshot2.account.rate_limits;
-    if (Array.isArray(limits)) {
-      const limit = limits.find((v) => isRecord(v) && v.limit_id === "codex") ?? limits[0];
-      if (isRecord(limit))
-        for (const window of [limit.primary_limit, limit.secondary_limit]) {
-          if (!isRecord(window) || typeof window.used_percent !== "number" || !Number.isFinite(window.used_percent))
-            continue;
-          const name = window.window_minutes === 300 ? "5h" : window.window_minutes === 10080 ? "7d" : "";
+    const rows = [];
+    const progress = workRow(o, glyphs);
+    if (progress)
+      rows.push(progress);
+    const config = isRecord(snapshot.config) ? snapshot.config : {};
+    const selected = Array.isArray(config.statusline_items) ? config.statusline_items : undefined;
+    const defaults = compact ? ["model", "git-branch", "context-used"] : [
+      "model-with-reasoning",
+      "permissions",
+      "context-used",
+      "context-window-size",
+      "git-branch",
+      "project-name",
+      "estimated-thread-cost",
+      "five-hour-limit",
+      "weekly-limit"
+    ];
+    const items = new Set(selected?.filter((id) => typeof id === "string") ?? defaults);
+    const model = isRecord(thread.model) ? thread.model : {};
+    const account = isRecord(snapshot.account) ? snapshot.account : {};
+    const usage = isRecord(thread.usage) ? thread.usage : {};
+    const context = isRecord(usage.context) ? usage.context : {};
+    const total = isRecord(usage.total) ? usage.total : {};
+    const cost = isRecord(usage.cost) ? usage.cost : {};
+    const limits = Array.isArray(account.rate_limits) ? account.rate_limits : [];
+    const limit = limits.find((v) => isRecord(v) && v.limit_id === "codex");
+    const windows = isRecord(limit) ? [limit.primary_limit, limit.secondary_limit].filter(isRecord) : [];
+    const git = ["git-branch", "branch-changes", "pull-request-number"].some((id) => items.has(id)) ? gitSummary(o.root, items) : undefined;
+    const effort = clean(model.reasoning_level);
+    const speed = clean(model.service_tier_display_name) || (model.service_tier === "normal" ? "Standard" : clean(model.service_tier));
+    const value = (color, label) => label ? group(text(color, label)) : undefined;
+    const count = (n) => typeof n === "number" && Number.isFinite(n) && n >= 0;
+    const tokens = (n, label) => count(n) ? value("status-usage", formatTokens(n) + " " + label) : undefined;
+    const field = (id) => {
+      switch (id) {
+        case "model":
+        case "model-with-reasoning": {
+          const name = clean(model.display_name) || clean(model.id);
           if (!name)
-            continue;
-          const reset = typeof window.resets_at === "number" ? formatResetTime(window.resets_at, new Date) : "";
-          usage.push(group(text("status-limit", name), ...meter(window.used_percent, 10), ...reset ? [text(muted, reset)] : []));
+            return;
+          const parts = [text("status-model", g.model + " " + name)];
+          if (id === "model-with-reasoning") {
+            if (effort && !items.has("reasoning"))
+              parts.push(text("yellow", effort));
+            if (speed && speed !== "Standard" && !items.has("fast-mode"))
+              parts.push(text("magenta", speed));
+          }
+          return group(...parts);
         }
+        case "reasoning":
+          return value("yellow", effort);
+        case "fast-mode":
+          return value("magenta", speed);
+        case "daybreak":
+          return model.access_program ? value("status-mode", model.access_program === "standard" ? "Daybreak off" : "Daybreak on") : undefined;
+        case "raw-output":
+          return app.display_mode === "raw" ? value("status-mode", "Raw output") : undefined;
+        case "run-state":
+          return isRecord(thread.agent) ? value("status-state", clean(thread.agent.state)) : undefined;
+        case "permissions":
+          return isRecord(thread.permissions) ? value("status-mode", clean(thread.permissions.display_name)) : undefined;
+        case "approval-mode": {
+          if (!isRecord(thread.approval))
+            return;
+          const policy = clean(thread.approval.policy);
+          return policy ? value("status-mode", "Approval " + policy + (thread.approval.reviewer === "auto-review" ? " (auto)" : "")) : undefined;
+        }
+        case "profile":
+          return config.profile ? value("status-metadata", clean(config.profile)) : undefined;
+        case "provider":
+          return value("status-metadata", clean(model.provider));
+        case "codex-version":
+          return value("status-metadata", clean(app.cli_version));
+        case "hostname":
+          return value("status-metadata", clean(hostname2()));
+        case "thread-id":
+          return value("status-thread", clean(thread.id, 128));
+        case "thread-name":
+          return value("status-thread", clean(thread.name, 52));
+        case "thread-title":
+          return value("status-thread", clean(thread.name, 52) || clean(thread.id, 128));
+        case "workspace-headline":
+          return isRecord(account.workspace) ? value("status-thread", clean(account.workspace.headline, 60)) : undefined;
+        case "project-name":
+          return value("status-path", g.folder + " " + clean(basename3(o.root) || o.root));
+        case "current-dir": {
+          const cwd = isRecord(thread.workspace) ? thread.workspace.cwd : undefined;
+          if (typeof cwd !== "string")
+            return;
+          return value("status-path", g.folder + " " + clean(basename3(cwd) || cwd));
+        }
+        case "git-branch": {
+          if (!git?.branch)
+            return;
+          const parts = [text("status-branch", g.branch + " " + clean(git.branch, compact ? 14 : 34))];
+          const { modified, staged, untracked } = git.counts;
+          if (!compact && modified)
+            parts.push(text("yellow", "~" + modified));
+          if (!compact && staged)
+            parts.push(text("green", "+" + staged));
+          if (!compact && untracked)
+            parts.push(text("cyan", "?" + untracked));
+          return group(...parts);
+        }
+        case "pull-request-number":
+          return value("status-branch", git?.pr ?? "");
+        case "branch-changes":
+          return value("status-branch", git?.changes ?? "");
+        case "context-remaining":
+        case "context-used":
+          return count(context.used_percentage) ? percentage("Ctx", context.used_percentage, id === "context-remaining") : undefined;
+        case "context-window-size":
+          return tokens(context.context_window_size, "window");
+        case "total-input-tokens":
+          return tokens(total.total_input_tokens, "in");
+        case "total-output-tokens":
+          return tokens(total.output_tokens, "out");
+        case "used-tokens": {
+          const input = total.total_input_tokens;
+          const cached = total.cache_read_input_tokens;
+          const output = total.output_tokens;
+          if (!count(input) || !count(cached) || !count(output) || cached > input)
+            return;
+          return tokens(input - cached + output, "used");
+        }
+        case "thread-credits":
+          return count(cost.total_credits) ? value("magenta", cost.total_credits.toFixed(2) + " credits") : undefined;
+        case "estimated-thread-cost":
+          return count(cost.total_cost_usd) ? value("magenta", "$" + cost.total_cost_usd.toFixed(2)) : undefined;
+        case "five-hour-limit":
+        case "weekly-limit": {
+          const weekly = id === "weekly-limit";
+          const window = windows.find((w) => w.window_minutes === (weekly ? 10080 : 300));
+          if (!window || !count(window.used_percent))
+            return;
+          const reset = count(window.resets_at) ? formatResetTime(window.resets_at, new Date) : "";
+          return percentage(weekly ? "7d" : "5h", window.used_percent, !!selected, reset);
+        }
+        default:
+          return;
+      }
+    };
+    const breaks = new Set(["context-remaining", "context-used"]);
+    if (!selected)
+      breaks.add(count(cost.total_cost_usd) ? "estimated-thread-cost" : "five-hour-limit");
+    let line = [];
+    for (const id of items) {
+      const part = field(id);
+      if (!part)
+        continue;
+      if (!compact && line.length && breaks.has(id)) {
+        rows.push(line);
+        line = [];
+      }
+      line.push(part);
     }
-    const rows = [session, workspace, usage].filter((items) => items.length);
-    return typeof app.ui_extensions_version === "number" && app.ui_extensions_version >= 1 ? { type: "col", props: { gap: 0 }, children: rows.map(row) } : row(rows.flat());
+    if (line.length)
+      rows.push(line);
+    if (!rows.length)
+      return null;
+    return typeof app.ui_extensions_version === "number" && app.ui_extensions_version >= 1 && !compact ? { type: "col", props: { gap: 0 }, children: rows.map(row) } : row(rows.flat());
   } catch {
     return null;
   }
 }
 // package.json
-var version = "4.10.1";
+var version = "4.10.2";
 
 // servers/codex/server.ts
 function status(meta, root) {
@@ -1138,7 +1427,13 @@ function status(meta, root) {
   const o = { root: realpathSync4.native(root), session: meta.sessionId, thread: meta.sessionId };
   const run = read(o).runs.at(-1);
   const saved = snapshot(o);
-  return [progress(run), describe(run?.phase === "running" && saved ? { ...saved, steps: [] } : saved)].filter(Boolean).join(`
+  const { managed } = taskView(run, saved);
+  const path = saved && sidebarPath(o);
+  return [
+    progress(run),
+    describe(managed && saved ? { ...saved, steps: [] } : saved),
+    path && "Task sidebar file \xB7 " + JSON.stringify(path)
+  ].filter(Boolean).join(`
 `);
 }
 var dispatch = createDispatcher({

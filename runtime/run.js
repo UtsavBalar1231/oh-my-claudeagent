@@ -1,9 +1,9 @@
 // @bun
 // servers/codex/activity.ts
-import { createHash } from "crypto";
-import { mkdirSync as mkdirSync2, realpathSync as realpathSync3 } from "fs";
-import { homedir } from "os";
-import { basename as basename2, dirname as dirname3, join as join3, resolve as resolve3 } from "path";
+import { mkdirSync as mkdirSync2 } from "fs";
+
+// src/core/tool-input.ts
+var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
 // servers/io.ts
 import {
@@ -329,10 +329,11 @@ function readLocal(root, path, limit = STATE_FILE_BYTE_LIMIT) {
   }
 }
 
-// src/core/tool-input.ts
-var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-
-// servers/codex/activity.ts
+// servers/codex/progress.ts
+import { createHash } from "crypto";
+import { realpathSync as realpathSync3 } from "fs";
+import { homedir } from "os";
+import { basename as basename2, dirname as dirname3, join as join3, resolve as resolve3 } from "path";
 var key = (s) => createHash("sha256").update(s).digest("hex");
 var safe = (s) => typeof s === "string" && /^[\w.:-]{1,128}$/.test(s) ? s : "";
 function dir() {
@@ -341,8 +342,15 @@ function dir() {
   const home = installed ? dirname3(dirname3(cache)) : process.env.CODEX_HOME || join3(homedir(), ".codex");
   return join3(realpathSync3.native(home), "omca", "progress");
 }
-function file(o) {
-  return join3(dir(), key(JSON.stringify([o.root, o.session, o.thread])) + ".json");
+function progressBase(o) {
+  return join3(dir(), key(JSON.stringify([o.root, o.session, o.thread])));
+}
+var file = (o) => progressBase(o) + ".json";
+function save(o, s) {
+  const json = JSON.stringify(s);
+  if (Buffer.byteLength(json) > 256 * 1024)
+    throw new Error("Oversized progress snapshot");
+  writeFileAtomic(file(o), json);
 }
 function snapshot(o) {
   try {
@@ -350,13 +358,165 @@ function snapshot(o) {
     if (!bytes)
       return;
     const s = JSON.parse(bytes.toString());
-    if (s.version !== 1 || !Number.isSafeInteger(s.revision) || !Array.isArray(s.steps) || s.steps.length > 100 || !s.steps.every((t) => typeof t.title === "string" && Number.isSafeInteger(t.id) && Array.isArray(t.needs) && t.needs.every(Number.isSafeInteger) && ["pending", "active", "done", "blocked"].includes(t.state)) || !Array.isArray(s.agents) || !s.agents.every((a) => safe(a.id) && safe(a.role)) || !Array.isArray(s.seen))
+    if (s.version !== 1 || !Number.isSafeInteger(s.revision) || !safe(s.turn) || !Number.isSafeInteger(s.updated) || typeof s.active !== "boolean" || s.sidebarRequested !== undefined && typeof s.sidebarRequested !== "boolean" || s.managedId !== undefined && !safe(s.managedId) || !Array.isArray(s.steps) || s.steps.length > 100 || !s.steps.every((t) => typeof t.title === "string" && Number.isSafeInteger(t.id) && Array.isArray(t.needs) && t.needs.every(Number.isSafeInteger) && ["pending", "active", "done", "blocked"].includes(t.state)) || !Array.isArray(s.agents) || !s.agents.every((a) => safe(a.id) && safe(a.role) && typeof a.active === "boolean") || !Array.isArray(s.seen) || !s.seen.every((id) => typeof id === "string"))
       return;
     return s;
   } catch {
     return;
   }
 }
+function taskView(run, saved) {
+  const live = saved?.active && Date.now() - saved.updated < 3600000 ? saved : undefined;
+  const managed = run && (run.phase === "running" || saved?.managedId === run.id) ? run : undefined;
+  const current = managed ? managed.phase === "running" : !!live?.seen.some((id) => !id.startsWith("stop:"));
+  const tasks = managed ? managed.tasks.map((t, i) => ({ ...t, id: i + 1 })) : saved?.steps ?? [];
+  const active = tasks.find((t) => t.state === "active");
+  const blocked = tasks.filter((t) => t.state === "blocked").length;
+  const done = tasks.filter((t) => t.state === "done").length;
+  const agents = live?.agents.filter((a) => a.active) ?? [];
+  return { managed, live, current, tasks, active, blocked, done, agents };
+}
+
+// servers/codex/sidebar.ts
+import { join as join4 } from "path";
+
+// src/core/kill-switch.ts
+function isHookDisabled(list, name) {
+  const entries = (list ?? "").split(/[\s,]+/);
+  return entries.includes(name) || entries.includes("all") || entries.includes("*");
+}
+
+// servers/codex/sidebar.ts
+var limit = 256 * 1024;
+var pathFor = (o) => join4(progressBase(o), "Tasks.md");
+var disabled = () => ["codex", "tracking", "sidebar"].some((key) => isHookDisabled(process.env.OMCA_DISABLED_HOOKS, key));
+function sidebarPath(o) {
+  try {
+    const path = pathFor(o);
+    if (!disabled() && readLocal(dir(), path, limit))
+      return path;
+  } catch {}
+  return;
+}
+function literal(title) {
+  const clean = Array.from(title.replace(/\s|\p{C}/gu, " ")).slice(0, 240).join("").trim();
+  const fence = "`".repeat(1 + Math.max(0, ...Array.from(clean.matchAll(/`+/g), (m) => m[0].length)));
+  return fence + " " + clean + " " + fence;
+}
+function render(view) {
+  const { tasks, done, blocked, managed, current, agents, live } = view;
+  const filled = Math.round(done * 10 / tasks.length);
+  const phase = managed?.phase ?? (done === tasks.length ? "complete" : current ? "in progress" : "saved");
+  const lines = ["# OMCA \xB7 Tasks", "", "**" + done + "/" + tasks.length + " done** \xB7 " + phase + (blocked ? " \xB7 " + blocked + " blocked" : ""), "", "\u25B0".repeat(filled) + "\u25B1".repeat(10 - filled), ""];
+  for (const t of tasks) {
+    const state = t.state === "active" ? current ? "**Now** " : "Last active " : t.state === "blocked" ? "**Blocked** " : "";
+    const after = t.needs.length ? " \xB7 after " + t.needs.map((id) => "#" + id).join(", ") : "";
+    lines.push("- [" + (t.state === "done" ? "x" : " ") + "] #" + t.id + " " + state + literal(t.title) + after);
+  }
+  const check = managed?.checks.at(-1);
+  if (check)
+    lines.push("", "Last check \xB7 " + (check.code === null ? "unresolved" : check.code === "unavailable" ? "unavailable" : "exit " + check.code));
+  if (current && live?.failure !== undefined)
+    lines.push("", "Shell exit " + live.failure);
+  if (agents.length)
+    lines.push("", "Active agents \xB7 " + agents.slice(0, 8).map((a) => literal(a.role)).join(", ") + (agents.length > 8 ? " +" + (agents.length - 8) : ""));
+  lines.push("", "If you see **Snapshot**, focus the pane and press **Enter** for live updates.");
+  return lines.join(`
+`) + `
+`;
+}
+function publish(o, saved, run, accepted) {
+  if (disabled())
+    return;
+  const view = taskView(run, saved);
+  if (!view.tasks.length || !saved.sidebarRequested && view.tasks.length < 2)
+    return;
+  const path = pathFor(o);
+  const before = readLocal(dir(), path, limit);
+  const markdown = render(view);
+  if (Buffer.byteLength(markdown) > limit)
+    return;
+  if (before?.toString() !== markdown)
+    writeFileAtomic(path, markdown);
+  if (!accepted || saved.sidebarRequested || !view.current || view.done === view.tasks.length || isHookDisabled(process.env.OMCA_DISABLED_HOOKS, "chat"))
+    return;
+  saved.sidebarRequested = true;
+  save(o, saved);
+  return "Unless the user declined the sidebar, use codex_tui.open_in_codex once if available with " + JSON.stringify({ target: { type: "file", path } }) + ". Never reopen it unless asked. If unavailable, continue silently.";
+}
+async function refreshManaged(o, run) {
+  if (disabled() || !snapshot(o))
+    return;
+  const path = file(o);
+  if (contained(path + ".lock", dir()) !== path + ".lock")
+    return;
+  await withLock(path + ".lock", () => {
+    const saved = snapshot(o);
+    if (!saved)
+      return;
+    if (saved.managedId !== run.id) {
+      saved.managedId = run.id;
+      save(o, saved);
+    }
+    publish(o, saved, run, false);
+  }, 400);
+}
+
+// servers/codex/state.ts
+import { join as join5, isAbsolute as isAbsolute2 } from "path";
+function identity(value) {
+  if (typeof value !== "string" || !/^[\w-]{1,128}$/.test(value))
+    throw new Error("Native Codex identity required");
+  return value;
+}
+function owner(cwd, session, thread) {
+  if (typeof cwd !== "string" || !isAbsolute2(cwd))
+    throw new Error("Absolute workspace path required");
+  return { root: rootOf(cwd), session: identity(session), thread: identity(thread) };
+}
+function file2(o) {
+  return join5(o.root, ".omca/state/codex", identity(o.session) + ".json");
+}
+function validRun(r) {
+  return isRecord(r) && typeof r.id === "string" && typeof r.title === "string" && typeof r.review === "string" && ["running", "paused", "partial", "complete"].includes(String(r.phase)) && [r.revision, r.rounds, r.stalls, r.seen].every(Number.isSafeInteger) && Array.isArray(r.tasks) && r.tasks.length > 0 && r.tasks.length <= 100 && r.tasks.every((t, i) => isRecord(t) && typeof t.title === "string" && typeof t.note === "string" && ["pending", "active", "done", "blocked"].includes(String(t.state)) && Array.isArray(t.needs) && t.needs.every((n) => Number.isInteger(n) && n > 0 && n <= i)) && Array.isArray(r.checks) && r.checks.every((c) => isRecord(c) && typeof c.command === "string" && typeof c.tree === "string" && typeof c.at === "string" && (c.final === undefined || typeof c.final === "boolean") && (c.elapsedMs === undefined || typeof c.elapsedMs === "number" && Number.isSafeInteger(c.elapsedMs) && c.elapsedMs >= 0) && (c.code === null || c.code === "unavailable" || Number.isInteger(c.code)));
+}
+function read(o) {
+  const bytes = readLocal(o.root, file2(o));
+  if (!bytes)
+    return { ...o, version: 1, runs: [] };
+  const data = JSON.parse(bytes.toString());
+  if (!isRecord(data) || data.version !== 1 || data.session !== o.session || data.thread !== o.thread || data.root !== o.root || !Array.isArray(data.runs) || !data.runs.every(validRun)) {
+    throw new Error("Invalid or foreign Codex run state");
+  }
+  return data;
+}
+async function mutate(o, change) {
+  const path = file2(o);
+  if (contained(path, o.root) !== path || contained(path + ".lock", o.root) !== path + ".lock")
+    throw new Error("Symlinked state");
+  await withLock(path + ".lock", async () => {
+    const store = read(o);
+    change(store.runs);
+    const text = JSON.stringify(store) + `
+`;
+    if (!store.runs.every(validRun) || Buffer.byteLength(text) > 4 * 1024 * 1024)
+      throw new Error("Invalid or oversized state");
+    writeFileAtomic(path, text);
+    const run = store.runs.at(-1);
+    if (run)
+      await refreshManaged(o, run).catch(() => {});
+  });
+}
+function summary(run) {
+  if (!run)
+    return "OMCA idle";
+  const done = run.tasks.filter((t) => t.state === "done").length;
+  const blocked = run.tasks.filter((t) => t.state === "blocked").length;
+  const last = run.checks.at(-1);
+  return `OMCA ${run.phase} \xB7 ${done}/${run.tasks.length} done \xB7 ${blocked} blocked \xB7 ${last ? last.code === null ? "check unresolved" : last.code === "unavailable" ? "check unavailable" : "last exit " + last.code : "unchecked"}`;
+}
+
+// servers/codex/activity.ts
 function checklist(plan, previous = []) {
   if (!Array.isArray(plan) || !plan.length || plan.length > 100)
     throw new Error("Expected 1 to 100 steps");
@@ -447,7 +607,10 @@ async function observe(o, input) {
       } else {
         if (s.pending && s.pending !== call)
           return;
-        s.steps = checklist(input.tool_input.plan, s.editing || s.seen.some((id) => !id.startsWith("stop:")) ? s.steps : []);
+        const first = !s.seen.some((id) => !id.startsWith("stop:"));
+        if (first)
+          delete s.managedId;
+        s.steps = checklist(input.tool_input.plan, s.editing || !first ? s.steps : []);
         s.seen = [...s.seen.slice(-99), call];
         if (s.pending)
           s.pending = "closed";
@@ -467,22 +630,25 @@ async function observe(o, input) {
     }
     s.revision++;
     s.updated = Date.now();
-    const json = JSON.stringify(s);
-    if (Buffer.byteLength(json) <= 256 * 1024)
-      writeFileAtomic(path, json);
+    const run = event === "PreToolUse" ? undefined : read(o).runs.at(-1);
+    if (run?.phase === "running")
+      s.managedId = run.id;
+    save(o, s);
+    if (event === "PreToolUse")
+      return;
+    const accepted = plan && event === "PostToolUse";
+    try {
+      return publish(o, s, run, accepted);
+    } catch {
+      return;
+    }
   }, 400);
-}
-
-// src/core/kill-switch.ts
-function isHookDisabled(list, name) {
-  const entries = (list ?? "").split(/[\s,]+/);
-  return entries.includes(name) || entries.includes("all") || entries.includes("*");
 }
 
 // servers/tree-stamp.ts
 import { copyFileSync, existsSync as existsSync2, mkdirSync as mkdirSync3, mkdtempSync, rmSync as rmSync2, statSync as statSync2, utimesSync } from "fs";
 import { tmpdir } from "os";
-import { join as join4, resolve as resolve4 } from "path";
+import { join as join6, resolve as resolve4 } from "path";
 var GIT_TIMEOUT_MS = 3000;
 var NOT_THE_PROJECT = [".claude/worktrees", "[.]omca/state/**", "[.]omca/evidence/**"].map((path) => ":(top,exclude)" + path);
 async function git(cwd, args, env = {}) {
@@ -505,27 +671,27 @@ async function stampWith(root, scratch) {
   const [index, objects] = paths.split(/\r?\n/);
   if (index === undefined || objects === undefined)
     return null;
-  mkdirSync3(join4(scratch, "objects"));
+  mkdirSync3(join6(scratch, "objects"));
   const realIndex = resolve4(root, index);
   if (existsSync2(realIndex)) {
-    const copy = join4(scratch, "index");
+    const copy = join6(scratch, "index");
     copyFileSync(realIndex, copy);
     const { atime, mtime } = statSync2(realIndex);
     utimesSync(copy, atime, mtime);
   }
   const env = {
-    GIT_INDEX_FILE: join4(scratch, "index"),
-    GIT_OBJECT_DIRECTORY: join4(scratch, "objects"),
+    GIT_INDEX_FILE: join6(scratch, "index"),
+    GIT_OBJECT_DIRECTORY: join6(scratch, "objects"),
     GIT_ALTERNATE_OBJECT_DIRECTORIES: resolve4(root, objects)
   };
-  const lfs = ["-c", `lfs.storage=${join4(scratch, "lfs")}`];
+  const lfs = ["-c", `lfs.storage=${join6(scratch, "lfs")}`];
   if (await git(root, [...lfs, "add", "-A", "--", ":/", ...NOT_THE_PROJECT], env) === null)
     return null;
   return git(root, [...lfs, "write-tree"], env);
 }
 async function workingTreeStamp(root) {
   try {
-    const scratch = mkdtempSync(join4(tmpdir(), "omca-stamp-"));
+    const scratch = mkdtempSync(join6(tmpdir(), "omca-stamp-"));
     try {
       return await stampWith(root, scratch);
     } finally {
@@ -534,57 +700,6 @@ async function workingTreeStamp(root) {
   } catch {
     return null;
   }
-}
-
-// servers/codex/state.ts
-import { join as join5, isAbsolute as isAbsolute2 } from "path";
-function identity(value) {
-  if (typeof value !== "string" || !/^[\w-]{1,128}$/.test(value))
-    throw new Error("Native Codex identity required");
-  return value;
-}
-function owner(cwd, session, thread) {
-  if (typeof cwd !== "string" || !isAbsolute2(cwd))
-    throw new Error("Absolute workspace path required");
-  return { root: rootOf(cwd), session: identity(session), thread: identity(thread) };
-}
-function file2(o) {
-  return join5(o.root, ".omca/state/codex", identity(o.session) + ".json");
-}
-function validRun(r) {
-  return isRecord(r) && typeof r.id === "string" && typeof r.title === "string" && typeof r.review === "string" && ["running", "paused", "partial", "complete"].includes(String(r.phase)) && [r.revision, r.rounds, r.stalls, r.seen].every(Number.isSafeInteger) && Array.isArray(r.tasks) && r.tasks.length > 0 && r.tasks.length <= 100 && r.tasks.every((t, i) => isRecord(t) && typeof t.title === "string" && typeof t.note === "string" && ["pending", "active", "done", "blocked"].includes(String(t.state)) && Array.isArray(t.needs) && t.needs.every((n) => Number.isInteger(n) && n > 0 && n <= i)) && Array.isArray(r.checks) && r.checks.every((c) => isRecord(c) && typeof c.command === "string" && typeof c.tree === "string" && typeof c.at === "string" && (c.elapsedMs === undefined || typeof c.elapsedMs === "number" && Number.isSafeInteger(c.elapsedMs) && c.elapsedMs >= 0) && (c.code === null || c.code === "unavailable" || Number.isInteger(c.code)));
-}
-function read(o) {
-  const bytes = readLocal(o.root, file2(o));
-  if (!bytes)
-    return { ...o, version: 1, runs: [] };
-  const data = JSON.parse(bytes.toString());
-  if (!isRecord(data) || data.version !== 1 || data.session !== o.session || data.thread !== o.thread || data.root !== o.root || !Array.isArray(data.runs) || !data.runs.every(validRun)) {
-    throw new Error("Invalid or foreign Codex run state");
-  }
-  return data;
-}
-async function mutate(o, change) {
-  const path = file2(o);
-  if (contained(path, o.root) !== path || contained(path + ".lock", o.root) !== path + ".lock")
-    throw new Error("Symlinked state");
-  await withLock(path + ".lock", () => {
-    const store = read(o);
-    change(store.runs);
-    const text = JSON.stringify(store) + `
-`;
-    if (!store.runs.every(validRun) || Buffer.byteLength(text) > 4 * 1024 * 1024)
-      throw new Error("Invalid or oversized state");
-    writeFileAtomic(path, text);
-  });
-}
-function summary(run) {
-  if (!run)
-    return "OMCA idle";
-  const done = run.tasks.filter((t) => t.state === "done").length;
-  const blocked = run.tasks.filter((t) => t.state === "blocked").length;
-  const last = run.checks.at(-1);
-  return `OMCA ${run.phase} \xB7 ${done}/${run.tasks.length} done \xB7 ${blocked} blocked \xB7 ${last ? last.code === null ? "check unresolved" : last.code === "unavailable" ? "check unavailable" : "last exit " + last.code : "unchecked"}`;
 }
 
 // servers/codex/commands.ts
@@ -606,6 +721,13 @@ function active(r) {
     throw new Error("No running OMCA work");
   return r;
 }
+function openTasks(run) {
+  return run.tasks.some((t) => t.state === "active" || t.state === "pending");
+}
+function finalTree(run) {
+  const check = run?.checks.at(-1);
+  return check?.final && check.code === 0 ? check.tree : undefined;
+}
 async function command(o, [action, arg, ...rest]) {
   if (o.session !== o.thread)
     throw new Error("Only the native coordinator owns a run");
@@ -613,11 +735,12 @@ async function command(o, [action, arg, ...rest]) {
   const current = runs.at(-1);
   if (action === "track") {
     const saved = snapshot(o);
-    if (current?.phase === "running" || !saved?.active || saved.pending || isHookDisabled(process.env.OMCA_DISABLED_HOOKS, "tracking")) {
+    const disabled = process.env.OMCA_DISABLED_HOOKS;
+    if (current?.phase === "running" || !saved?.active || saved.pending || isHookDisabled(disabled, "codex") || isHookDisabled(disabled, "tracking")) {
       throw new Error("No automatic tracking turn available");
     }
     const call = crypto.randomUUID();
-    await observe(o, {
+    const sidebar = await observe(o, {
       hook_event_name: "PostToolUse",
       tool_name: "update_plan",
       turn_id: saved.turn,
@@ -627,7 +750,7 @@ async function command(o, [action, arg, ...rest]) {
     });
     if (!snapshot(o)?.seen.includes(call))
       throw new Error("Tracking unavailable");
-    return "Checklist saved";
+    return sidebar ? "Checklist saved. " + sidebar : "Checklist saved";
   }
   if (action === "history")
     return runs.map((r) => ({ id: r.id, title: r.title, status: summary(r) }));
@@ -635,7 +758,7 @@ async function command(o, [action, arg, ...rest]) {
     const run = arg ? runs.find((r) => r.id === arg) : current;
     if (arg && !run)
       throw new Error("Unknown run");
-    const tree = run?.checks.at(-1)?.tree;
+    const tree = finalTree(run);
     return { status: summary(run), evidence: tree && tree === await stamp(o) ? "matching tree" : "historical or missing", run };
   }
   if (action === "compare") {
@@ -662,7 +785,7 @@ async function command(o, [action, arg, ...rest]) {
         throw new Error("Run changed before check");
       if (latest.checks.some((check) => check.code === null))
         throw new Error("A check is still unresolved. Wait for it or abandon an interrupted run.");
-      latest.checks.push({ command: argv.join(" "), code: null, tree: "", at: new Date().toISOString() });
+      latest.checks.push({ command: argv.join(" "), code: null, tree: "", final: !openTasks(latest), at: new Date().toISOString() });
       latest.revision++;
     });
     const before = await stamp(o);
@@ -739,13 +862,12 @@ async function command(o, [action, arg, ...rest]) {
     } else if (action === "pause")
       run.phase = "paused";
     else if (action === "finish") {
-      if (run.tasks.some((t) => t.state === "active" || t.state === "pending"))
+      if (openTasks(run))
         throw new Error("Open tasks remain");
       if (run.checks.some((entry) => entry.code === null))
         throw new Error("An unresolved check prevents completion");
-      const check = run.checks.at(-1);
-      if (!tree || check?.code !== 0 || check.tree !== tree || run.revision !== current?.revision || run.id !== current.id) {
-        throw new Error("A passing check on the current tree is required");
+      if (!tree || finalTree(run) !== tree) {
+        throw new Error("Run a passing check on the current tree after completing or blocking every task");
       }
       run.review = text(arg);
       run.phase = run.tasks.some((t) => t.state === "blocked") ? "partial" : "complete";
