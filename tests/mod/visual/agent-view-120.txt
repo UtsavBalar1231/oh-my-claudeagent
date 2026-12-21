@@ -1,11 +1,11 @@
                                                                   │                                                   ✕
- ▐▛███▛█   Claude Code v2.1.351                                   │1: Agents  2: Evidence  3: Notepad
-▝▜██████▀  Sonnet 5.5 with high effort · API Usage Billing        │──────────────────────────────────────────────────
+ ▐▛███▛█   Claude Code v2.1.354                                   │1: Agents  2: Evidence  3: Notepad
+▝▜██████▀  Sonnet 5.6 with high effort · API Usage Billing        │──────────────────────────────────────────────────
  ▝▝   ▝▝   @oh-my-claudeagent:orchestrator · ~/…/cwd              │                   explorer · Map the router cal…
                                                                   │      ▄▄▄▄         running · Ns · NN.Nk tokens ·…
-                                                                  │     ▀▀▀▀▀▀       sonnet-5-5 · high
+                                                                  │     ▀▀▀▀▀▀       sonnet-5-6 · high
 › From main                                                       │   ▀▀▀▀▀▀▀▀▀▀     3 tool calls
-❯ explorer · sonnet-5-5 · high · 77 chars · 1 line                │      ▀        ▄  started HH:MM
+❯ explorer · sonnet-5-6 · high · 77 chars · 1 line                │      ▀        ▄  started HH:MM
   Find every caller of the shared router and say which ones bypass│      ▀   ▀▀▀▀▀
   the harness.                                                    │    ▀  ▀▀  ▀
                                                                   │    ▀▀▀▀▀▀▀▀

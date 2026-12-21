@@ -1,6 +1,6 @@
                                                                   │                                                   ✕
- ▐▛███▛█   Claude Code v2.1.351                                   │1: Agents  2: Evidence  3: Notepad  Stats
-▝▜██████▀  Opus 5.5 · API Usage Billing                           │──────────────────────────────────────────────────
+ ▐▛███▛█   Claude Code v2.1.354                                   │1: Agents  2: Evidence  3: Notepad  Stats
+▝▜██████▀  Opus 5.6 · API Usage Billing                           │──────────────────────────────────────────────────
  ▝▝   ▝▝   @oh-my-claudeagent:orchestrator · ~/…/cwd              │20 delegations in 3 sessions · 1 running · 1 skip…
                                                                   │╭────────────────────────────────────────────────╮
                                                                   ││ Agents · 8 types                               │
