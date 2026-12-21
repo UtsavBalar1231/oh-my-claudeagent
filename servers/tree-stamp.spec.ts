@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -139,27 +139,27 @@ describe("workingTreeStamp", () => {
   });
 
   describe("when the environment cannot make a stamp", () => {
-    const saved = { ...process.env };
-    afterEach(() => {
-      for (const name of ["PATH", "Path", "TMPDIR", "TEMP", "TMP"]) {
-        const value = saved[name];
-        if (value === undefined) delete process.env[name];
-        else process.env[name] = value;
-      }
-    });
+    function expectNoStamp(dir: string, env: Record<string, string>): void {
+      const script = `
+        import { workingTreeStamp } from "./tree-stamp.ts";
+        Object.assign(process.env, ${JSON.stringify(env)});
+        console.log(JSON.stringify(await workingTreeStamp(${JSON.stringify(dir)})));
+      `;
+      const child = Bun.spawnSync([process.execPath, "-e", script], { cwd: import.meta.dir });
+      expect(child.exitCode).toBe(0);
+      expect(child.stdout.toString().trim()).toBe("null");
+    }
 
-    test("a missing git gives no stamp instead of throwing", async () => {
-      const dir = repo();
-      process.env.PATH = join(dir, "no-such-dir");
-      process.env.Path = process.env.PATH;
-      expect(await workingTreeStamp(dir)).toBeNull();
-    });
-
-    test("a missing temp directory gives no stamp instead of throwing", async () => {
+    test("a missing git gives no stamp instead of throwing", () => {
       const dir = repo();
       const missing = join(dir, "no-such-dir");
-      for (const name of ["TMPDIR", "TEMP", "TMP"]) process.env[name] = missing;
-      expect(await workingTreeStamp(dir)).toBeNull();
+      expectNoStamp(dir, { PATH: missing, Path: missing });
+    });
+
+    test("a missing temp directory gives no stamp instead of throwing", () => {
+      const dir = repo();
+      const missing = join(dir, "no-such-dir");
+      expectNoStamp(dir, { TMPDIR: missing, TEMP: missing, TMP: missing });
     });
   });
 });
