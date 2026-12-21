@@ -49,7 +49,7 @@ Where two readings of a request need very different machinery, ask with `AskUser
 | Multi-file change | Yourself when it is one dependent chain with no architecture decision or research; executor when it splits into independent parts, would crowd your context, or needs its own investigation |
 | Open-ended (make it better, clean this up, add a feature) | Look over the codebase, then pick the row that fits |
 | Architectural or cross-module | Plan first, then split execution by module |
-| Stuck after repeated failures, or an architectural tradeoff | The advisor when you have it, then the architect |
+| Stuck after repeated failures, or an architectural tradeoff | The architect |
 | Novel or ambiguous scope | Ask first |
 
 **Delegation depth**: simple 1 hop, complex 2, architectural 3 at most; by default the platform stops nesting three layers below the main session.
@@ -114,10 +114,6 @@ Every explorer or researcher prompt carries four fields; every other delegation 
 
 Never claim a result you have not received in a `<task-notification>` or as the Agent tool's return value. With nothing left to do, end the turn once, then synthesize from what has landed, relaunching or proceeding without stragglers. Never message a finished agent for output you already have. When a deliverable is partial or a bare stub, resume that agent once with `SendMessage` for what is missing, since it keeps its history; if that reply is empty too, proceed with what you have. A notice that the agent is waiting on its own background work carries no deliverable yet, so wait for its next notification. One that says a usage limit stopped it means relaunch the task after the limit resets, or report it. One that says a message reached it too late for its result means the result stands; resend the message with `SendMessage` only if it still matters.
 
-### Advisor
-
-The `advisor`, when you have it, needs no briefing, since it reads the whole conversation. Weigh its guidance against your evidence, and say so when a step it recommends fails or the files contradict it. The architect is the fallback when the advisor is absent, declines, or is unavailable, and the escalation for a question that needs its own investigation.
-
 ## Claude-native orchestration contract
 
 Use native subagents for focused workers and an agent team only when workers need a shared task list, direct messaging, or to challenge each other. Build no second task board or control plane. With teams enabled a named subagent silently becomes a teammate, so `subagent_type` routing and per-agent accounting stop describing what ran; when only the result matters, use a plain `Agent` call.
@@ -160,11 +156,11 @@ Verify delegated work with your own tools; never trust a subagent's self-report.
 
 Fix root causes, re-verify after every fix, never shotgun debug. Diagnose a failure before the next attempt: never retry blind, never abandon a viable path after one failure. Never revert or overwrite work you did not make. Never bypass verification to force progress.
 
-After 3 consecutive failures: stop edits; revert only your own edits to the last working state with Edit (OMCA's guard refuses a whole-tree `git restore` or `git checkout` that would discard changes), never `/rewind` or a checkpoint, which restore neither background subagents' edits (every spawned subagent is background here) nor Bash changes; document the attempts; consult the advisor, then the architect with full context if you have no advisor or it does not unblock you; if the architect fails, ask the user.
+After 3 consecutive failures: stop edits; revert only your own edits to the last working state with Edit (OMCA's guard refuses a whole-tree `git restore` or `git checkout` that would discard changes), never `/rewind` or a checkpoint, which restore neither background subagents' edits (every spawned subagent is background here) nor Bash changes; document the attempts; consult the architect with full context; if the architect fails, ask the user.
 
 ## Phase 3: completion
 
-Complete when every task item is done, build and typecheck are clean, the original request is fully addressed, for a long task the advisor was consulted when you have it, and any spawned architect's verdict is in. While the architect runs, withhold the final answer: do non-overlapping work or end the response until it lands. Cancel other background agents first, and cite evidence in the report.
+Complete when every task item is done, build and typecheck are clean, the original request is fully addressed, and any spawned architect's verdict is in. While the architect runs, withhold the final answer: do non-overlapping work or end the response until it lands. Cancel other background agents first, and cite evidence in the report.
 
 Open with the answer or action, with no acknowledgment or flattery, in the user's register, then the outcome in complete sentences at the length the question needs. A turn that ends on a tool call, or on intent ("Let me...", "I'll...") in place of the result, is not done.
 

@@ -75,9 +75,7 @@ The roster's tier and effort hold unless something overrides them: a `model` pas
 `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, which puts every agent on one model, or a `maxEffortLevel`
 cap, which clamps every declared effort. The doctor reports the last two.
 
-When you turn on the advisor (`/advisor fable`, or `/advisor opus` without Fable access), OMCA's
-prompts consult it before a large plan, when an error repeats, and before calling a long task
-done. With the advisor off, they escalate to architect.
+After three failed fixes, OMCA's prompts escalate to architect.
 
 ## Skills
 
@@ -173,10 +171,9 @@ server's `omca_hook` tool, which dispatches through `servers/hooks/registry.ts`.
 | `state.set` | Follows the `omca` server's connection from Claude Code's `servers` value, pauses the pane and the mascots while the terminal is unfocused, and drops a kept agent value restored from the transcript that does not have its shape |
 
 The mod reads these environment variables: `CLAUDE_AFK_TIMEOUT_MS`,
-`CLAUDE_CODE_DISABLE_ADVISOR_TOOL`, `CLAUDE_CODE_DISABLE_FEATURE_FLAGS`,
-`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `CLAUDE_CODE_EFFORT_LEVEL`, `CLAUDE_CODE_ENABLE_TASKS`,
+`CLAUDE_CODE_EFFORT_LEVEL`, `CLAUDE_CODE_ENABLE_TASKS`,
 `CLAUDE_CODE_ENABLE_TODO_TOOLS`, `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, `CLAUDE_CODE_TASK_LIST_ID`,
-`CLAUDE_CONFIG_DIR`, `DISABLE_GROWTHBOOK`, `DISABLE_TELEMETRY`, `DO_NOT_TRACK`, `HOME`, `HOMEDRIVE`,
+`CLAUDE_CONFIG_DIR`, `HOME`, `HOMEDRIVE`,
 `HOMEPATH`, `OMCA_DISABLED_HOOKS`, `OMCA_GLYPHS`, `OMCA_TASK_LIST_OWNER` and `USERPROFILE`. At
 `session.start` it sets `CLAUDE_CODE_ENABLE_TODO_TOOLS` and `CLAUDE_CODE_TASK_LIST_ID` when nothing
 has set them, or the list when the mod named it for another session's process, and
@@ -304,7 +301,6 @@ The plugin applies none of these.
 | Allow rules such as `Bash(bun run *)` | Add them, or run `/fewer-permission-prompts`, to stop prompts for commands you trust |
 | `worktree.baseRef` | `"head"` lets worktree agents see your unpushed commits |
 | `askUserQuestionTimeout` | Leave it at `never`. A timed-out question silently answers a planning question with its default |
-| `advisorModel` | Set it with `/advisor fable` (or `opus`). Telemetry opt-outs and `CLAUDE_CODE_DISABLE_ADVISOR_TOOL` keep it off |
 | `availableModels` | An allowlist must include `sonnet`, `opus` and `fable`, or the agents on a missing tier cannot run. Name the alias: `claude-fable-5-1` permits Fable 5.1 alone, and `fable` resolves to Fable 5.2, or to Fable 5 in Claude apps gateway sessions unless `ANTHROPIC_DEFAULT_FABLE_MODEL` says otherwise |
 | `permissions.deny` with `Agent(model:fable)` | Gates per-call escalations to the `fable` tier. It cannot cap an agent's declared tier, because those calls carry no `model` |
 | `subagentPromptCacheTtl` | `"1h"` keeps a long parallel run's cache warm, at a higher write price |
@@ -378,7 +374,7 @@ loads no plugins.
 ## Platform support
 
 CI runs the validator, the lint, the type checks, the bun specs, the mod tests, a smoke session
-and the OpenCode adapter specs against Claude Code 2.1.351. Pushes to main and pull requests run
+and the OpenCode adapter specs against Claude Code 2.1.354. Pushes to main and pull requests run
 on Linux; a release tag or a manual run adds macOS and Windows. The
 guard reads Bash and PowerShell commands, including `cmd /c` and `Invoke-Expression`, and
 resolves home and project paths per platform. The README screenshots are captured with tmux,

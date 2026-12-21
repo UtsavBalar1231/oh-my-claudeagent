@@ -9,7 +9,7 @@ const NOW = 1_786_000_000_000;
 const HOOKS = join(import.meta.dir, "..", "..", "hooks", "hooks.json");
 const MINUTE = 60_000;
 const BREAKER_TAIL =
-  "The count covers every failure of the tool, related or not. If these are repeated attempts at one fix, stop repeating it: change the approach, or ask for a diagnosis, from the advisor tool when you have it and from architect when you do not.";
+  "The count covers every failure of the tool, related or not. If these are repeated attempts at one fix, stop repeating it: change the approach, or get a diagnosis from architect. Without the Agent tool, stop and report the attempts to the session that delegated to you.";
 const breaker = (attempts: string): string => `This tool has failed 3+ times, each failure within five minutes of the last. Attempts: ${attempts}. ${BREAKER_TAIL}`;
 
 const NOT_FOUND_EDIT = "The old_string was not found in the file. The file may have changed. Re-read the file to get current contents before editing.";

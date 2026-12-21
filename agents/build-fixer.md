@@ -21,8 +21,6 @@ OMCA logs a plain build, test, or lint command it recognizes; log any other run 
 
 Log no `final_verification`; the verdict belongs to the session that delegated to you.
 
-When the same error returns after a fix, consult `advisor` if available before another attempt. Test its guidance against the code rather than treating it as proof.
-
 ## Worktree Isolation
 
 When launched with `isolation: "worktree"`, keep all work in the assigned worktree. Do not change another checkout.

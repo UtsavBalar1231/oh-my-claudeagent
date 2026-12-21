@@ -14,12 +14,6 @@ type DoctorEnv = Readonly<{
   CLAUDE_CODE_SUBAGENT_MODEL_FORCE?: string | undefined;
   CLAUDE_CODE_ENABLE_TODO_TOOLS?: string | undefined;
   CLAUDE_CODE_ENABLE_TASKS?: string | undefined;
-  CLAUDE_CODE_DISABLE_ADVISOR_TOOL?: string | undefined;
-  DISABLE_TELEMETRY?: string | undefined;
-  DO_NOT_TRACK?: string | undefined;
-  CLAUDE_CODE_DISABLE_FEATURE_FLAGS?: string | undefined;
-  DISABLE_GROWTHBOOK?: string | undefined;
-  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC?: string | undefined;
   OMCA_GLYPHS?: string | undefined;
   CLAUDE_CODE_EFFORT_LEVEL?: string | undefined;
   CLAUDE_AFK_TIMEOUT_MS?: string | undefined;
@@ -299,25 +293,6 @@ function mainAgentCheck(settings: Inputs["settings"]): Check {
   );
 }
 
-function advisorCheck(settings: Inputs["settings"], env: DoctorEnv): Check {
-  const blockers: readonly (readonly [string, boolean])[] = [
-    ["CLAUDE_CODE_DISABLE_ADVISOR_TOOL", isOn(env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL)],
-    ["DISABLE_TELEMETRY", env.DISABLE_TELEMETRY !== undefined],
-    ["DO_NOT_TRACK", env.DO_NOT_TRACK?.trim() === "1"],
-    ["CLAUDE_CODE_DISABLE_FEATURE_FLAGS", isOn(env.CLAUDE_CODE_DISABLE_FEATURE_FLAGS)],
-    ["DISABLE_GROWTHBOOK", isOn(env.DISABLE_GROWTHBOOK)],
-    ["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", isOn(env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC)],
-  ];
-  const blocker = blockers.find(([, isSet]) => isSet)?.[0];
-  if (blocker !== undefined) {
-    return check("advisor", "Advisor", "warn", `${blocker} keeps the advisor off, so OMCA consults the architect instead`);
-  }
-  const model = settings["advisorModel"];
-  return typeof model === "string" && model !== ""
-    ? check("advisor", "Advisor", "ok", `advisorModel ${model}, and nothing here keeps it off`)
-    : check("advisor", "Advisor", "info", "No advisorModel; /advisor fable turns the advisor on", { prompt: "/advisor fable" });
-}
-
 function statusLineCheck(settings: Inputs["settings"], userSettings: string | null): Check {
   const statusLine = settings["statusLine"];
   if (!isRecord(statusLine)) {
@@ -375,7 +350,6 @@ export function doctorChecks(inputs: Inputs): Check[] {
     ...installsCheck(inputs.settings),
     outputStyleCheck(inputs.settings, inputs.isStyleForced),
     mainAgentCheck(inputs.settings),
-    advisorCheck(inputs.settings, inputs.env),
     ...questionsCheck(inputs.env, inputs.settings, inputs.questionTimeout),
     statusLineCheck(inputs.settings, inputs.userSettings),
     ...migrationCheck(inputs),

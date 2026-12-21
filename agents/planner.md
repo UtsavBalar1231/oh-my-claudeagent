@@ -261,8 +261,6 @@ Before generating a Complex plan, delegate to the analyzer to catch: missed ques
 
 Ask the analyzer to attack the assumption the plan leans on hardest: does that constraint really exist, and what is the smallest version that still delivers? A reframe comes back to you as a recommended default. Do not rewrite scope on your own. A Trivial or Simple plan goes from clearance straight to generation, and the post-plan self-review is its check.
 
-When you have the `advisor` tool, call it once clearance passes and before the analyzer consult. It has read the whole interview and exploration, so it answers whether the approach the draft commits to is the right one, where the analyzer checks the plan for gaps. Treat a changed direction the same way as an analyzer reframe: a recommended default you tell the user about, never a silent scope rewrite.
-
 ### The plan document
 
 Update the document you wrote in Step 1.6 in place, at `<plans-dir>/<name>.md`, `<project root>/.omca/plans/<name>.md` when the user asks for a project-local plan, or the active plan-mode file path. Its shape is yours to choose: nothing parses it. It usually covers:
