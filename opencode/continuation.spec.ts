@@ -74,7 +74,7 @@ test("an armed coordinator session with open tasks gets one continuation naming 
     description: "OMCA continues work: 2 open, next #2",
     metadata: { source: CONTINUATION_SOURCE, run: "work" },
   }])
-  expect(f.state.admitted[0]?.text).toStartWith('[OMCA CONTINUATION] Run "work" was approved with /omca-start-work and still has 2 open tasks; the next is #2 Task 2.')
+  expect(f.state.admitted[0]?.text).toStartWith('[OMCA CONTINUATION] Run "work" still has 2 open tasks; the next is #2 Task 2.')
   expect(f.state.changed).toEqual(["ses"])
   expect(await f.continuation.status("ses")).toEqual({ state: "on", reason: "" })
 })

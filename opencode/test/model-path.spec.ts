@@ -297,7 +297,7 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     await run("task-create", "omca")
     const nudges = requests().slice(start).filter((request) => lastText(request).startsWith("[OMCA CONTINUATION]"))
     verify(nudges.length === MAX_STALLS, `continuation: expected ${MAX_STALLS} continuations before the stall budget, saw ${nudges.length}`)
-    verify(nudges.every((request) => lastText(request).includes("was approved with /omca-start-work")), "continuation: the continuation does not state its authority")
+    verify(nudges.every((request) => lastText(request).includes("still has") && !lastText(request).includes("was approved with")), "continuation: the continuation must describe open work without inventing approval")
     verify(nudges.every((request) => toolNames(request).includes("question")), "continuation: the coordinator is not offered the question tool the continuation names")
   }, SLOW)
 

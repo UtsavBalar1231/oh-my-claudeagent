@@ -114,3 +114,9 @@ under `servers/hooks/`. Every file is TypeScript on bun.
 - A spec or script that spawns a process passes `env` explicitly.
 - A script that runs on a contributor's machine uses `node:fs` and `Bun.spawn` argv, so it runs
   on Linux, macOS and Windows. The justfile recipes run in bash (Git Bash on Windows).
+
+## Codex packaging
+
+`build-codex.ts` assembles the native marketplace from explicit entrypoints and skill
+sources. `qa/codex-smoke.ts` uses a temporary CODEX_HOME and a loopback mock.
+Keep the plugin root separate from the workspace used for tasks and evidence.

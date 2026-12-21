@@ -133,3 +133,8 @@ test("final: true on the final task, and any final key on another task, pass", a
   expect(isDenied(await update({ taskId: "2", metadata: { final: true } }))).toBe(false);
   expect(isDenied(await update({ taskId: "1", metadata: { final: null } }))).toBe(false);
 });
+
+test("protects final identity and denies promotion at completion", async () => {
+  for (const run of [null, "other"]) expect(isDenied(await update({ taskId: "2", metadata: { run } }))).toBe(true);
+  expect(isDenied(await update({ taskId: "1", metadata: { final: true }, status: "completed" }))).toBe(true);
+});

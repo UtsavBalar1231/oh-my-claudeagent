@@ -54,6 +54,11 @@ const json = (path: string) => JSON.parse(readFileSync(join(root, path), "utf8")
 
 const PACKAGED = [".claude-plugin/marketplace.json", ".claude-plugin/plugin.json", "README.md", "agents/a.md"];
 
+const hook = (name: string, script: string) => {
+  write(`.git/hooks/${name}`, `#!/bin/sh\n${script}\n`);
+  chmodSync(join(root, ".git/hooks", name), 0o755);
+};
+
 beforeEach(() => {
   scratch = mkdtempSync(join(tmpdir(), "omca-release-spec-"));
   root = join(scratch, "repo");
@@ -159,10 +164,6 @@ describe("release", () => {
 });
 
 describe("a failed release", () => {
-  const hook = (name: string, script: string) => {
-    write(`.git/hooks/${name}`, `#!/bin/sh\n${script}\n`);
-    chmodSync(join(root, ".git/hooks", name), 0o755);
-  };
   const manifests = () => [".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "package.json"].map((path) => readFileSync(join(root, path), "utf8"));
 
   test("a pre-commit hook that rejects the bump leaves the tree, HEAD and tags as they were", () => {
@@ -345,4 +346,42 @@ describe("main", () => {
     expect(main([], root).stderr).toContain("Missing <version>");
     expect(main(["3.0.0-rc.1", "extra"], root).stderr).toContain("Unexpected argument: extra");
   });
+});
+
+function codexFixture(): void {
+  write("scripts/build-codex.ts", `
+    import { mkdirSync, writeFileSync } from "node:fs";
+    const out = process.argv[2] + "/plugins/oh-my-codex-agent";
+    mkdirSync(out, { recursive: true });
+    writeFileSync(out + "/plugin.json", JSON.stringify({ name: "oh-my-codex-agent", version: (await Bun.file("package.json").json()).version }));
+  `);
+  git("add", "scripts/build-codex.ts");
+  git("commit", "-qm", "add native build");
+  publish();
+}
+
+test("the Codex package has independent ancestry, tag and pinned marketplace", () => {
+  codexFixture();
+  const first = main(["3.0.0-rc.1"], root);
+  expect(first.stderr).toBe("");
+  expect(first.stdout).toContain(" codex-plugin codex-plugin-v3.0.0-rc.1");
+  const sha = git("rev-parse", "codex-plugin");
+  expect(git("rev-parse", "codex-plugin-v3.0.0-rc.1")).toBe(sha);
+  expect(git("ls-tree", "--name-only", "codex-plugin")).toBe("plugin.json");
+  expect(json(".agents/plugins/marketplace.json").plugins[0].source.sha).toBe(sha);
+  addChangelog("3.0.0-rc.2");
+  expect(main(["3.0.0-rc.2"], root).stderr).toBe("");
+  expect(git("rev-parse", "codex-plugin^")).toBe(sha);
+  expect(git("status", "--porcelain")).toBe("");
+});
+
+test("a rejected stamp rolls back both package branches, tags and the new marketplace", () => {
+  codexFixture();
+  const head = git("rev-parse", "HEAD");
+  hook("commit-msg", 'grep -q stamp "$1" && exit 1\nexit 0');
+  expect(main(["3.0.0-rc.1"], root).stderr).toContain("restored the tree");
+  expect(git("rev-parse", "HEAD")).toBe(head);
+  expect(git("branch", "--list", "*plugin")).toBe("");
+  expect(git("tag", "--list")).toBe("");
+  expect(git("status", "--porcelain")).toBe("");
 });

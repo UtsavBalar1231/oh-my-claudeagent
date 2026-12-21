@@ -163,3 +163,16 @@ describe("workingTreeStamp", () => {
     });
   });
 });
+
+test("a verdict cannot invalidate itself through runtime writes in a project without ignore rules", async () => {
+  const root = repo();
+  const before = await workingTreeStamp(root);
+  expect(before).toBeTruthy();
+  for (const dir of ["state", "evidence"]) {
+    mkdirSync(join(root, ".omca", dir), { recursive: true });
+    writeFileSync(join(root, ".omca", dir, "runtime.json"), "{}");
+  }
+  expect(await workingTreeStamp(root)).toBe(before);
+  writeFileSync(join(root, ".omca", "plan.md"), "new scope");
+  expect(await workingTreeStamp(root)).not.toBe(before);
+});

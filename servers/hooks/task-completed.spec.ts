@@ -139,6 +139,12 @@ describe("a run's final task", () => {
     writeLedger(ledgerPath(root), JSON.stringify({ entries }), NOW_S);
   }
 
+  test("a later failure supersedes an earlier pass", async () => {
+    const { root, sessionId } = listed();
+    withEntries(root, verdict(sessionId), verdict(sessionId, { exit_code: 1 }));
+    expect(await closing(root, sessionId)).toEqual(FINAL_BLOCK);
+  });
+
   test("the final task cannot close without its evidence, and the reason names the exact call", async () => {
     const { root, sessionId } = listed();
     expect(await closing(root, sessionId)).toEqual(FINAL_BLOCK);

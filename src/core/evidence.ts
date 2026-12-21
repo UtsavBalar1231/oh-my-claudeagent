@@ -107,6 +107,16 @@ export function treeMovedSince(entries: readonly Evidence[], entry: Evidence): b
   return entries.slice(entries.lastIndexOf(entry) + 1).some((later) => later.tree !== "" && later.tree !== entry.tree);
 }
 
+/** Ledger order breaks ties between verdicts recorded at the same instant. */
+export function passingVerdict(entries: readonly Evidence[], ref: TaskRef): Evidence | undefined {
+  const latest = entries.findLast((entry) => namesTask(entry, ref));
+  if (!latest || latest.exitCode !== 0 || treeMovedSince(entries, latest)) return undefined;
+  const failed = entries.slice(entries.lastIndexOf(latest) + 1).some((entry) =>
+    entry.exitCode !== 0 && (entry.taskId === "" || (entry.taskId === ref.id &&
+      (!entry.run || entry.run === ref.run) && (!entry.taskList || entry.taskList === ref.list))));
+  return failed ? undefined : latest;
+}
+
 export type Latest = { type: EvidenceType; isPassing: boolean };
 
 /**
