@@ -1,4 +1,6 @@
-import { describe, snapshot } from "./activity.ts";
+import { describe } from "./activity.ts";
+import { snapshot, taskView } from "./progress.ts";
+import { sidebarPath } from "./sidebar.ts";
 import { isAbsolute } from "node:path";
 import { realpathSync } from "node:fs";
 import { createDispatcher, INVALID_PARAMS, RpcError } from "../jsonrpc.ts";
@@ -14,7 +16,10 @@ function status(meta: unknown, root: unknown) {
   const o = { root: realpathSync.native(root), session: meta.sessionId, thread: meta.sessionId };
   const run = read(o).runs.at(-1);
   const saved = snapshot(o);
-  return [progress(run), describe(run?.phase === "running" && saved ? { ...saved, steps: [] } : saved)].filter(Boolean).join("\n");
+  const { managed } = taskView(run, saved);
+  const path = saved && sidebarPath(o);
+  return [progress(run), describe(managed && saved ? { ...saved, steps: [] } : saved),
+    path && "Task sidebar file · " + JSON.stringify(path)].filter(Boolean).join("\n");
 }
 
 const dispatch = createDispatcher({

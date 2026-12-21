@@ -1,3 +1,4 @@
+import { refreshManaged } from "./sidebar.ts";
 import { join, isAbsolute } from "node:path";
 import { withLock, writeFileAtomic } from "../io.ts";
 import { contained, readLocal, rootOf } from "../local-state.ts";
@@ -5,7 +6,7 @@ import { isRecord } from "../../src/core/tool-input.ts";
 
 export type Owner = { root: string; session: string; thread: string };
 export type Task = { title: string; needs: number[]; state: "pending" | "active" | "done" | "blocked"; note: string };
-export type Check = { command: string; code: number | null | "unavailable"; tree: string; at: string; elapsedMs?: number };
+export type Check = { command: string; code: number | null | "unavailable"; tree: string; at: string; final?: boolean; elapsedMs?: number };
 export type Run = {
   id: string; title: string; tasks: Task[]; phase: "running" | "paused" | "partial" | "complete";
   revision: number; rounds: number; stalls: number; seen: number; checks: Check[]; review: string;
@@ -36,6 +37,7 @@ function validRun(r: unknown): r is Run {
       Array.isArray(t.needs) && t.needs.every((n) => Number.isInteger(n) && n > 0 && n <= i)) &&
     Array.isArray(r.checks) && r.checks.every((c) => isRecord(c) && typeof c.command === "string" &&
       typeof c.tree === "string" && typeof c.at === "string" &&
+      (c.final === undefined || typeof c.final === "boolean") &&
       (c.elapsedMs === undefined || (typeof c.elapsedMs === "number" && Number.isSafeInteger(c.elapsedMs) && c.elapsedMs >= 0)) && (c.code === null || c.code === "unavailable" || Number.isInteger(c.code)));
 }
 
@@ -53,12 +55,14 @@ export function read(o: Owner): Store {
 export async function mutate(o: Owner, change: (runs: Run[]) => void): Promise<void> {
   const path = file(o);
   if (contained(path, o.root) !== path || contained(path + ".lock", o.root) !== path + ".lock") throw new Error("Symlinked state");
-  await withLock(path + ".lock", () => {
+  await withLock(path + ".lock", async () => {
     const store = read(o);
     change(store.runs);
     const text = JSON.stringify(store) + "\n";
     if (!store.runs.every(validRun) || Buffer.byteLength(text) > 4 * 1024 * 1024) throw new Error("Invalid or oversized state");
     writeFileAtomic(path, text);
+    const run = store.runs.at(-1);
+    if (run) await refreshManaged(o, run).catch(() => {});
   });
 }
 

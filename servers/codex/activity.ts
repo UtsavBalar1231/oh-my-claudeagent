@@ -1,43 +1,12 @@
-import { createHash } from "node:crypto";
-import { mkdirSync, realpathSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
-import { withLock, writeFileAtomic } from "../io.ts";
-import { contained, readLocal } from "../local-state.ts";
+import { mkdirSync } from "node:fs";
 import { isRecord } from "../../src/core/tool-input.ts";
-import type { Owner } from "./state.ts";
+import { withLock } from "../io.ts";
+import { contained } from "../local-state.ts";
+import { dir, file, safe, save, snapshot, type Snapshot } from "./progress.ts";
+import { publish } from "./sidebar.ts";
+import { read, type Owner } from "./state.ts";
 
-type Step = { id: number; title: string; state: "pending" | "active" | "done" | "blocked"; needs: number[] };
-type Snapshot = {
-  version: 1; revision: number; turn: string; active: boolean; updated: number; steps: Step[];
-  agents: { id: string; role: string; active: boolean }[];
-  seen: string[]; failure?: number; previousFailure?: number; pending?: string; editing?: boolean;
-};
-const key = (s: string) => createHash("sha256").update(s).digest("hex");
-const safe = (s: unknown) => typeof s === "string" && /^[\w.:-]{1,128}$/.test(s) ? s : "";
-// Stdio MCP may omit CODEX_HOME. Installed hooks and the provider share the same plugin cache.
-function dir() {
-  const cache = resolve(import.meta.dir, "../../../..");
-  const installed = basename(cache) === "cache" && basename(dirname(cache)) === "plugins";
-  const home = installed ? dirname(dirname(cache)) : process.env.CODEX_HOME || join(homedir(), ".codex");
-  return join(realpathSync.native(home), "omca", "progress");
-}
-function file(o: Owner) {
-  return join(dir(), key(JSON.stringify([o.root, o.session, o.thread])) + ".json");
-}
-
-export function snapshot(o: Owner): Snapshot | undefined {
-  try {
-    const bytes = readLocal(dir(), file(o), 256 * 1024);
-    if (!bytes) return;
-    const s: Snapshot = JSON.parse(bytes.toString());
-    if (s.version !== 1 || !Number.isSafeInteger(s.revision) || !Array.isArray(s.steps) || s.steps.length > 100 ||
-      !s.steps.every((t) => typeof t.title === "string" && Number.isSafeInteger(t.id) && Array.isArray(t.needs) &&
-        t.needs.every(Number.isSafeInteger) && ["pending", "active", "done", "blocked"].includes(t.state)) ||
-      !Array.isArray(s.agents) || !s.agents.every((a) => safe(a.id) && safe(a.role)) || !Array.isArray(s.seen)) return;
-    return s;
-  } catch { return; }
-}
+type Step = Snapshot["steps"][number];
 
 export function checklist(plan: unknown, previous: Step[] = []): Step[] {
   if (!Array.isArray(plan) || !plan.length || plan.length > 100) throw new Error("Expected 1 to 100 steps");
@@ -112,7 +81,9 @@ export async function observe(o: Owner, input: Record<string, unknown>) {
         s.pending = call;
       } else {
         if (s.pending && s.pending !== call) return;
-        s.steps = checklist(input.tool_input.plan, s.editing || s.seen.some((id) => !id.startsWith("stop:")) ? s.steps : []);
+        const first = !s.seen.some((id) => !id.startsWith("stop:"));
+        if (first) delete s.managedId;
+        s.steps = checklist(input.tool_input.plan, s.editing || !first ? s.steps : []);
         s.seen = [...s.seen.slice(-99), call];
         if (s.pending) s.pending = "closed";
       }
@@ -126,7 +97,16 @@ export async function observe(o: Owner, input: Record<string, unknown>) {
     }
     s.revision++;
     s.updated = Date.now();
-    const json = JSON.stringify(s);
-    if (Buffer.byteLength(json) <= 256 * 1024) writeFileAtomic(path, json);
+    const run = event === "PreToolUse" ? undefined : read(o).runs.at(-1);
+    if (run?.phase === "running") s.managedId = run.id;
+    save(o, s);
+    if (event === "PreToolUse") return;
+    const accepted = plan && event === "PostToolUse";
+    try {
+      return publish(o, s, run, accepted);
+    } catch {
+      // The checklist is committed even if the optional preview is unavailable.
+      return;
+    }
   }, 400);
 }

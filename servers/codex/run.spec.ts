@@ -61,6 +61,7 @@ test("a newer failure or an edit invalidates the check, blocked work remains par
   writeFileSync(file, "process.exit(1);");
   await expect(run("finish", "stale")).rejects.toThrow("passing");
   await expect(run("check", "bun")).rejects.toThrow("exited");
+  expect(await run("status")).toMatchObject({ evidence: "historical or missing" });
   writeFileSync(file, passingTest);
   await expect(run("finish", "old")).rejects.toThrow("passing");
   await run("check", "bun");
@@ -253,7 +254,8 @@ test("stock checklist drives the work footer without arming continuation", async
     const homeLink = join(o.root, "codex-home");
     if (process.platform !== "win32") symlinkSync(scratch, homeLink);
     process.env.CODEX_HOME = process.platform === "win32" ? scratch : homeLink;
-    const { snapshot, describe, checklist } = await import("./activity.ts");
+    const { snapshot } = await import("./progress.ts");
+    const { describe, checklist } = await import("./activity.ts");
     const { footer } = await import("./footer.ts");
     const display = () => JSON.stringify(footer({ "com.openai/codex-statusline-state": {
       app: { ui_extensions_version: 1 }, thread: { id: o.thread, workspace: { cwd: o.root }, model: { display_name: "fixture" } },
@@ -299,4 +301,20 @@ test("stock checklist drives the work footer without arming continuation", async
     else process.env.CODEX_HOME = home;
     rmSync(scratch, { recursive: true, force: true });
   }
+});
+
+test("only a passing check after task resolution can finish the run", async () => {
+  writeFileSync(join(o.root, "fixture.test.ts"), passingTest);
+  await run("start", "demo", "one", "two");
+  await run("check", "bun");
+  await run("begin", "1");
+  await run("done", "1", "verified");
+  await run("block", "2", "missing input");
+  await expect(run("finish", "too early")).rejects.toThrow("passing check");
+  expect(await run("status")).toMatchObject({ evidence: "historical or missing" });
+  await run("check", "bun");
+  expect(await run("status")).toMatchObject({ evidence: "matching tree" });
+  await run("finish", "reviewed");
+  expect(await run("handoff")).toMatchObject({ evidence: "matching tree" });
+  expect(current()?.phase).toBe("partial");
 });
