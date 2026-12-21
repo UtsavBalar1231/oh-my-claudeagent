@@ -10,7 +10,8 @@ oh-my-claudeagent (OMCA) runs planned work in Claude Code and OpenCode. A planne
 a run of steps, specialist agents carry them out, and the checks behind each step are logged.
 
 [Oh-My-Codex-Agent](docs/codex.md) is the native Codex adapter. It has a separate
-install, a read-only MCP status tool and an optional terminal footer.
+install, a read-only MCP status tool and an optional terminal footer. See the
+[task sidebar guide](docs/codex.md#task-sidebar) for live checklist previews.
 
 <img src=".github/assets/omca-loop.webp" width="800" alt="OMCA demo">
 

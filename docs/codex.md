@@ -6,6 +6,33 @@ stamps, locks and bounded file reads with the other adapters. It requires Bun an
 Git on the machine executing the commands. The CLI qualification target is Codex
 0.178.0. Desktop and remote execution need separate qualification.
 
+## Install the published plugin
+
+Use one marketplace per installation. If you already use `omca-local`, disable
+that copy before enabling the published plugin.
+
+```sh
+codex plugin marketplace add UtsavBalar1231/oh-my-claudeagent
+codex plugin add oh-my-codex-agent@omca
+codex plugin list -m omca
+codex mcp list
+```
+
+Check that the plugin and `omca_codex` are enabled. Start a new session.
+After an update, use `/hooks` to review changed OMCA commands. Without hook
+trust, skills and MCP remain available but automatic tracking, shell checks
+and continuation are inactive.
+
+Use the skill picker to select setup, plan, start-work, review or handoff from
+oh-my-codex-agent. The installer leaves user agent definitions alone. The two
+role templates are optional. In the CLI, open `/statusline`, choose a provider,
+then select **OMCA progress**. Switch back to **Default status line** to disable
+it. Without a custom footer, ask for the OMCA status tool with the checkout root.
+
+The marketplace installs the published version. To try the task sidebar
+and selected footer fields on this branch before release, use an isolated
+build with Codex CLI 0.179.0.
+
 ## Try it in isolation
 
 From the development checkout run `bun install --frozen-lockfile` and
@@ -25,14 +52,6 @@ codex plugin list
 codex mcp list
 codex
 ```
-
-Review hooks in the native trust prompt. Without trust the skills and MCP
-tool remain usable, but shell checks and automatic continuation are inactive.
-Use the skill picker to select setup, plan, start-work, review or handoff from
-oh-my-codex-agent. The installer leaves user agent definitions alone. The two
-role templates are optional. In the CLI, open `/statusline`, choose a provider,
-then select **OMCA progress**. Switch back to **Default status line** to disable
-it. Without a custom footer, ask for the OMCA status tool with the checkout root.
 
 ## Terminal display
 
@@ -143,9 +162,10 @@ codex --no-daemon
 ```
 
 If you have an older Codex compatibility plugin, disable its Codex entry before
-using the replacement. Review only the OMCA commands in `/hooks`. A shared
-daemon may retain an earlier inventory. A fresh standalone CLI lets you test
-without interrupting existing sessions.
+using the replacement. Review only the OMCA commands in `/hooks`. If the plugin
+list differs between sessions, compare `codex --version` with
+`codex app-server daemon version`. Test with `codex --no-daemon` before
+using `/daemon` to update an older service. Updating can interrupt work.
 
 ## Prompt routing
 
@@ -165,9 +185,10 @@ handling intact.
 ## Chat presentation
 
 The startup hook asks for short result-first updates, grouped tool findings,
-and evidence with file locations. The MCP tool reports up to five task numbers
-per active or blocked group and the next ready task. It omits private task
-text. The client controls message layout and tool cards. Set
+and evidence with file locations. For a managed run, the MCP tool reports up to five
+task numbers per active or blocked group and the next ready task. Automatic
+checklists include titles. Evidence notes stay in the run ledger.
+The client controls message layout and tool cards. Set
 `OMCA_DISABLED_HOOKS=chat` to omit startup formatting guidance.
 
 ## Run lifecycle
