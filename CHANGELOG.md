@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.10.2] - 2026-12-21
+
+### Added
+
+- **Codex task sidebar:** OMCA asks to open a checklist once per checkout and thread for
+  multi-step work. Focus the sidebar and press `Enter` on **Snapshot** for live updates in
+  Codex CLI 0.179.0. Hiding the pane keeps it hidden as tasks change. See the
+  [sidebar guide](https://github.com/UtsavBalar1231/oh-my-claudeagent/blob/v4.10.2/docs/codex.md).
+
+### Changed
+
+- **Codex status line:** task progress appears above your selected fields. Permissions,
+  context and usage limits stay visible during work. Selecting `pull-request-number` lets
+  the footer use the GitHub CLI to look up the current branch's pull request.
+
+### Fixed
+
+- **Codex verification:** a managed run requires a passing check on the current tree after
+  every task is complete or blocked. Earlier checks remain in the history. Run a fresh check
+  before finishing an older run.
+- **Codex tracking:** invalid progress records no longer hide selected status fields.
+  Disabling Codex hooks also stops fallback tracking.
+
 ## [4.10.1] - 2026-12-21
 
 ### Added
@@ -3969,6 +3992,7 @@ for multi-agent orchestration.
 - Shellcheck fixes applied across all hook scripts
 - Ruff fixes applied to Python MCP servers
 
+[4.10.2]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.10.1...v4.10.2
 [4.10.1]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.10.0...v4.10.1
 [4.10.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.9.0...v4.10.0
 [4.9.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.8.0...v4.9.0
