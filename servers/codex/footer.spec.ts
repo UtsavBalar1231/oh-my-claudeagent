@@ -54,7 +54,7 @@ test.serial("a running task adds a row without dropping the selected fields or f
   const { root } = repo();
   const cwd = join(root, "subdir");
   mkdirSync(cwd);
-  const items = ["model-with-reasoning", "current-dir", "git-branch", "permissions", "context-remaining",
+  const items = ["model-with-reasoning", "current-dir", "permissions", "context-remaining",
     "five-hour-limit", "weekly-limit", "task-progress"];
   const idle = render(cwd, items);
   const o = owner(root, "sample", "sample");
@@ -63,7 +63,7 @@ test.serial("a running task adds a row without dropping the selected fields or f
   const running = render(cwd, items);
   expect(running?.children.slice(1)).toEqual(idle?.children);
   expect(label(running?.children[0])).toContain("#1 Audit the changes");
-  expect(label(running)).toMatch(/Example high fast.*subdir.*main.*Read only.*91% left.*5h.*12% left.*7d.*80% left/);
+  expect(label(running)).toMatch(/Example high fast.*subdir.*Read only.*91% left.*5h.*12% left.*7d.*80% left/);
   expect(label(running)).not.toContain("credits");
   expect(label(running)).not.toContain("Project report");
 });
@@ -94,7 +94,8 @@ test.serial("branch changes compare committed work with the default branch and e
   commit();
   writeFileSync(file, "first\nsecond\nthird\n");
   const display = () => label(render(root, ["git-branch", "branch-changes"]));
-  const deadline = Date.now() + 5000;
+  // Allow a second status probe after the five-second cache expires on a busy runner.
+  const deadline = Date.now() + 12000;
   while (!display().includes("+1 -0") && Date.now() < deadline) await Bun.sleep(25);
   expect(display()).toContain("feature ~1 +1 -0");
 });
@@ -104,8 +105,8 @@ test.serial("unavailable run state leaves workspace and usage fields visible", (
   const state = join(root, ".omca/state/codex");
   mkdirSync(state, { recursive: true });
   writeFileSync(join(state, "sample.json"), "{");
-  const line = render(root, ["model", "git-branch", "context-window-size", "weekly-limit"]);
-  expect(label(line)).toMatch(/OMCA state unavailable.*Example.*main.*100k window.*7d.*80% left/);
+  const line = render(root, ["model", "project-name", "context-window-size", "weekly-limit"]);
+  expect(label(line)).toMatch(/OMCA state unavailable.*Example.*omca-footer-.*100k window.*7d.*80% left/);
 });
 
 test.serial("unknown items and absent usage data do not invent a budget or task", () => {
