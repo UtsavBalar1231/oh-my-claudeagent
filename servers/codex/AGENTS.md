@@ -13,3 +13,7 @@ and exclude that store from the verification stamp.
 `activity.ts` mirrors native checklist and agent events in per-thread snapshots
 outside the checkout. Automatic tracking never arms continuation or changes
 managed runs. Keep the stock CLI and desktop app unchanged.
+
+`footer.ts` renders the client's selected status line items under the work row.
+`footer-git.ts` caches checkout metadata. Keep optional Git and GitHub lookups
+scoped to selected items and off the render path.

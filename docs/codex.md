@@ -36,19 +36,42 @@ it. Without a custom footer, ask for the OMCA status tool with the checkout root
 
 ## Terminal display
 
-Leave `tui.max_conversation_width` unset to use the available width. An open
-sidebar reserves its own space through `tui.sidebar_width_percent`. The OMCA
-provider groups session, workspace and usage on separate rows in the stock
-0.178.0 fullscreen CLI. Meters show the percentage **used** for context and
-rate limits. Times beside 5h and 7d are local reset times. Git counts use
-`~` for modified, `+` for staged and `?` for untracked entries. Git refreshes
-at most once every five seconds per displayed checkout. Set `OMCA_GLYPHS=unicode`
-or `ascii` before starting the server if your font lacks Nerd Font icons.
-Inline mode and short windows can clip rows. Switch to the default footer
-for native PR and task fields.
+Select **OMCA progress** in `/statusline`. The footer reads the items in
+`tui.status_line` in their configured order. An active OMCA checklist or run
+adds a progress row above those fields. The row includes the active step,
+blockers, observed agents and check results when available. Task progress
+comes from the OMCA hooks. Codex does not send its built-in task list to
+status line providers.
 
-Set `OMCA_COMPACT=1` for a shorter footer. The plugin leaves the native
-composer, transcript, agent panes, keyboard shortcuts and desktop UI intact.
+For example, set these items under the existing `[tui]` section in
+`config.toml` and start a new session.
+
+```toml
+status_line = [
+  "model-with-reasoning", "current-dir", "git-branch", "permissions",
+  "pull-request-number", "context-remaining", "five-hour-limit",
+  "weekly-limit", "task-progress",
+]
+```
+
+`context-remaining` and the usage limits show the percentage left.
+`context-used` shows the percentage consumed. Reset times use local time.
+The footer omits unavailable values. Older clients that omit the item list
+get the default OMCA layout with usage percentages labeled as used.
+
+`git-branch` includes modified (`~`), staged (`+`) and untracked (`?`) file
+counts. Local status refreshes at most once every five seconds.
+`branch-changes` counts committed additions and deletions since the merge
+base with the local tracking ref for the default branch. It falls back to
+`main` or `master`. Selecting `pull-request-number` lets the provider run
+`gh pr view` in the background to find the branch's open pull request.
+The result is cached for 90 seconds on the same checkout and commit.
+Remove that item to disable GitHub lookups.
+
+Short windows can clip rows. Set `OMCA_COMPACT=1` to hide meters and
+reset times and let the fields wrap together. Set `OMCA_GLYPHS=unicode`
+or `ascii` if the terminal font lacks Nerd Font icons. The plugin leaves
+the native composer, transcript, agent panes and keyboard shortcuts intact.
 
 ## Work in the main conversation
 
