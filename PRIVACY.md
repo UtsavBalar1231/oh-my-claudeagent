@@ -2,7 +2,7 @@
 
 Effective 2026-10-15.
 
-oh-my-claudeagent (OMCA) runs inside Claude Code or an OpenCode V2 server. An
+oh-my-claudeagent (OMCA) runs in Claude Code, Codex or an OpenCode V2 server. An
 OpenCode server may be local or remote, as configured by its user.
 
 ## What OMCA collects
@@ -19,7 +19,26 @@ does not read remote filesystem paths on the client machine.
 
 Claude Code's OMCA server, mod and status line make no network calls themselves.
 
+In Codex, selecting `pull-request-number` in the OMCA footer lets the GitHub CLI
+query the repository's pull request for the current branch. Remove that item
+to stop these lookups.
+
 ## What OMCA reads and writes on your machine
+
+### Codex
+
+The hooks read prompts and tool events. Automatic tracking stores task titles,
+dependencies, status, agent roles, event IDs and observed failures under
+`$CODEX_HOME/omca/progress/`. The sidebar uses a Markdown copy in that directory.
+Managed runs store task notes, reviews and verification records under
+`.omca/state/codex/` in the project. The footer reads selected session fields
+from Codex and local Git metadata for selected Git items. The status tool can
+return checklist titles and the sidebar file path to the conversation.
+
+These records persist until removed. Close Codex before deleting either
+directory. Keep sensitive information out of task titles.
+
+### Claude Code and OpenCode
 
 OMCA's hooks read the prompt text, the inputs and outputs of Read, Write, Edit, Agent, Bash and
 PowerShell calls, and the tail of the transcript when a session tries to stop. It runs local
