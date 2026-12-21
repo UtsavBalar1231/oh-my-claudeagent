@@ -56,19 +56,19 @@ function project(): { root: string; shipped: string; rule: (name: string, text: 
   return { root, shipped: join(plugin, "rules"), rule: (name, text) => write(join(root, ".omca", "rules", name), text) };
 }
 
-type Injector = (tool: string, filePath: string) => Promise<string | undefined>;
+type Injector = (tool: string, filePath: string, agent?: string) => Promise<string | undefined>;
 
 function session(root: string, agentId = ""): Injector {
   const sessionId = crypto.randomUUID();
-  return async (tool, filePath) => {
-    const output = await dispatch({ event: "PostToolUse", session_id: sessionId, agent_id: agentId, tool_name: tool, tool_input: { file_path: filePath } }, root, NOW);
+  return async (tool, filePath, agent = agentId) => {
+    const output = await dispatch({ event: "PostToolUse", session_id: sessionId, agent_id: agent, tool_name: tool, tool_input: { file_path: filePath } }, root, NOW);
     return output.hookSpecificOutput?.additionalContext as string | undefined;
   };
 }
 
 const at = (path: string, seconds: number) => utimesSync(path, seconds, seconds);
 
-describe("AGENTS.md and README.md on Read", () => {
+describe("AGENTS.md on Read", () => {
   test("AGENTS.md: injected when reading a file in a dir containing AGENTS.md", async () => {
     const { root } = project();
     write(join(root, "subdir", "AGENTS.md"), "# My Agents Guide\n");
@@ -83,14 +83,13 @@ describe("AGENTS.md and README.md on Read", () => {
     expect(await session(root)("Read", file)).toStartWith(`[AGENTS.md from ${join(root, "subdir")}]: `);
   });
 
-  test("AGENTS.md and README.md from every directory up to the project root inject nearest first", async () => {
+  test("AGENTS.md from every directory up to the project root injects nearest first", async () => {
     const { root } = project();
-    write(join(root, "README.md"), "# Root README\n");
+    write(join(root, "AGENTS.md"), "# Root Agents\n");
     write(join(root, "a", "AGENTS.md"), "# A Agents\n");
-    write(join(root, "a", "README.md"), "# A README\n");
     const file = write(join(root, "a", "b", "file.txt"), "");
     expect(await session(root)("Read", file)).toBe(
-      [`[AGENTS.md from ${join(root, "a")}]: # A Agents`, `[README.md from ${join(root, "a")}]: # A README`, `[README.md from ${root}]: # Root README`].join("\n"),
+      [`[AGENTS.md from ${join(root, "a")}]: # A Agents`, `[AGENTS.md from ${root}]: # Root Agents`].join("\n"),
     );
   });
 
@@ -126,10 +125,9 @@ describe("AGENTS.md and README.md on Read", () => {
     const { root } = project();
     write(join(root, "CLAUDE.md"), "# Project\n\nSee @AGENTS.md\n");
     write(join(root, "AGENTS.md"), "# Root Agents\n");
-    write(join(root, "README.md"), "# Root README\n");
     write(join(root, "sub", "AGENTS.md"), "# Sub Agents\n");
     const file = write(join(root, "sub", "file.txt"), "");
-    expect(await session(root)("Read", file)).toBe([`[AGENTS.md from ${join(root, "sub")}]: # Sub Agents`, `[README.md from ${root}]: # Root README`].join("\n"));
+    expect(await session(root)("Read", file)).toBe(`[AGENTS.md from ${join(root, "sub")}]: # Sub Agents`);
   });
 
   test("a subagent's Read still injects the imported AGENTS.md, since it may start without the CLAUDE.md", async () => {
@@ -138,6 +136,17 @@ describe("AGENTS.md and README.md on Read", () => {
     write(join(root, "AGENTS.md"), "# Root Agents\n");
     const file = write(join(root, "file.txt"), "");
     expect(await session(root, "agent-1")("Read", file)).toBe(`[AGENTS.md from ${root}]: # Root Agents`);
+  });
+
+  test("a main Read that skips an imported AGENTS.md leaves it for a subagent of the same session", async () => {
+    const { root } = project();
+    write(join(root, "CLAUDE.md"), "@AGENTS.md\n");
+    write(join(root, "AGENTS.md"), "# Root Agents\n");
+    write(join(root, "README.md"), "# Root README\n");
+    const file = write(join(root, "file.txt"), "");
+    const inject = session(root);
+    expect(await inject("Read", file)).toBeUndefined();
+    expect(await inject("Read", file, "agent-1")).toBe(`[AGENTS.md from ${root}]: # Root Agents`);
   });
 
   test("an import with a trailing period or inside any code form does not count, so the AGENTS.md is injected", async () => {
@@ -176,27 +185,12 @@ describe("AGENTS.md and README.md on Read", () => {
     expect(await session(root)("Read", file)).toBe(`[AGENTS.md from ${join(root, "subdir")}]: # Default Path Agents`);
   });
 
-  test("OMCA_NATIVE_AGENTS_MD=1: README.md excerpt is unaffected by the AGENTS.md skip", async () => {
+  test("a README.md is never injected", async () => {
     const { root } = project();
-    write(join(root, "subdir", "AGENTS.md"), "# Skipped Agents\n");
-    write(join(root, "subdir", "README.md"), "# Kept README\n");
-    const file = write(join(root, "subdir", "file.txt"), "");
-    process.env.OMCA_NATIVE_AGENTS_MD = "1";
-    expect(await session(root)("Read", file)).toBe(`[README.md from ${join(root, "subdir")}]: # Kept README`);
-  });
-
-  test("README.md: injected when reading a file in a dir containing README.md", async () => {
-    const { root } = project();
+    write(join(root, "README.md"), "# Root README\n");
     write(join(root, "subdir", "README.md"), "# Project README\n");
     const file = write(join(root, "subdir", "file.txt"), "");
-    expect(await session(root)("Read", file)).toBe(`[README.md from ${join(root, "subdir")}]: # Project README`);
-  });
-
-  test("README.md: injection label includes directory path", async () => {
-    const { root } = project();
-    write(join(root, "subdir", "README.md"), "readme content\n");
-    const file = write(join(root, "subdir", "file.txt"), "");
-    expect(await session(root)("Read", file)).toStartWith(`[README.md from ${join(root, "subdir")}]: `);
+    expect(await session(root)("Read", file)).toBeUndefined();
   });
 
   test("AGENTS.md: NOT injected for Write events (Read-only directory traversal)", async () => {
@@ -206,13 +200,6 @@ describe("AGENTS.md and README.md on Read", () => {
     const inject = session(root);
     expect(await inject("Write", file)).toBeUndefined();
     expect(await inject("Read", file)).toBe(`[AGENTS.md from ${join(root, "subdir")}]: # Secret Agent Docs`);
-  });
-
-  test("README.md: NOT injected for Write events", async () => {
-    const { root } = project();
-    write(join(root, "subdir", "README.md"), "# Secret README\n");
-    const file = write(join(root, "subdir", "file.txt"), "");
-    expect([await session(root)("Write", file), await session(root)("Edit", file)]).toEqual([undefined, undefined]);
   });
 
   test("AGENTS.md truncation: long AGENTS.md carries a note naming the full file path", async () => {
@@ -509,25 +496,18 @@ describe("context budget", () => {
     expect(await inject("Read", file)).toBeUndefined();
   });
 
-  test("a directory whose README.md is deferred keeps neither excerpt marked, so both inject later", async () => {
-    const { root, rule } = project();
-    rule("big.md", `# pattern: *.txt\n${"y".repeat(1000)}`);
-    write(join(root, "d", "AGENTS.md"), `${"a".repeat(1990)}\n`);
-    write(join(root, "d", "README.md"), `${"r".repeat(1990)}\n`);
-    const deep = join(root, "d", "e", "d2", "d3");
-    write(join(root, "d", "e", "d2", "AGENTS.md"), `${"b".repeat(1990)}\n`);
-    write(join(deep, "AGENTS.md"), `${"b".repeat(1990)}\n`);
-    const file = write(join(deep, "f.txt"), "");
+  test("a deferred AGENTS.md is not marked, so it injects later", async () => {
+    const { root } = project();
+    const dirs = [join(root, "d", "e", "f", "g"), join(root, "d", "e", "f"), join(root, "d", "e"), join(root, "d")];
+    for (const dir of dirs) write(join(dir, "AGENTS.md"), `${"a".repeat(1990)}\n`);
+    const file = write(join(root, "d", "e", "f", "g", "f.txt"), "");
     const labels = (context: string | undefined) => context?.split("\n").map((line) => line.slice(0, line.indexOf("]") + 1));
     const inject = session(root);
     expect(labels(await inject("Read", file))).toEqual([
-      `[AGENTS.md from ${deep}]`,
-      `[AGENTS.md from ${join(root, "d", "e", "d2")}]`,
-      `[AGENTS.md from ${join(root, "d")}]`,
-      "[Rule: *.txt]",
-      `[context budget reached, 1 item(s) deferred to a later event: ${join(root, "d", "README.md")}]`,
+      ...dirs.slice(0, 3).map((dir) => `[AGENTS.md from ${dir}]`),
+      `[context budget reached, 1 item(s) deferred to a later event: ${join(root, "d", "AGENTS.md")}]`,
     ]);
-    expect(labels(await inject("Read", file))).toEqual([`[AGENTS.md from ${join(root, "d")}]`, `[README.md from ${join(root, "d")}]`]);
+    expect(labels(await inject("Read", file))).toEqual([`[AGENTS.md from ${join(root, "d")}]`]);
     expect(await inject("Read", file)).toBeUndefined();
   });
 });
@@ -556,12 +536,11 @@ describe("worktree-safe project root", () => {
 });
 
 describe("files outside the session's project", () => {
-  test("another repository's README.md, AGENTS.md and project rules are never injected; the session's rules still are", async () => {
+  test("another repository's AGENTS.md and project rules are never injected; the session's rules still are", async () => {
     const { root, rule } = project();
     rule("main.md", "# pattern: *.md\nSession rule content.");
     const other = temp();
     mkdirSync(join(other, ".git"));
-    write(join(other, "README.md"), "# Other readme\n");
     write(join(other, "AGENTS.md"), "# Other agents\n");
     write(join(other, ".omca", "rules", "foreign.md"), "# pattern: *.md\nForeign rule content.");
     expect(await session(root)("Read", write(join(other, "docs", "page.md"), ""))).toBe("[Rule: *.md]: Session rule content.");
@@ -575,10 +554,10 @@ describe("files outside the session's project", () => {
     expect(await session(root)("Read", write(join(impostor, "file.txt"), ""))).toBeUndefined();
   });
 
-  test("a file outside any repository injects no README.md from its directories", async () => {
+  test("a file outside the project injects no AGENTS.md from its directories", async () => {
     const { root } = project();
     const loose = temp();
-    write(join(loose, "README.md"), "# Loose readme\n");
+    write(join(loose, "AGENTS.md"), "# Loose agents\n");
     expect(await session(root)("Read", write(join(loose, "notes.txt"), ""))).toBeUndefined();
   });
 

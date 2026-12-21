@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **README injection:** reading a file no longer adds the `README.md` of its directories to the
+  conversation. Their `AGENTS.md` files still are.
 - **Advisor guidance:** Claude Code deprecates its advisor tool and turns it off from January 5,
   2027, so OMCA's prompts no longer consult it. After three failed fixes they escalate to the
   architect, and `/oh-my-claudeagent:start-work` has the architect diagnose a relaunched task that
