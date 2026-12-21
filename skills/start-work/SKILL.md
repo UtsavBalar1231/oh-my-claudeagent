@@ -208,7 +208,7 @@ A blocker cites a requirement or exclusion that the evidence fails, or is a defe
 
 On INCOMPLETE, log the verdict with `exit_code=1`, then fix the cited gap: set the task it belongs to back to `in_progress`, or, for a gap no task covers, add one with `TaskCreate` and `metadata: {"run": "<name>"}` and make the final task blocked by it. Review what the fix changed and log a fresh verdict. Re-review at most twice. When the same requirement fails again after that, stop fixing and close its task as blocked.
 
-When the run has tasks closed as blocked, the review still runs over everything that was done, and it cannot call the run COMPLETE. Log `command="completeness review of run <name>: closed with blocked tasks"`, `exit_code=0`, the final task's `task_id`, and an `output_snippet` that names every blocked task and its gap.
+When the run has tasks closed as blocked, the review still runs over everything that was done, and it must report the run as PARTIAL. A passing review covers only the work delivered. Log `command="completeness review of run <name>: closed with blocked tasks"`, `exit_code=0`, the final task's `task_id`, and an `output_snippet` that names every blocked task and its gap.
 
 A code edit after the verdict puts the verdict out of date. Review and log again after any such edit. Do not report the run finished until the final task is completed.
 

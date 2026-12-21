@@ -16,13 +16,22 @@ export const handle: Handler = (payload, { root }) => {
   const blocked = isRecord(metadata) ? metadata.blocked : undefined;
   const unmarks = isRecord(metadata) && Object.hasOwn(metadata, "final") && metadata.final !== true;
   const hides = isRecord(metadata) && Boolean(metadata._internal);
-  if (!unmarks && !hides && inputText(payload.tool_input, "status") !== "deleted" && (typeof blocked !== "string" || blocked === "")) return;
+  const status = inputText(payload.tool_input, "status");
+  const closing = status === "deleted" || (typeof blocked === "string" && blocked !== "");
+  const setsRun = isRecord(metadata) && Object.hasOwn(metadata, "run");
+  const promotes = isRecord(metadata) && metadata.final === true;
+  if (!unmarks && !hides && !closing && !setsRun && !promotes) return;
   const taskId = taskIdOf(payload.tool_input);
   const list = readTaskList(root, payload.session_id);
   const task = list.tasks.find(({ id }) => id === taskId);
+  if (promotes && !task?.isFinal && (closing || hides || status === "completed" || task?.status === "completed" || task?.blockedReason)) {
+    return preToolUseDeny("Mark an open task final before closing it.");
+  }
   if (task?.isFinal !== true) return;
+  if (setsRun && metadata.run !== task.run) return preToolUseDeny(stayFinalReason(taskId, task.run));
   if (unmarks) return preToolUseDeny(stayFinalReason(taskId, task.run));
   if (hides) return preToolUseDeny(internalFinalReason(taskId, task.run));
+  if (!closing) return;
   let text: string | null;
   try {
     text = readOrNull(ledgerPath(root));

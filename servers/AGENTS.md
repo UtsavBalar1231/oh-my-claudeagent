@@ -78,3 +78,9 @@ appends.
 
 The OpenCode adapter starts no server. It registers the same evidence, notepad, AST and file tools
 natively from `opencode/tools.ts` and keeps a run in its own task files.
+
+## Adapter utilities
+
+`local-state.ts` contains bounded reads shared by OpenCode and Codex.
+`shell-guard.ts` adapts the shared destructive-command checks for both hosts.
+`codex/` ships separately. Keep Claude server imports independent of that directory.
