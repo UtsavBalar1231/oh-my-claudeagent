@@ -61,9 +61,9 @@ Start a new Codex session. Review the OMCA commands in `/hooks` and choose **OMC
 in `/statusline`. Ask for a multi-step plan to try the checklist. The read-only `omca_status`
 tool reports progress even without the footer. Use the **start-work** skill for a managed run.
 
-The [development build](docs/codex.md#try-it-in-isolation) adds a progress row above your
-selected fields and requests the [task sidebar](docs/codex.md#task-sidebar) once per checkout
-and thread. These changes are newer than v4.10.1. In Codex CLI 0.179.0, press `Ctrl+Space`,
+Starting with v4.10.2, OMCA shows progress above your selected status fields and requests
+the [task sidebar](docs/codex.md#task-sidebar) once per checkout and thread for multi-step
+work. In Codex CLI 0.179.0, press `Ctrl+Space`,
 release, then press `s` to focus the sidebar. Press `Enter` on **Snapshot** for live updates.
 Hide the pane with `Ctrl+Space` then `s` while focused. Progress updates leave it hidden.
 
@@ -107,7 +107,7 @@ command `/oh-my-claudeagent:handoff` prints, then run `/oh-my-claudeagent:start-
   status line runs on bun too. None of them makes a network call.
 - Claude Code and OpenCode keep project state in `.omca/`. Codex stores managed runs in
   `.omca/state/codex/` and automatic checklists under `$CODEX_HOME/omca/progress/`.
-  Selecting `pull-request-number` in the development footer enables GitHub lookups via `gh`.
+  Selecting `pull-request-number` in the Codex footer enables GitHub lookups via `gh`.
 - Setup changes your Claude Code settings only after it shows a diff and you confirm, and it keeps
   a backup.
 

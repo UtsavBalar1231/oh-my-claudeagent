@@ -29,9 +29,8 @@ role templates are optional. In the CLI, open `/statusline`, choose a provider,
 then select **OMCA progress**. Switch back to **Default status line** to disable
 it. Without a custom footer, ask for the OMCA status tool with the checkout root.
 
-The marketplace installs the published version. To try the task sidebar
-and selected footer fields on this branch before release, use an isolated
-build with Codex CLI 0.179.0.
+The task sidebar and selected footer fields require OMCA v4.10.2 or later.
+Both were tested on Codex CLI 0.179.0.
 
 ## Try it in isolation
 
