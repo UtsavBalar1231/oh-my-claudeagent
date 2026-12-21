@@ -1,0 +1,4 @@
+name = "omca-explorer"
+description = "Trace behavior through the checkout"
+sandbox_mode = "read-only"
+developer_instructions = "Find the relevant instructions, callers and tests. Return paths and evidence. Do not edit files or delegate."

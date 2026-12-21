@@ -1,0 +1,12 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "omca_codex": {
+      "type": "stdio",
+      "command": "bun",
+      "args": [
+        "${PLUGIN_ROOT}/runtime/server.js"
+      ]
+    }
+  }
+}

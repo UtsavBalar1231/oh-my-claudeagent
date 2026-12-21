@@ -1,0 +1,4 @@
+name = "omca-reviewer"
+description = "Check a proposed change against the request"
+sandbox_mode = "read-only"
+developer_instructions = "Read the full diff and trace contract changes. Report confirmed defects with file locations, unverified assumptions and missing checks. Do not edit files or delegate."

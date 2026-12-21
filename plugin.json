@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "oh-my-codex-agent",
+  "version": "4.10.1",
+  "description": "Plan, run and verify checkout-local tasks with OMCA.",
+  "extensions": {
+    "com.openai": {
+      "hooks": "./hooks/hooks.json",
+      "onboardingSkill": "./skills/setup/SKILL.md",
+      "interface": {
+        "displayName": "Oh-My-Codex-Agent",
+        "shortDescription": "Plan, run and verify checkout-local tasks with OMCA."
+      }
+    }
+  }
+}
