@@ -38,10 +38,15 @@ export function snapshot(o: Owner): Snapshot | undefined {
     const bytes = readLocal(dir(), file(o), 256 * 1024);
     if (!bytes) return;
     const s: Snapshot = JSON.parse(bytes.toString());
-    if (s.version !== 1 || !Number.isSafeInteger(s.revision) || !Array.isArray(s.steps) || s.steps.length > 100 ||
+    if (s.version !== 1 || !Number.isSafeInteger(s.revision) || !safe(s.turn) ||
+      !Number.isSafeInteger(s.updated) || typeof s.active !== "boolean" ||
+      (s.sidebarRequested !== undefined && typeof s.sidebarRequested !== "boolean") ||
+      (s.managedId !== undefined && !safe(s.managedId)) ||
+      !Array.isArray(s.steps) || s.steps.length > 100 ||
       !s.steps.every((t) => typeof t.title === "string" && Number.isSafeInteger(t.id) && Array.isArray(t.needs) &&
         t.needs.every(Number.isSafeInteger) && ["pending", "active", "done", "blocked"].includes(t.state)) ||
-      !Array.isArray(s.agents) || !s.agents.every((a) => safe(a.id) && safe(a.role)) || !Array.isArray(s.seen)) return;
+      !Array.isArray(s.agents) || !s.agents.every((a) => safe(a.id) && safe(a.role) && typeof a.active === "boolean") ||
+      !Array.isArray(s.seen) || !s.seen.every((id) => typeof id === "string")) return;
     return s;
   } catch { return; }
 }

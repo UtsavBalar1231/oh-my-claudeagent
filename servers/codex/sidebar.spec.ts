@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { command } from "./commands.ts";
 import { footer } from "./footer.ts";
 import { hook } from "./hook.ts";
-import { progressBase, snapshot } from "./progress.ts";
+import { file, progressBase, snapshot } from "./progress.ts";
 import { sidebarPath } from "./sidebar.ts";
 import { owner, read, type Owner } from "./state.ts";
 
@@ -120,6 +120,24 @@ test.serial("parallel events serialize, titles stay literal and other threads an
   expect(sidebarPath({ ...o, root: scratch })).toBeUndefined();
   await event("Stop");
   expect(document()).not.toContain("Active agents");
+});
+
+test.serial("malformed progress leaves selected footer fields visible", async () => {
+  await event("PostToolUse", update("a"));
+  writeFileSync(file(o), JSON.stringify({ ...snapshot(o), seen: [null] }));
+  const rendered = footer({ "com.openai/codex-statusline-state": {
+    config: { statusline_items: ["model"] },
+    thread: { id: o.thread, workspace: { cwd: o.root }, model: { display_name: "Example" } },
+  } });
+  expect(JSON.stringify(rendered)).toContain("Example");
+  expect(snapshot(o)).toBeUndefined();
+});
+
+test.serial("disabling Codex prevents fallback tracking on a previously active turn", async () => {
+  await event("UserPromptSubmit");
+  process.env.OMCA_DISABLED_HOOKS = "codex";
+  await expect(command(o, ["track", JSON.stringify(first)])).rejects.toThrow("No automatic tracking");
+  expect(snapshot(o)?.steps).toEqual([]);
 });
 
 test.serial("simple tasks and disabled tracking stay quiet, and a failed preview cannot break tracking", async () => {

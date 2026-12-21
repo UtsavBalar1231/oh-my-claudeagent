@@ -31,7 +31,9 @@ export async function command(o: Owner, [action, arg, ...rest]: string[]): Promi
   const current = runs.at(-1);
   if (action === "track") {
     const saved = snapshot(o);
-    if (current?.phase === "running" || !saved?.active || saved.pending || isHookDisabled(process.env.OMCA_DISABLED_HOOKS, "tracking")) {
+    const disabled = process.env.OMCA_DISABLED_HOOKS;
+    if (current?.phase === "running" || !saved?.active || saved.pending ||
+        isHookDisabled(disabled, "codex") || isHookDisabled(disabled, "tracking")) {
       throw new Error("No automatic tracking turn available");
     }
     const call = crypto.randomUUID();
