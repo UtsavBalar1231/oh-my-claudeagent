@@ -30,6 +30,8 @@ OMCA reads these fields of a task file: `id`, `subject`, `description`, `activeF
 | `final` | `true` | The run's last task. It cannot close until a `final_verification` entry for it is logged |
 | `blocked` | string | Why the task was given up on. It closes the task without completing it |
 
+On a run's final task, `metadata.worktree` names the git worktree the run works in, which `/oh-my-claudeagent:start-work --worktree` sets. The final verification then records that worktree's code, and completing the task compares against it. A path git does not list as a worktree of the repository is refused.
+
 Any other `metadata` key is shown as plain text on the task's page in the Tasks pane.
 
 ### Open, closed and blocked
@@ -115,6 +117,7 @@ The writer keeps any other top-level key it finds and writes `version` first.
 | `run` | string | on a `final_verification` with `task_id` | The run of that task. `evidence_log` reads it from the task list, and refuses a `final_verification` without a `task_id` or with one that is not a final task there |
 | `task_list` | string | on a `final_verification` with `task_id` | The list that holds that task: Claude Code's list id, or `.omca/state/tasks` for OpenCode |
 | `tree` | string | in a git repository, when git finishes | The tree hash of the working directory as `git add -A` would record it, computed by the server with a scratch index, object directory and git-lfs storage. Claude Code's `.claude/worktrees` directory does not count. It is absent outside a git repository, and when git is not installed or fails. A caller cannot supply it |
+| `worktree` | string | when the run's final task names one | The git worktree `tree` was computed in. Absent, `tree` covers the checkout that holds the log |
 | `tree_unfinished` | boolean | in place of `tree`, when git does not finish | Always `true`. One git call took over 3 seconds, so the entry does not say which code it covers. An entry with neither field was logged where git had no stamp to give, by the recorder, or by an older version |
 
 Lengths are counted in characters, not bytes. `evidence_log` rejects an unknown `type` and a non-integer `exit_code`.

@@ -4,7 +4,7 @@ import { STATE_VERSION } from "../../src/core/state-version.ts";
 import { isRecord } from "../../src/core/tool-input.ts";
 import { latestSessionId } from "../hooks/session-state.ts";
 import { ledgerPath, readTaskList } from "../hooks/status-file.ts";
-import { ensureStateDir, readOrNull, withLock, writeFileAtomic } from "../io.ts";
+import { ensureStateDir, readOrNull, runCheckout, withLock, writeFileAtomic } from "../io.ts";
 import type { Tool } from "../omca.ts";
 import { treeFields, unstampedNote, workingTreeStamp } from "../tree-stamp.ts";
 import { argReader, isoTimestamp, rootOf, stringArg, WORKING_DIRECTORY } from "./args.ts";
@@ -33,6 +33,7 @@ export type EvidenceEntry = {
   task_id?: string;
   tree?: string;
   tree_unfinished?: true;
+  worktree?: string;
   record_id?: string;
   [key: string]: unknown;
 };
@@ -95,13 +96,15 @@ export async function appendEvidence(
   );
 }
 
-/** The run and list of the final task a verdict names, so a verdict for one list's task #N never closes another list's. */
-function verdictStamp(root: string, taskId: string): { run: string; task_list: string } {
+/** The run and list of the final task a verdict names, so a verdict for one list's task #N never closes another list's, and the checkout it covers. */
+function verdictStamp(root: string, taskId: string): { fields: { run: string; task_list: string; worktree?: string }; checkout: string } {
   if (taskId === "") throw new Error("evidence_log: a final_verification names the run's final task in task_id");
   const list = readTaskList(root, latestSessionId() ?? process.env.CLAUDE_CODE_SESSION_ID ?? "");
   const task = list.tasks.find(({ id }) => id === taskId);
   if (task?.isFinal !== true) throw new Error(`evidence_log: task #${taskId} is not a final task on this session's task list; name the run's final task in task_id`);
-  return { run: task.run, task_list: list.id };
+  const checkout = runCheckout(root, task.worktree);
+  if (checkout === undefined) throw new Error(`evidence_log: task #${taskId} names the worktree ${task.worktree} in metadata.worktree, and git does not list it for this repository; correct it with TaskUpdate, or set it to null when the work is in this checkout`);
+  return { fields: { run: task.run, task_list: list.id, ...(checkout !== root && { worktree: checkout }) }, checkout };
 }
 
 async function evidenceLog(args: Record<string, unknown>): Promise<string> {
@@ -117,8 +120,8 @@ async function evidenceLog(args: Record<string, unknown>): Promise<string> {
   const verifiedBy = arg("verified_by", "");
   const taskId = capped(arg("task_id", ""), TASK_ID_MAX_CHARS);
   const root = rootOf(arg("working_directory", ""));
-  const stamp = type === "final_verification" ? verdictStamp(root, taskId) : {};
-  const tree = await workingTreeStamp(root);
+  const { fields, checkout } = type === "final_verification" ? verdictStamp(root, taskId) : { fields: {}, checkout: root };
+  const tree = await workingTreeStamp(checkout);
 
   const entry = {
     type: type as EvidenceType,
@@ -128,7 +131,7 @@ async function evidenceLog(args: Record<string, unknown>): Promise<string> {
     timestamp: isoTimestamp(),
     ...(verifiedBy && { verified_by: capped(verifiedBy, VERIFIED_BY_MAX_CHARS) }),
     ...(taskId && { task_id: taskId }),
-    ...stamp,
+    ...fields,
     ...treeFields(tree),
   };
   ensureStateDir(root);

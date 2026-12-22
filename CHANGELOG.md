@@ -46,6 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Runs in a worktree:** with `/oh-my-claudeagent:start-work --worktree`, the final verification
+  recorded the code in your main checkout, so a verdict stayed valid after an edit in the worktree. It
+  now covers the worktree.
 - **Advice only where it applies:** other plugins' agents and Claude Code's own are no longer told not to
   delegate. The repeated-failure note appears only when one error comes back three times in a row, not
   after three unrelated failures, and agents working side by side no longer share one count. Advice about OMCA's MCP server no longer follows other servers' errors.
