@@ -12,7 +12,7 @@
 
 ✻ Waiting for executor, explorer, architect · NN.Nk in NN out · $X.XX
 
- executor  Fix the heading parser                     2s · 2 calls · 10.2k tok
+ executor  Fix the heading parser                     1s · 2 calls · 10.2k tok
   ⎿  Fenced lines are skipped now, and the heading tests pass.
 
 ● ok
@@ -25,7 +25,7 @@
 │                                                                              │
 │  architect · Review the ledger design          fable-5-2   xhigh      Ns    │
 │   ✻ notepad_list                                                   1 call    │
-│  executor · Fix the heading parser · Fenced lines are skipped n…      2s    │
+│  executor · Fix the heading parser · Fenced lines are skipped n…      1s    │
 │ d: Details  2 running · 1 finished · NN.Nk tokens                            │
 │                                                                              │
 │                                                                              │
