@@ -1,5 +1,5 @@
                                                                   │                                                   ✕
- ▐▛███▛█   Claude Code v2.1.354                                   │1: Agents  2: Evidence  3: Notepad
+ ▐▛███▛█   Claude Code v2.1.355                                   │1: Agents  2: Evidence  3: Notepad
 ▝▜██████▀  Opus 5.6 · API Usage Billing                           │──────────────────────────────────────────────────
  ▝▝   ▝▝   @oh-my-claudeagent:orchestrator · ~/…/cwd              │   ▄▄▀▀▀▀▀▀▄▄     explorer        running      Ns
                                                                   │     ▀▀  ▀▀ ▀▄▄▀  Map the router callers
@@ -11,11 +11,11 @@
    ├ oh-my-claudeagent:explorer (Map the router callers)          │    ▀▀▀▀▀▀▀▀      ✻ notepad_list            1 call
    └ oh-my-claudeagent:architect (Review the ledger design)       │    ▀▀▀▀▀▀▀▀      xhigh · 11.6k · ~$0.09
                                                                   │Finished
-● Three agents are on it.                                         │    ▄▀ ▀▀ ▀▄ ▄▄▄  executor        done         2s
+● Three agents are on it.                                         │    ▄▀ ▀▀ ▀▄ ▄▄▄  executor        done         1s
                                                                   │ ▀   ▀▀   ▀       Fix the heading parser
 ✻ Waiting for executor, explorer, architect · NN.Nk in NN out     │ ▀  ▀ ▀▀▀▀ ▀ ▀    Fenced lines are skipped now,
                                                                   │    ▀▀▀▀▀▀▀▀      and the heading tests pass.
- executor  Fix the heading parser       2s · 2 calls · 10.2k tok │                  high · 10.2k · ~$0.06
+ executor  Fix the heading parser       1s · 2 calls · 10.2k tok │                  high · 10.2k · ~$0.06
   ⎿  Fenced lines are skipped now, and the heading tests pass.    │d: Details  2 running · 1 finished · NN.Nk tokens
                                                                   │
 ● ok                                                              │
