@@ -104,7 +104,7 @@ Agent(
 )
 ```
 
-Executor runs on `sonnet` at effort `high`. The `Agent` call's `effort` input is the per-task lever, and it overrides the agent's declared effort for that run. A description with an `Effort:` line goes out with `effort` set to that level. Without one, set `effort` only for a clear mismatch: `low` for a mechanical edit or a lookup, `medium` for a scoped change that follows a named pattern, `xhigh` or `max` only for hard reasoning.
+Executor runs on `sonnet` at effort `medium`. The `Agent` call's `effort` input is the per-task lever, and it overrides the agent's declared effort for that run. A description with an `Effort:` line goes out with `effort` set to that level. Without one, set `effort` only for a clear mismatch: `low` for a mechanical edit or a lookup, `high` for a change with subtle correctness needs, such as parsing, concurrency or data migration, `xhigh` or `max` only for hard reasoning.
 
 A task whose description leaves a design choice open goes out with `model="opus"` on that one call.
 

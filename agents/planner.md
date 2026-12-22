@@ -297,7 +297,7 @@ After the analyzer consult, or straight after clearance for a Trivial or Simple 
 - A description that holds the substance: what to do, the files, the acceptance checks, and any exclusion. Keep it self-contained, because an executor gets it quoted into its delegation and reads nothing else of the plan by default.
 - The tasks it is blocked by. Name only real dependencies, because tasks that do not depend on each other run in parallel.
 
-Write anything the orchestrator must act on in the description, because the task tools do not return metadata. Add an `Effort:` line when the task differs from the worker default of `high`: start-work passes it as the `effort` input of that task's `Agent` call. Use `low` for a mechanical edit or a lookup, `medium` for a scoped change that follows a named pattern, `xhigh` or `max` only for a task that needs hard reasoning, such as an open design choice.
+Write anything the orchestrator must act on in the description, because the task tools do not return metadata. Add an `Effort:` line when the task differs from the worker default of `medium`: start-work passes it as the `effort` input of that task's `Agent` call. Use `low` for a mechanical edit or a lookup, `high` for a change with subtle correctness needs, such as parsing, concurrency or data migration, `xhigh` or `max` only for a task that needs hard reasoning, such as an open design choice.
 
 ### Creating the tasks
 

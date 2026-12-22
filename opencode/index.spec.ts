@@ -226,7 +226,7 @@ test("each agent runs its tier's model at its own declared effort when the model
   expect(await effective("omca-explorer")).toEqual({ providerID: "openai", id: "gpt-6-luna", variant: "medium" })
   expect(await effective("omca-build-fixer")).toEqual({ providerID: "openai", id: "gpt-6.1-sol", variant: "medium" })
   expect(await effective("omca-analyzer")).toEqual({ providerID: "openai", id: "gpt-6.1-sol", variant: "high" })
-  expect(await effective("omca-executor")).toEqual({ providerID: "openai", id: "gpt-6.1-terra", variant: "high" })
+  expect(await effective("omca-executor")).toEqual({ providerID: "openai", id: "gpt-6.1-terra", variant: "medium" })
   expect(fake.agents.get("omca")?.model).toEqual({ providerID: "openai", id: "gpt-6.1-sol" })
 })
 

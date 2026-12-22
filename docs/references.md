@@ -55,7 +55,7 @@ your provider's model for that family, so the roster never pins a model id. Spaw
 | architect | opus | high | Architecture, trade-offs, and debugging that is already stuck | Read-only |
 | explorer | haiku | medium | Searches the local codebase | Read-only |
 | researcher | sonnet | high | Library docs and open-source examples, through WebFetch, WebSearch and any docs or code-search MCP server you connect | Read-only |
-| executor | sonnet | high | Implements one scoped task and verifies it before reporting | Does not delegate |
+| executor | sonnet | medium | Implements one scoped task and verifies it before reporting | Does not delegate |
 | build-fixer | opus | medium | Fixes build, type and toolchain failures with minimal diffs | Does not delegate |
 | viewer | opus | medium | Reads images, PDFs and diagrams | Read-only, no Bash |
 
