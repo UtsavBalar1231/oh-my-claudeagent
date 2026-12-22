@@ -25,7 +25,7 @@ type ModelRef = NonNullable<Agent.Info["model"]>
 
 const OPENCODE_FLOOR = "2.4.5"
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
-const TIERS = ["opus", "sonnet", "fable"]
+const TIERS = ["opus", "sonnet", "haiku", "fable"]
 const TASK_WRITERS = ["omca_task_create", "omca_task_update"]
 const EDIT_TOOLS = ["write", "edit", "patch"]
 
@@ -62,7 +62,7 @@ function validModels(raw: unknown): Record<string, ModelRef> {
   const out: Record<string, ModelRef> = {}
   if (raw === undefined) return out
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new Error("omca: models must be an object with opus, sonnet and/or fable keys")
+    throw new Error("omca: models must be an object with opus, sonnet and/or haiku keys")
   }
   for (const [tier, ref] of Object.entries(raw as Record<string, unknown>)) {
     const parsed = parseModelRef(ref)
@@ -70,7 +70,9 @@ function validModels(raw: unknown): Record<string, ModelRef> {
     else if (!parsed) throw new Error(`omca: models.${tier} must be provider/model[#variant]`)
     else out[tier] = parsed as ModelRef
   }
-  return out
+  // Search runs on the sonnet model until a cheaper one is named, never on the session's own.
+  const haiku = out.haiku ?? out.sonnet
+  return { ...out, ...(haiku && { haiku }) }
 }
 
 async function setup(ctx: Context) {

@@ -89,7 +89,7 @@ The adapter supports OpenCode 2.4.5 or later in the 2.x release line. Add the pa
         "models": {
           "opus": "openai/gpt-6.1-sol",
           "sonnet": "openai/gpt-6.1-terra",
-          "fable": "openai/gpt-6-astra"
+          "haiku": "openai/gpt-6-luna"
         }
       }
     }
@@ -107,11 +107,12 @@ For a local checkout, use its `opencode/` directory as the plugin path. Publishe
 packages load their server and `./tui` exports together; do not add a second copy
 to `cli.json`.
 
-`options.models` maps OMCA's `opus`, `sonnet` and `fable` tiers to OpenCode model ids, in
+`options.models` maps OMCA's `opus`, `sonnet` and `haiku` tiers to OpenCode model ids, in
 `provider/model` form with an optional `#variant`. Without it, every `omca-*` subagent runs on
 the parent session's model. A model named without a `#variant` runs each agent at the effort its
-definition declares, used as the variant: `xhigh` for `omca-architect`, `medium` for
-`omca-build-fixer` and `omca-viewer`, `high` for the rest. A `#variant` sets one effort for the
+definition declares, used as the variant: `medium` for `omca-architect`, `omca-build-fixer`,
+`omca-explorer` and `omca-viewer`, `high` for the rest. Without a `haiku` model, `omca-explorer`
+uses the `sonnet` one. A `#variant` sets one effort for the
 whole tier. To override one agent, set `agents.omca-<name>.model` in your own
 config. The `ast_*` tools need ast-grep on `PATH`.
 

@@ -52,8 +52,8 @@ your provider's model for that family, so the roster never pins a model id. Spaw
 | planner | opus | high | Interviews you and writes the plan, consulting analyzer and reviewer. Asked to help you understand or research a problem, it returns findings instead of a plan | No Bash |
 | analyzer | opus | high | Gap analysis of a request or draft plan: hidden requirements, scope risks | Read-only, no Bash |
 | reviewer | opus | high | Reviews a plan for clarity, verifiability and completeness; answers OKAY or REJECT | No Bash. Writes or edits a file only when asked to |
-| architect | fable | xhigh | Architecture, trade-offs, and debugging that is already stuck | Read-only |
-| explorer | sonnet | high | Searches the local codebase | Read-only |
+| architect | opus | medium | Architecture, trade-offs, and debugging that is already stuck | Read-only |
+| explorer | haiku | medium | Searches the local codebase | Read-only |
 | researcher | sonnet | high | Library docs and open-source examples, through WebFetch, WebSearch and any docs or code-search MCP server you connect | Read-only |
 | executor | sonnet | high | Implements one scoped task and verifies it before reporting | Does not delegate |
 | build-fixer | opus | medium | Fixes build, type and toolchain failures with minimal diffs | Does not delegate |
@@ -300,7 +300,7 @@ The plugin applies none of these.
 | Allow rules such as `Bash(bun run *)` | Add them, or run `/fewer-permission-prompts`, to stop prompts for commands you trust |
 | `worktree.baseRef` | `"head"` lets worktree agents see your unpushed commits |
 | `askUserQuestionTimeout` | Leave it at `never`. A timed-out question silently answers a planning question with its default |
-| `availableModels` | An allowlist must include `sonnet`, `opus` and `fable`, or the agents on a missing tier cannot run. Name the alias: `claude-fable-5-1` permits Fable 5.1 alone, and `fable` resolves to Fable 5.2, or to Fable 5 in Claude apps gateway sessions unless `ANTHROPIC_DEFAULT_FABLE_MODEL` says otherwise |
+| `availableModels` | An allowlist must include `haiku`, `sonnet` and `opus`, or the agents on a missing tier cannot run. Name the alias: `claude-fable-5-1` permits Fable 5.1 alone, and `fable` resolves to Fable 5.2, or to Fable 5 in Claude apps gateway sessions unless `ANTHROPIC_DEFAULT_FABLE_MODEL` says otherwise |
 | `permissions.deny` with `Agent(model:fable)` | Gates per-call escalations to the `fable` tier. It cannot cap an agent's declared tier, because those calls carry no `model` |
 | `subagentPromptCacheTtl` | `"1h"` keeps a long parallel run's cache warm, at a higher write price |
 | `idleCompaction` | On by default in an interactive terminal, the VS Code chat panel and a local or SSH Desktop Code tab, for a conversation on the one-hour cache with auto-compaction on. About an hour after the last request, while the computer stays awake, a conversation over the threshold compacts before that cache expires. `false` turns it off, as does `DISABLE_AUTO_COMPACT`, and in the VS Code chat panel and the Desktop app so does `precomputeCompactionEnabled: false` |

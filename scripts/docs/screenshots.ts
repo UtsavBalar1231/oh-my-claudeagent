@@ -666,8 +666,8 @@ export const SHOTS: readonly Still[] = [
     script: { main: [{ content: [text("Hello.")] }], subagent: [] },
     ready: (screen) => screen.includes("checked") && screen.includes("WARN"),
     crop: "pane",
-    // An effort cap below architect's declared xhigh is a real WARN the doctor explains.
-    settings: { maxEffortLevel: "high" },
+    // An effort cap below the high some agents declare is a real WARN the doctor explains.
+    settings: { maxEffortLevel: "medium" },
   },
   {
     name: "statusline",

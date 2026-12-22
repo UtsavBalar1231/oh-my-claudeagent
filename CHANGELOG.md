@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Cheaper search and architecture:** `explorer` runs Haiku at medium effort instead of Sonnet at high,
+  and `architect` runs Opus at medium instead of Fable at `xhigh`. In test runs Haiku found the same
+  files for about a twentieth of the price, and Opus matched Fable on a design question at a fifth
+  of it. On OpenCode, `models.haiku` sets the search model, and `models.sonnet` stands in when it is unset.
+  No agent uses `models.fable` anymore, so move that model to `models.opus` if you want the architect on it.
 - **Shorter session guidance:** the text OMCA adds to each session drops the command table, the agent
   catalog and the workflow steps, which Claude Code's own lists and the skills already carry. In 40
   test sessions Claude picked the same agents and commands with it.

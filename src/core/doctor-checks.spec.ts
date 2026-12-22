@@ -181,7 +181,8 @@ test.each<[unknown, Omit<Check, "id" | "label">]>([
   [undefined, { level: "ok", detail: "No maxEffortLevel, so agents run at the effort they declare" }],
   ["max", { level: "ok", detail: "maxEffortLevel max leaves every declared effort in place" }],
   ["xhigh", { level: "ok", detail: "maxEffortLevel xhigh leaves every declared effort in place" }],
-  ["high", { level: "warn", detail: "maxEffortLevel high holds the architect below the xhigh it declares" }],
+  ["high", { level: "ok", detail: "maxEffortLevel high leaves every declared effort in place" }],
+  ["medium", { level: "warn", detail: "maxEffortLevel medium holds the agents that declare high below it" }],
   ["low", { level: "warn", detail: "maxEffortLevel low holds every agent below the effort it declares" }],
   ["turbo", { level: "warn", detail: 'maxEffortLevel "turbo" is not a known level' }],
 ])("maxEffortLevel %p", (maxEffortLevel, expected) => {

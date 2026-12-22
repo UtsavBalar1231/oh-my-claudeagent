@@ -369,10 +369,10 @@ test("agents_list over the shipped roster lists every agent file with its model 
   const roster = JSON.parse(await callIn(undefined, "agents_list")) as Array<Record<string, string>>;
   expect(roster.map(({ name, default_model, cost_tier }) => [name, default_model, cost_tier])).toEqual([
     ["analyzer", "opus", "expensive"],
-    ["architect", "fable", "premium"],
+    ["architect", "opus", "expensive"],
     ["build-fixer", "opus", "expensive"],
     ["executor", "sonnet", "cheap"],
-    ["explorer", "sonnet", "cheap"],
+    ["explorer", "haiku", "free"],
     ["orchestrator", "opus", "expensive"],
     ["planner", "opus", "expensive"],
     ["researcher", "sonnet", "cheap"],

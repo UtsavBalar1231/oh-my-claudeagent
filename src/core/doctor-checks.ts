@@ -168,11 +168,11 @@ function effortCheck(cap: unknown): Check {
   if (cap === undefined) return check("effort", "Effort cap", "ok", "No maxEffortLevel, so agents run at the effort they declare");
   const rank = typeof cap === "string" ? LEVELS.indexOf(cap) : -1;
   if (rank < 0) return check("effort", "Effort cap", "warn", `maxEffortLevel ${JSON.stringify(cap)} is not a known level`);
-  if (rank >= LEVELS.indexOf("xhigh")) {
+  if (rank >= LEVELS.indexOf("high")) {
     return check("effort", "Effort cap", "ok", `maxEffortLevel ${cap} leaves every declared effort in place`);
   }
-  return rank === LEVELS.indexOf("high")
-    ? check("effort", "Effort cap", "warn", "maxEffortLevel high holds the architect below the xhigh it declares")
+  return cap === "medium"
+    ? check("effort", "Effort cap", "warn", "maxEffortLevel medium holds the agents that declare high below it")
     : check("effort", "Effort cap", "warn", `maxEffortLevel ${cap} holds every agent below the effort it declares`);
 }
 
