@@ -79,10 +79,10 @@ describe.skipIf(Bun.which("claude") === null)("checkPluginValidate", () => {
 
   test("a packaged tree with a valid manifest passes", async () => {
     expect(await validate(false)).toEqual({ passed: 1, failed: 0 });
-  }, 60_000);
+  });
 
   test("a packaged tree whose plugin.json does not parse fails", async () => {
     expect(await validate(true)).toEqual({ passed: 0, failed: 1 });
     expect(lines[0]).toStartWith("[qa] FAIL: claude plugin validate exited 1: ");
-  }, 60_000);
+  });
 });

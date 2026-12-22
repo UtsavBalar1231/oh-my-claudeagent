@@ -1,5 +1,6 @@
 import type { On } from "claude-code";
-import { type Engine, type EngineCall, expect, test } from "claude-code/testing";
+import { type Engine, type EngineCall, expect } from "claude-code/testing";
+import { test } from "./kit.ts";
 import { world } from "./world.ts";
 
 const typed = ($: Engine, text: string) => {

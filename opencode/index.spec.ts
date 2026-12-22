@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { isAbsolute, join } from "node:path"
 import plugin from "./index.ts"
 import { COORDINATOR } from "./workflows.ts"
+import { graceForNothing, until } from "../tests/fixtures/until.ts"
 
 type Rec = Record<string, unknown>
 type Hook = (event: Rec) => Promise<void>
@@ -417,7 +418,6 @@ test("a plain check moved to the background is logged when OpenCode's notice of 
   const after = hook(fake, "tool.execute.after")
   const ledger = join(fake.ctx.location.directory, ".omca", "evidence", "verification-evidence.json")
   const entries = () => (existsSync(ledger) ? (JSON.parse(readFileSync(ledger, "utf8")).entries as Rec[]) : [])
-  const settled = async (count: number) => { for (let tries = 0; tries < 200 && entries().length < count; tries += 1) await Bun.sleep(5) }
   const shell = { tool: "shell", sessionID: "ses_one", agent: "omca", messageID: "msg_1", status: "completed", input: { command: "bun test" } }
   const notice = (shellID: string, exit: number) => fake.emit({ sessionID: "ses_one", item: { type: "synthetic", payload: {
     text: `<background-result kind="shell" id="${shellID}" state="completed" command="bun test">\n2 pass\n1 fail\nExit code: ${exit}\n</background-result>`,
@@ -426,13 +426,13 @@ test("a plain check moved to the background is logged when OpenCode's notice of 
   await after({ ...shell, id: "call_first", result: { output: { exitCode: null, shellID: "shl_1" }, content: [] } })
   expect(entries()).toEqual([])
   notice("shl_1", 1)
-  await settled(1)
+  await until("the notice to be logged", () => entries().length === 1)
   expect(entries().map((entry) => [entry.exit_code, entry.output_snippet, (entry.provenance as Rec).call_id])).toEqual([[1, "2 pass\n1 fail\nExit code: 1", "call_first"]])
   expect(typeof stop).toBe("function")
   if (typeof stop === "function") await stop()
   await after({ ...shell, id: "call_late", result: { output: { exitCode: null, shellID: "shl_2" }, content: [] } })
   notice("shl_2", 0)
-  await Bun.sleep(50)
+  await graceForNothing()
   expect(entries()).toHaveLength(1)
 })
 

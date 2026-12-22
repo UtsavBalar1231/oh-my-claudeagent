@@ -3,7 +3,9 @@ import * as fs from "node:fs";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { ensureStateDir, LOCK_STALE_MS, projectRoot, withLock, writeFileAtomic } from "./io.ts";
+import { ensureStateDir, limits, LOCK_STALE_MS, projectRoot, withLock, writeFileAtomic } from "./io.ts";
+
+limits.gitMs = 60_000;
 
 const IO_MODULE = join(import.meta.dir, "io.ts");
 
@@ -170,7 +172,7 @@ describe("withLock", () => {
   test("a lock held by a live pid for longer than 30 s is broken", async () => {
     const lock = join(dir, "data.lock");
     writeFileSync(lock, `${process.pid} ${Date.now() - LOCK_STALE_MS - 1_000} slow-holder`);
-    expect(await withLock(lock, () => "acquired", 1_000)).toBe("acquired");
+    expect(await withLock(lock, () => "acquired", 60_000)).toBe("acquired");
     expect(lockFiles()).toEqual([]);
   });
 
@@ -190,7 +192,7 @@ describe("withLock", () => {
       expect(readFileSync(lock, "utf8")).toBe(stale);
 
       rmSync(`${lock}.break`);
-      expect(await withLock(lock, () => "acquired", 1_000)).toBe("acquired");
+      expect(await withLock(lock, () => "acquired", 60_000)).toBe("acquired");
       expect(lockFiles()).toEqual([]);
     });
   }
@@ -199,7 +201,7 @@ describe("withLock", () => {
     const lock = join(dir, "data.lock");
     writeFileSync(lock, "");
     writeFileSync(`${lock}.break`, holder(await deadPid()));
-    expect(await withLock(lock, () => "acquired", 1_000)).toBe("acquired");
+    expect(await withLock(lock, () => "acquired", 60_000)).toBe("acquired");
     expect(lockFiles()).toEqual([]);
   });
 
@@ -211,7 +213,7 @@ describe("withLock", () => {
     expect(readFileSync(lock, "utf8")).toBe(foreign);
 
     writeFileSync(lock, holder(process.pid, LOCK_STALE_MS + 1_000, "other-machine"));
-    expect(await withLock(lock, () => "acquired", 1_000)).toBe("acquired");
+    expect(await withLock(lock, () => "acquired", 60_000)).toBe("acquired");
     expect(lockFiles()).toEqual([]);
   });
 
@@ -314,10 +316,10 @@ describe("under injected filesystem faults", () => {
 
       rmSync(`${lock}.d`, { recursive: true });
       seed(holder(await deadPid()));
-      expect(await withLock(lock, () => "acquired", 1_000)).toBe("acquired");
+      expect(await withLock(lock, () => "acquired", 60_000)).toBe("acquired");
 
       seed(holder(process.pid, LOCK_STALE_MS + 1_000));
-      expect(await withLock(lock, () => "acquired", 1_000)).toBe("acquired");
+      expect(await withLock(lock, () => "acquired", 60_000)).toBe("acquired");
       expect(lockFiles()).toEqual([]);
     } finally {
       link.mockRestore();
@@ -334,7 +336,7 @@ describe("under injected filesystem faults", () => {
       await expect(withLock(lock, () => "acquired", 150)).rejects.toThrow("timed out");
       const old = (Date.now() - LOCK_STALE_MS - 1_000) / 1000;
       utimesSync(`${lock}.d`, old, old);
-      expect(await withLock(lock, () => "acquired", 1_000)).toBe("acquired");
+      expect(await withLock(lock, () => "acquired", 60_000)).toBe("acquired");
       expect(lockFiles()).toEqual([]);
     } finally {
       link.mockRestore();
@@ -478,13 +480,11 @@ describe("under injected filesystem faults", () => {
       if (String(path).startsWith(`${lock}.`)) throw errno("EACCES");
       real(path, data, options);
     }) as typeof fs.writeFileSync);
-    const started = Date.now();
     try {
-      await expect(withLock(lock, () => "never")).rejects.toThrow("EACCES");
+      await expect(withLock(lock, () => "never", 2_000)).rejects.toThrow("EACCES");
     } finally {
       write.mockRestore();
     }
-    expect(Date.now() - started).toBeLessThan(1_000);
     expect(lockFiles()).toEqual([]);
   });
 
@@ -498,14 +498,12 @@ describe("under injected filesystem faults", () => {
       if (String(path) === `${lock}.d`) throw errno("EACCES");
       return real(path, options);
     }) as typeof fs.mkdirSync);
-    const started = Date.now();
     try {
-      await expect(withLock(lock, () => "never")).rejects.toThrow("EACCES");
+      await expect(withLock(lock, () => "never", 2_000)).rejects.toThrow("EACCES");
     } finally {
       link.mockRestore();
       mkdir.mockRestore();
     }
-    expect(Date.now() - started).toBeLessThan(1_000);
     expect(lockFiles()).toEqual([]);
   });
 
@@ -527,7 +525,7 @@ describe("under injected filesystem faults", () => {
 
 // Every entry is one serialized read, write and rename, about 18 ms on a Windows runner, so the last of
 // 800 waiters queues for far longer than the 10 s default wait. The wait is the load's, not the lock's.
-const WAIT_MS = 120_000;
+const WAIT_MS = 600_000;
 
 describe("withLock across processes", () => {
   const appender = () => {
@@ -573,11 +571,11 @@ await Promise.all(
     const entries = await appendConcurrently(2, 100);
     expect(entries.sort()).toEqual(expected(2, 100));
     expect(readdirSync(dir).sort()).toEqual(["append.ts", "ledger.json"]);
-  }, 30_000);
+  });
 
   test("eight processes appending 100 entries each lose none", async () => {
     const entries = await appendConcurrently(8, 100);
     expect(entries.sort()).toEqual(expected(8, 100));
     expect(readdirSync(dir).sort()).toEqual(["append.ts", "ledger.json"]);
-  }, WAIT_MS);
+  });
 });

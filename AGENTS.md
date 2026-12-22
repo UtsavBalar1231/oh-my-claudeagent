@@ -12,7 +12,7 @@
   `just validate --check <group>`: `claims`, `formats`, `hooks`, `mod`, `tree`, `engine`, `mcp`.
   The engine group skips without `claude`; a passing validator can therefore be incomplete.
 - Bun specs are colocated `*.spec.ts`. Run one with
-  `bun test --timeout=30000 ./servers/tools/ast.spec.ts`, optionally `-t '<test name>'`.
+  `bun test --timeout=180000 ./servers/tools/ast.spec.ts`, optionally `-t '<test name>'`.
   `just test` selects explicit roots; bare `bun test` also collects mod tests that need
   `just test-mod` (`claude plugin test .`). OpenCode specs run separately with `just test-opencode`.
 - Full checks need `ast-grep` (or `sg`) and Claude Code (CI pins 2.1.354).

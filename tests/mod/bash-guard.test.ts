@@ -1,5 +1,6 @@
 import type { On, ProcessRunResult } from "claude-code";
-import { expect, test, type Engine } from "claude-code/testing";
+import { expect, type Engine } from "claude-code/testing";
+import { test } from "./kit.ts";
 import { type Layout, WINDOWS, world as sessionWorld } from "./world.ts";
 
 const ENGINE = { decision: "ask", reason: "Bash(rm:*) asks", rule: "Bash(rm:*)" } as const;

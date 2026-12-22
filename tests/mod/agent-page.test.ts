@@ -1,7 +1,8 @@
 import type { On, SessionMessage } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
 import type { RenderElement } from "claude-code";
 import { clockOf } from "../../src/core/ui-kit.ts";
+import { test } from "./kit.ts";
 import { childrenOf, isNode, type Node, pane, rows, run, type Size, topRows, usage, world } from "./world.ts";
 
 const DOCK_120: Size = { columns: 120, rows: 40, placement: "dock" };

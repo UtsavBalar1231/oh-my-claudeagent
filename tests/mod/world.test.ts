@@ -1,4 +1,5 @@
-import { expect, test } from "claude-code/testing";
+import { expect } from "claude-code/testing";
+import { test } from "./kit.ts";
 import { hostSpelling } from "./world.ts";
 
 test("a Windows host's resolved spelling of a POSIX path is restored to the mod's", () => {

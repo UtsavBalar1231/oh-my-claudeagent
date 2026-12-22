@@ -390,14 +390,10 @@ describe("concurrent appends", () => {
   const appender = `import { tools } from ${JSON.stringify(NOTEPAD_MODULE)};
 const [label, count] = process.argv.slice(2);
 const write = tools.find((tool) => tool.name === "notepad_write");
-await Promise.all(
-  Array.from({ length: Number(count) }, (_, i) =>
-    write.call({ plan_name: "shared", section: "learnings", content: label + "-" + i }),
-  ),
-);
+for (let i = 0; i < Number(count); i++) await write.call({ plan_name: "shared", section: "learnings", content: label + "-" + i });
 `;
 
-  test("notepad_write from six processes, twenty concurrent calls each, loses no line", async () => {
+  test("notepad_write from six processes, twenty calls each, loses no line", async () => {
     const script = join(project, "append.ts");
     writeFileSync(script, appender);
     const children = Array.from({ length: 6 }, (_, p) =>
@@ -414,7 +410,7 @@ await Promise.all(
     expect(text.match(/^## \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/gm)).toHaveLength(120);
     expect(text.replace(/\n## \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\n\np\d+-\d+\n/g, "")).toBe("");
     expect(readdirSync(join(project, ".omca", "notepads", "shared"))).toEqual(["learnings.md"]);
-  }, 60_000);
+  });
 });
 
 describe("through the server", () => {

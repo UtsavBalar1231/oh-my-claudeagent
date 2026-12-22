@@ -6,6 +6,10 @@ import { isRecord } from "../../src/core/tool-input.ts";
 import { footer } from "./footer.ts";
 import { command } from "./commands.ts";
 import { owner } from "./state.ts";
+import { until } from "../../tests/fixtures/until.ts";
+import { statusLimit } from "./footer-git.ts";
+
+statusLimit.ms = 60_000;
 
 const roots: string[] = [];
 const compact = process.env.OMCA_COMPACT;
@@ -94,9 +98,7 @@ test.serial("branch changes compare committed work with the default branch and e
   commit();
   writeFileSync(file, "first\nsecond\nthird\n");
   const display = () => label(render(root, ["git-branch", "branch-changes"]));
-  // Allow a second status probe after the five-second cache expires on a busy runner.
-  const deadline = Date.now() + 12000;
-  while (!display().includes("+1 -0") && Date.now() < deadline) await Bun.sleep(25);
+  await until("the branch's change counts", () => display().includes("+1 -0"), display);
   expect(display()).toContain("feature ~1 +1 -0");
 });
 

@@ -50,13 +50,13 @@ const SIZES = [
 ] as const;
 const POLL_MS = 150;
 const STABLE_POLLS = 4;
-const START_TIMEOUT_MS = 30_000;
+const START_TIMEOUT_MS = 90_000;
 const CHANGE_TIMEOUT_MS = 3_000;
 const SETTLE_TIMEOUT_MS = 30_000;
 // The trust dialog is drawn before it takes keys, so a Down sent at once can be lost.
 const RESEND_MS = 1_000;
-const WAIT_FOR_TIMEOUT_MS = 15_000;
-const EXIT_TIMEOUT_MS = 10_000;
+const WAIT_FOR_TIMEOUT_MS = 90_000;
+const EXIT_TIMEOUT_MS = 60_000;
 // The input box: its top rule, then the prompt line. The trust dialog's pointer follows no rule,
 // and the engine draws a no-break space after each pointer.
 const PROMPT = /^─{3,}.*\n❯/m;

@@ -1,8 +1,9 @@
-import { type Engine, expect, type Plugin, test } from "claude-code/testing";
+import { type Engine, expect, type Plugin } from "claude-code/testing";
 import { displayWidth, usableColumns } from "../../src/core/ui-kit.ts";
 import { joinPath } from "../../src/core/path.ts";
 import { TASK_TOOLS_OFF } from "../../src/core/native-tasks.ts";
 import { BUTTON_CHROME_CELLS } from "../../hooks/ui.ts";
+import { test } from "./kit.ts";
 import { bodyColumns, childrenOf, focusRequests, isAscii, isNode, LAYOUTS, LEDGER, local, nodeByKey, pane, POSIX, rows, run, SESSION, type Size, SIZES, spreadRows, textOf, usage, world, write } from "./world.ts";
 
 const DOCK: Size = { columns: 160, rows: 45, placement: "dock" };

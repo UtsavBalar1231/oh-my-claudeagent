@@ -56,6 +56,9 @@ function pullRequest(root: string, summary: Summary) {
   });
 }
 
+/** How long the footer waits for `git status` before it draws without it. */
+export const statusLimit = { ms: 300 };
+
 export function gitSummary(root: string, items: Set<string>) {
   const now = performance.now();
   if (cached?.root !== root || now - cached.at >= 5000) {
@@ -63,7 +66,7 @@ export function gitSummary(root: string, items: Set<string>) {
     try {
       const result = Bun.spawnSync(["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "status",
         "--porcelain=v2", "--branch", "--no-ahead-behind", "--ignore-submodules=all"], {
-        cwd: root, timeout: 300, maxBuffer: 512 * 1024, stdin: "ignore", stderr: "ignore", windowsHide: true,
+        cwd: root, timeout: statusLimit.ms, maxBuffer: 512 * 1024, stdin: "ignore", stderr: "ignore", windowsHide: true,
       });
       if (result.exitCode === 0) output = result.stdout.toString();
     } catch {

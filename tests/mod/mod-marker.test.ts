@@ -1,9 +1,10 @@
 import type { On } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
 import type { Host } from "../../hooks/host.ts";
 import { loadSession, readOptions } from "../../hooks/register.ts";
 import { taskTools } from "../../hooks/task-tools.ts";
 import { nextActions } from "../../src/core/next-actions.ts";
+import { test } from "./kit.ts";
 import { type Layout, PLUGIN, POSIX, ROOT, SESSION, WINDOWS, type World, world, write } from "./world.ts";
 
 const MARKER = `${ROOT}/.omca/state/mod/${SESSION}.json`;

@@ -1,6 +1,7 @@
 import type { On, ProcessRunResult, SessionPromptCache, SessionRateLimit } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
 import { modelName } from "../../hooks/status-line.ts";
+import { test } from "./kit.ts";
 import { PLUGIN, ROOT, textOf, world } from "./world.ts";
 
 const ENGINE_LINE = "engine line";
