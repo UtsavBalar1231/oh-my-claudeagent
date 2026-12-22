@@ -78,7 +78,7 @@ export const Root = () => (
       id="Loop"
       component={Loop}
       defaultProps={LOOP_PROPS}
-      calculateMetadata={({ props }: { props: LoopProps }) => ({ fps: props.fps, durationInFrames: loopPlan(props.fps, props.proveHold).duration })}
+      calculateMetadata={({ props }: { props: LoopProps }) => ({ fps: props.fps, durationInFrames: loopPlan(props.fps).duration })}
       durationInFrames={1}
       width={LOOP.width}
       height={LOOP.height}

@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cheaper coding worker:** `executor` runs Sonnet at medium effort instead of high. On hard coding tasks it
   scored 97.0% for $0.69, against 97.2% for $1.02. A run's task can still ask for more with an
   `Effort:` line.
+- **README:** it now walks through using OMCA, from a small change to a planned run, with a new
+  animation and current screenshots.
 - **Shorter session guidance:** the text OMCA adds to each session drops the command table, the agent
   catalog and the workflow steps, which Claude Code's own lists and the skills already carry. In 40
   test sessions Claude picked the same agents and commands with it.

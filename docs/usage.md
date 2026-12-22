@@ -110,8 +110,8 @@ to `cli.json`.
 `options.models` maps OMCA's `opus`, `sonnet` and `haiku` tiers to OpenCode model ids, in
 `provider/model` form with an optional `#variant`. Without it, every `omca-*` subagent runs on
 the parent session's model. A model named without a `#variant` runs each agent at the effort its
-definition declares, used as the variant: `medium` for `omca-build-fixer`, `omca-explorer` and
-`omca-viewer`, `high` for the rest. Without a `haiku` model, `omca-explorer` uses the `sonnet`
+definition declares, used as the variant: `medium` for `omca-build-fixer`, `omca-executor`,
+`omca-explorer` and `omca-viewer`, `high` for the rest. Without a `haiku` model, `omca-explorer` uses the `sonnet`
 one. A `#variant` sets one effort for the whole tier. To override one agent, set
 `agents.omca-<name>.model` in your own config. The `ast_*` tools need ast-grep on `PATH`.
 
