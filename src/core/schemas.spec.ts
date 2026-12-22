@@ -90,6 +90,8 @@ async function writtenLedger(): Promise<Json> {
   const base = { evidence_type: "test", command: "just test", exit_code: 0, output_snippet: "5 passed", working_directory: root };
   await callTool(evidenceTools, "evidence_log", base);
   await callTool(evidenceTools, "evidence_log", { ...base, evidence_type: "final_verification", verified_by: "executor", task_id: "3" });
+  writeFileSync(join(root, ".git", "index"), "not an index");
+  await callTool(evidenceTools, "evidence_log", base);
   return JSON.parse(readFileSync(join(root, ".omca", "evidence", "verification-evidence.json"), "utf8"));
 }
 
@@ -111,9 +113,9 @@ describe("evidence ledger schema", () => {
     const ledger = await writtenLedger();
     expectMatches(LEDGER, [ledger], { optional: ["version"] });
     const entries = ledger["entries"] as Json[];
-    expect(entries).toHaveLength(2);
-    expectMatches(LEDGER.properties?.["entries"]?.items ?? {}, entries, { optional: ["tree"] });
-    expect(entries.map((entry) => Object.keys(entry).length)).toEqual([6, 10]);
+    expect(entries).toHaveLength(3);
+    expectMatches(LEDGER.properties?.["entries"]?.items ?? {}, entries);
+    expect(entries.map((entry) => Object.keys(entry).length)).toEqual([6, 10, 6]);
   });
 
   test("holds the writer's version and entry types", () => {

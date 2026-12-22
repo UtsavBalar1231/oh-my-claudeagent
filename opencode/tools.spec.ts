@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { tools as astTools } from "../servers/tools/ast.ts";
 import { LEDGER } from "../src/core/omca-paths.ts";
 import { withLock } from "../servers/io.ts";
+import { withSlowGit } from "../tests/fixtures/slow-git.ts";
 import { recordCheck } from "./checks.ts";
 import { registerTools } from "./tools.ts";
 
@@ -266,6 +267,18 @@ test("the final task refuses completion until a passing verdict names it, end to
   await expect(coordinate(f, "task_update", { taskId: "2", status: "completed" })).rejects.toThrow("no passing final verification names it");
   await coordinate(f, "evidence_log", { ...evidence, evidence_type: "final_verification", exit_code: 0, task_id: "2" });
   expect((await coordinate(f, "task_update", { taskId: "2", status: "completed" })).content).toBe("Task #2 [completed] Do it");
+});
+
+test("a verdict git was too slow to stamp is logged as such, and completing on it says the code was not checked", async () => {
+  const f = await fake();
+  expect(Bun.spawnSync(["git", "init", "-q", f.a]).exitCode).toBe(0);
+  await coordinate(f, "task_create", newTask("work", { final: true }));
+  const logged = await withSlowGit(() => coordinate(f, "evidence_log", { ...evidence, evidence_type: "final_verification", exit_code: 0, task_id: "1" }));
+  expect(logged.content).toEndWith("Git did not finish reading the working tree, so the entry does not record which code it covers.");
+  expect(JSON.parse(readFileSync(ledger(f.a), "utf8")).entries[0]).toMatchObject({ tree_unfinished: true });
+  expect((await coordinate(f, "task_update", { taskId: "1", status: "completed" })).content).toBe(
+    "Task #1 [completed] Do it\nThe current code could not be checked against the code that passed, because git did not finish reading the working tree.",
+  );
 });
 
 test("a failing check the recorder logged does not hold the session's task completion", async () => {

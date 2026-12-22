@@ -1,7 +1,7 @@
 import { observe } from "./activity.ts";
 import { snapshot } from "./progress.ts";
 import { isHookDisabled } from "../../src/core/kill-switch.ts";
-import { workingTreeStamp } from "../tree-stamp.ts";
+import { compareTree, UNCHECKED_TREE, UNFINISHED, workingTreeStamp } from "../tree-stamp.ts";
 import { mutate, read, summary, type Owner, type Run } from "./state.ts";
 
 const checks = new Map([["test", ["just", "test"]], ["ci", ["just", "ci"]], ["bun", ["bun", "test"]],
@@ -20,9 +20,11 @@ function openTasks(run: Run) {
   return run.tasks.some((t) => t.state === "active" || t.state === "pending");
 }
 
-function finalTree(run?: Run) {
+/** How the code compares with what the final check ran on, or undefined when no final check passed on one tree. */
+async function finalTree(o: Owner, run?: Run) {
   const check = run?.checks.at(-1);
-  return check?.final && check.code === 0 ? check.tree : undefined;
+  if (!check?.final || check.code !== 0 || (!check.tree && !check.treeUnfinished)) return undefined;
+  return compareTree(o.root, check);
 }
 
 export async function command(o: Owner, [action, arg, ...rest]: string[]): Promise<unknown> {
@@ -46,8 +48,9 @@ export async function command(o: Owner, [action, arg, ...rest]: string[]): Promi
   if (action === "status" || action === "handoff") {
     const run = arg ? runs.find((r) => r.id === arg) : current;
     if (arg && !run) throw new Error("Unknown run");
-    const tree = finalTree(run);
-    return { status: summary(run), evidence: tree && tree === await stamp(o) ? "matching tree" : "historical or missing", run };
+    const tree = await finalTree(o, run);
+    const evidence = tree === "matches" ? "matching tree" : tree === "unfinished" ? "unchecked, because git did not finish" : "historical or missing";
+    return { status: summary(run), evidence, run };
   }
   if (action === "compare") {
     const before = runs.find((r) => r.id === arg);
@@ -87,14 +90,16 @@ export async function command(o: Owner, [action, arg, ...rest]: string[]): Promi
       if (!entry || entry.code !== null) throw new Error("Missing check reservation");
       entry.code = code;
       entry.elapsedMs = elapsedMs;
-      entry.tree = code !== "unavailable" && latest.revision === run.revision + 1 && before && before === after ? before : "";
+      const isCurrent = code !== "unavailable" && latest.revision === run.revision + 1;
+      entry.tree = isCurrent && typeof before === "string" && before === after ? before : "";
+      if (isCurrent && (before === UNFINISHED || after === UNFINISHED)) entry.treeUnfinished = true;
       latest.revision++;
     });
     if (code === "unavailable") throw failure;
     if (code !== 0) throw new Error("Check exited " + code);
     return summary(read(o).runs.at(-1));
   }
-  const tree = action === "finish" ? await stamp(o) : null;
+  const tree = action === "finish" ? await finalTree(o, current) : undefined;
   await mutate(o, (all) => {
     const last = all.at(-1);
     if (last?.id !== current?.id || last?.revision !== current?.revision) throw new Error("Concurrent run change");
@@ -124,7 +129,7 @@ export async function command(o: Owner, [action, arg, ...rest]: string[]): Promi
     else if (action === "finish") {
       if (openTasks(run)) throw new Error("Open tasks remain");
       if (run.checks.some((entry) => entry.code === null)) throw new Error("An unresolved check prevents completion");
-      if (!tree || finalTree(run) !== tree) {
+      if (tree !== "matches" && tree !== "unfinished") {
         throw new Error("Run a passing check on the current tree after completing or blocking every task");
       }
       run.review = text(arg);
@@ -151,5 +156,6 @@ export async function command(o: Owner, [action, arg, ...rest]: string[]): Promi
     }
     run.revision++;
   });
-  return summary(read(o).runs.at(-1));
+  const result = summary(read(o).runs.at(-1));
+  return tree === "unfinished" ? `${result}. ${UNCHECKED_TREE}` : result;
 }

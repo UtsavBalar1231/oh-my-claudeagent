@@ -12,6 +12,7 @@ code they cover, such as `servers/`, `src/` and `scripts/`, rather than here; mo
   the recorded payload and output cases of the status line.
 - `fixtures/spec-env.ts` and `fixtures/fake-exec.ts`: helpers for specs that spawn a process,
   one for the environment to pass and one for a fake executable that works on Windows.
+- `fixtures/slow-git.ts`: runs part of a spec with a `git` too slow to read the working tree.
 - `fixtures/canonical-tmp.ts` and `fixtures/plain-output.ts`: the `bunfig.toml` preloads. The
   first gives every spec the long form of `TEMP` on Windows, the second drops `FORCE_COLOR`.
 - `mod/`: the mod tests, run by `claude plugin test .`. `mod/visual/` holds the view definitions

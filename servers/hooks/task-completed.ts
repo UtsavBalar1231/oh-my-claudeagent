@@ -3,7 +3,7 @@ import { isHookDisabled } from "../../src/core/kill-switch.ts";
 import { openBlockers } from "../../src/core/native-tasks.ts";
 import { noPassingVerdictReason } from "../../src/core/refusals.ts";
 import { INVALID_LEDGER_REASON } from "../../src/core/verification.ts";
-import { workingTreeStamp } from "../tree-stamp.ts";
+import { compareTree, UNCHECKED_TREE } from "../tree-stamp.ts";
 import { readOrNull } from "../io.ts";
 import type { Handler, Output, Payload } from "./registry.ts";
 import { ledgerPath, readTaskList } from "./status-file.ts";
@@ -24,7 +24,9 @@ async function finalTaskBlock({ task_id: taskId, session_id: sessionId }: Payloa
   const ledger = readLedger(text ?? "{}");
   if (ledger.kind === "refused") return { decision: "block", reason: INVALID_LEDGER_REASON };
   const verdict = passingVerdict(ledger.entries, { list: list.id, run: task.run, id: taskId });
-  if (verdict && (!verdict.tree || verdict.tree === await workingTreeStamp(root))) return undefined;
+  const tree = verdict === undefined ? "changed" : await compareTree(root, verdict);
+  if (tree === "matches") return undefined;
+  if (tree === "unfinished") return { systemMessage: `Task #${taskId} can complete. ${UNCHECKED_TREE}` };
   return { decision: "block", reason: noPassingVerdictReason(taskId, task.subject, task.run) };
 }
 

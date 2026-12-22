@@ -13,7 +13,7 @@ import type { Tool } from "../servers/omca.ts";
 import type { ToolContext as SharedContext } from "../servers/progress.ts";
 import { argReader, isoTimestamp } from "../servers/tools/args.ts";
 import { tools as astTools } from "../servers/tools/ast.ts";
-import { workingTreeStamp } from "../servers/tree-stamp.ts";
+import { treeFields, unstampedNote, workingTreeStamp } from "../servers/tree-stamp.ts";
 import { appendEvidence, COMMAND_MAX_CHARS, SNIPPET_MAX_CHARS, TASK_ID_MAX_CHARS, tools as evidenceTools, VERIFIED_BY_MAX_CHARS } from "../servers/tools/evidence.ts";
 import { tools as filesystemTools } from "../servers/tools/filesystem.ts";
 import { appendNotepad, compactNotepad, formatNotepadList, type NotepadListing, tools as notepadTools } from "../servers/tools/notepad.ts";
@@ -102,7 +102,7 @@ async function evidenceLog(args: Record<string, unknown>, scope: RequestScope, c
   // OpenCode never starts the omca server, so the append's own rotation keeps the ledger under its cap.
   const { total } = await appendEvidence(scope.root, {
     type, command, exit_code: exitCode, output_snippet: output, timestamp: isoTimestamp(),
-    ...(verifiedBy && { verified_by: verifiedBy }), ...(taskId && { task_id: taskId }), ...stamp, ...(tree !== null && { tree }),
+    ...(verifiedBy && { verified_by: verifiedBy }), ...(taskId && { task_id: taskId }), ...stamp, ...treeFields(tree),
     origin: "attested", record_id: recordID,
     provenance: { adapter: "opencode", session_id: context.sessionID, message_id: context.messageID, call_id: context.id },
   }, async () => {
@@ -111,7 +111,7 @@ async function evidenceLog(args: Record<string, unknown>, scope: RequestScope, c
     ownedPath(scope.root, path);
     if (type === "final_verification") finalTask();
   });
-  return `Attested evidence recorded: ${type} (exit ${exitCode}), ${total} total entries`;
+  return `Attested evidence recorded: ${type} (exit ${exitCode}), ${total} total entries${unstampedNote(tree)}`;
 }
 
 async function notepadPermissions(name: string, args: Record<string, unknown>, scope: RequestScope, write: boolean) {
@@ -373,7 +373,7 @@ export async function registerTools(ctx: Plugin.Context, changed: (sessionID: st
         const closesAsBlocked = typeof change.metadata?.blocked === "string" && change.metadata.blocked !== "";
         if (change.status === "in_progress" || change.status === "completed" || closesAsBlocked) await touched(context.sessionID, scope.root, task?.run ?? "");
         await changed(context.sessionID);
-        return { content: task === null ? `Task #${taskId} deleted` : `Task #${task.id} [${task.status}] ${task.subject}` };
+        return { content: task === null ? `Task #${taskId} deleted` : `Task #${task.id} [${task.status}] ${task.subject}${task.notice === undefined ? "" : `\n${task.notice}`}` };
       },
     },
     {

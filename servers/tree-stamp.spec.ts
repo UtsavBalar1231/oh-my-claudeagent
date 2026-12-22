@@ -2,7 +2,8 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { workingTreeStamp } from "./tree-stamp.ts";
+import { withSlowGit } from "../tests/fixtures/slow-git.ts";
+import { UNFINISHED, workingTreeStamp } from "./tree-stamp.ts";
 
 const made: string[] = [];
 afterAll(() => {
@@ -138,28 +139,36 @@ describe("workingTreeStamp", () => {
     expect(await workingTreeStamp(scratchDir())).toBeNull();
   });
 
+  test("a repository git is too slow for, or fails on, is unfinished rather than no repository", async () => {
+    const dir = repo();
+    mkdirSync(join(dir, "sub"));
+    await withSlowGit(async () => expect(await workingTreeStamp(join(dir, "sub"))).toBe(UNFINISHED));
+    writeFileSync(join(dir, ".git", "index"), "not an index");
+    expect(await workingTreeStamp(dir)).toBe(UNFINISHED);
+  });
+
   describe("when the environment cannot make a stamp", () => {
-    function expectNoStamp(dir: string, env: Record<string, string>): void {
+    function expectStamp(dir: string, env: Record<string, string>, stamp: string): void {
       const script = `
         import { workingTreeStamp } from "./tree-stamp.ts";
         Object.assign(process.env, ${JSON.stringify(env)});
-        console.log(JSON.stringify(await workingTreeStamp(${JSON.stringify(dir)})));
+        console.log(String(await workingTreeStamp(${JSON.stringify(dir)})));
       `;
       const child = Bun.spawnSync([process.execPath, "-e", script], { cwd: import.meta.dir });
       expect(child.exitCode).toBe(0);
-      expect(child.stdout.toString().trim()).toBe("null");
+      expect(child.stdout.toString().trim()).toBe(stamp);
     }
 
     test("a missing git gives no stamp instead of throwing", () => {
       const dir = repo();
       const missing = join(dir, "no-such-dir");
-      expectNoStamp(dir, { PATH: missing, Path: missing });
+      expectStamp(dir, { PATH: missing, Path: missing }, "null");
     });
 
-    test("a missing temp directory gives no stamp instead of throwing", () => {
+    test("a missing temp directory leaves the stamp unfinished instead of throwing", () => {
       const dir = repo();
       const missing = join(dir, "no-such-dir");
-      expectNoStamp(dir, { TMPDIR: missing, TEMP: missing, TMP: missing });
+      expectStamp(dir, { TMPDIR: missing, TEMP: missing, TMP: missing }, "Symbol(unfinished)");
     });
   });
 });

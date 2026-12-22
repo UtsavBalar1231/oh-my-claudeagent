@@ -35,6 +35,8 @@ export type Evidence = {
   taskList: string;
   /** The working tree the server stamped when the entry was logged; empty when it could not. */
   tree: string;
+  /** Set when git was too slow or failed while the server stamped the entry. */
+  treeUnfinished?: boolean;
 };
 
 /** A task as a verdict names it. Ids restart on each task list, and lists share one ledger per checkout. */
@@ -50,7 +52,7 @@ export function entriesOf(data: unknown): unknown[] | undefined {
 
 function toEvidence(raw: unknown): Evidence[] {
   if (!isRecord(raw)) return [];
-  const { type, command, exit_code: exitCode, timestamp, output_snippet: snippet, verified_by: verifiedBy, task_id: taskId, run, task_list: taskList, tree } = raw;
+  const { type, command, exit_code: exitCode, timestamp, output_snippet: snippet, verified_by: verifiedBy, task_id: taskId, run, task_list: taskList, tree, tree_unfinished: treeUnfinished } = raw;
   const at = typeof timestamp === "string" ? Date.parse(timestamp) : Number.NaN;
   if (!isType(type) || typeof command !== "string" || typeof exitCode !== "number" || Number.isNaN(at)) return [];
   return [
@@ -65,6 +67,7 @@ function toEvidence(raw: unknown): Evidence[] {
       run: typeof run === "string" ? run : "",
       taskList: typeof taskList === "string" ? taskList : "",
       tree: typeof tree === "string" ? tree : "",
+      ...(treeUnfinished === true && { treeUnfinished }),
     },
   ];
 }

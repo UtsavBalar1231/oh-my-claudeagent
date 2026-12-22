@@ -2,6 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
+import { withSlowGit } from "../../tests/fixtures/slow-git.ts";
 import { appendEvidence, COMMAND_MAX_CHARS, type EvidenceEntry, KEEP_ENTRIES, rotateLedger, SNIPPET_MAX_CHARS, tools, VERIFIED_BY_MAX_CHARS } from "./evidence.ts";
 
 const SERVER = join(import.meta.dir, "..", "omca.ts");
@@ -261,6 +262,16 @@ describe("evidence_log", () => {
       else process.env.Path = Path;
     }
     expect(Object.keys(entries(root)[0])).toEqual(["type", "command", "exit_code", "output_snippet", "timestamp"]);
+  });
+
+  test("evidence_log records that git was too slow to stamp the entry, and says so", async () => {
+    const root = project();
+    expect(await withSlowGit(() => log(root))).toBe(
+      "Evidence recorded: test (exit 0), 1 total entries. Git did not finish reading the working tree, so the entry does not record which code it covers.",
+    );
+    const [stored] = entries(root);
+    expect(Object.keys(stored)).toEqual(["type", "command", "exit_code", "output_snippet", "timestamp", "tree_unfinished"]);
+    expect(stored.tree_unfinished).toBe(true);
   });
 
   test("a final verification stores task_id, then the task's run and list, after verified_by and before the tree stamp", async () => {

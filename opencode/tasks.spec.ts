@@ -6,6 +6,8 @@ import { formatTasks, parseTask } from "../src/core/native-tasks.ts";
 import { LEDGER } from "../src/core/omca-paths.ts";
 import { readTaskFiles, TASK_FILE_BYTE_LIMIT, TASK_LIMIT, TASKS_DIR } from "./state.ts";
 import { withLock } from "../servers/io.ts";
+import { withSlowGit } from "../tests/fixtures/slow-git.ts";
+import { UNCHECKED_TREE, workingTreeStamp } from "../servers/tree-stamp.ts";
 import { createTask, tasksLock, updateTask, type TaskChange } from "./tasks.ts";
 
 let root: string;
@@ -194,6 +196,26 @@ describe("the final task", () => {
     await finalRun();
     ledger({ task_id: "2", exit_code: 1 }, { task_id: "2" });
     expect(await update({ taskId: "2", status: "completed" })).toMatchObject({ status: "completed" });
+  });
+
+  test("in a repository, a changed tree holds it and a git too slow to tell closes it with a notice", async () => {
+    expect(Bun.spawnSync(["git", "init", "-q", root]).exitCode).toBe(0);
+    writeFileSync(join(root, ".gitignore"), ".omca/\n");
+    await finalRun();
+    const complete = () => update({ taskId: "2", status: "completed" });
+    const reopen = () => update({ taskId: "2", status: "in_progress" });
+    ledger({ task_id: "2", tree: await workingTreeStamp(root) });
+    expect(await complete()).not.toHaveProperty("notice");
+    await reopen();
+    expect(await withSlowGit(complete)).toMatchObject({ status: "completed", notice: UNCHECKED_TREE });
+    await reopen();
+    writeFileSync(join(root, "later.txt"), "edited after the review\n");
+    await expect(complete()).rejects.toThrow("no passing final verification names it");
+    ledger({ task_id: "2", tree_unfinished: true });
+    expect(await complete()).toMatchObject({ status: "completed", notice: UNCHECKED_TREE });
+    await reopen();
+    ledger({ task_id: "2" });
+    expect(await complete()).not.toHaveProperty("notice");
   });
 
   test.each([

@@ -6,7 +6,7 @@ import { latestSessionId } from "../hooks/session-state.ts";
 import { ledgerPath, readTaskList } from "../hooks/status-file.ts";
 import { ensureStateDir, readOrNull, withLock, writeFileAtomic } from "../io.ts";
 import type { Tool } from "../omca.ts";
-import { workingTreeStamp } from "../tree-stamp.ts";
+import { treeFields, unstampedNote, workingTreeStamp } from "../tree-stamp.ts";
 import { argReader, isoTimestamp, rootOf, stringArg, WORKING_DIRECTORY } from "./args.ts";
 
 export const SNIPPET_MAX_CHARS = 2000;
@@ -32,6 +32,7 @@ export type EvidenceEntry = {
   verified_by?: string;
   task_id?: string;
   tree?: string;
+  tree_unfinished?: true;
   record_id?: string;
   [key: string]: unknown;
 };
@@ -128,11 +129,11 @@ async function evidenceLog(args: Record<string, unknown>): Promise<string> {
     ...(verifiedBy && { verified_by: capped(verifiedBy, VERIFIED_BY_MAX_CHARS) }),
     ...(taskId && { task_id: taskId }),
     ...stamp,
-    ...(tree !== null && { tree }),
+    ...treeFields(tree),
   };
   ensureStateDir(root);
   const { total } = await appendEvidence(root, entry);
-  return `Evidence recorded: ${type} (exit ${exitCode}), ${total} total entries`;
+  return `Evidence recorded: ${type} (exit ${exitCode}), ${total} total entries${unstampedNote(tree)}`;
 }
 
 function evidenceRead(args: Record<string, unknown>): string {

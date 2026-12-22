@@ -2,6 +2,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, te
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { withSlowGit } from "../../tests/fixtures/slow-git.ts";
+import { workingTreeStamp } from "../tree-stamp.ts";
 import { dispatch, type Output } from "./registry.ts";
 import { ledgerPath } from "./status-file.ts";
 
@@ -154,6 +156,49 @@ describe("a run's final task", () => {
     const { root, sessionId } = listed();
     withEntries(root, verdict(sessionId));
     expect(await closing(root, sessionId)).toEqual({});
+  });
+
+  describe("against the working tree its verdict covers", () => {
+    const UNCHECKED: Output = {
+      systemMessage: "Task #3 can complete. The current code could not be checked against the code that passed, because git did not finish reading the working tree.",
+    };
+
+    async function verified(): Promise<{ root: string; sessionId: string }> {
+      const listing = listed();
+      expect(Bun.spawnSync(["git", "init", "-q", listing.root], { env: process.env }).exitCode).toBe(0);
+      withEntries(listing.root, verdict(listing.sessionId, { tree: await workingTreeStamp(listing.root) }));
+      return listing;
+    }
+
+    test("the same tree closes it and a changed one does not", async () => {
+      const { root, sessionId } = await verified();
+      expect(await closing(root, sessionId)).toEqual({});
+      writeFileSync(join(root, "later.txt"), "edited after the review\n");
+      expect(await closing(root, sessionId)).toEqual(FINAL_BLOCK);
+    });
+
+    test("a git too slow at completion closes it and says the code was not checked", async () => {
+      const { root, sessionId } = await verified();
+      expect(await withSlowGit(() => closing(root, sessionId))).toEqual(UNCHECKED);
+    });
+
+    test("a verdict git was too slow to stamp closes it and says the code was not checked", async () => {
+      const { root, sessionId } = await verified();
+      withEntries(root, verdict(sessionId, { tree_unfinished: true }));
+      expect(await closing(root, sessionId)).toEqual(UNCHECKED);
+    });
+
+    test("an older verdict with neither field closes it silently", async () => {
+      const { root, sessionId } = await verified();
+      withEntries(root, verdict(sessionId));
+      expect(await closing(root, sessionId)).toEqual({});
+    });
+
+    test("a slow git does not let a failed verdict close it", async () => {
+      const { root, sessionId } = await verified();
+      withEntries(root, verdict(sessionId, { exit_code: 1, tree_unfinished: true }));
+      expect(await closing(root, sessionId)).toEqual(FINAL_BLOCK);
+    });
   });
 
   test("a final verification logged for another task id does not count", async () => {

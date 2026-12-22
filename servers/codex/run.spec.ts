@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { command } from "./commands.ts";
 import { hook } from "./hook.ts";
+import { withSlowGit } from "../../tests/fixtures/slow-git.ts";
 import { owner, read, type Owner } from "./state.ts";
 
 let o: Owner;
@@ -317,4 +318,31 @@ test("only a passing check after task resolution can finish the run", async () =
   await run("finish", "reviewed");
   expect(await run("handoff")).toMatchObject({ evidence: "matching tree" });
   expect(current()?.phase).toBe("partial");
+});
+
+test("a git too slow to stamp leaves a passing check usable and says the code was not checked", async () => {
+  const unchecked = "could not be checked against the code that passed, because git did not finish";
+  const file = join(o.root, "fixture.test.ts");
+  writeFileSync(file, passingTest);
+  await run("start", "at the check", "one");
+  await run("block", "1", "missing input");
+  await expect(withSlowGit(() => run("finish", "no check ran"))).rejects.toThrow("passing check");
+  writeFileSync(file, "process.exit(1);");
+  await expect(withSlowGit(() => run("check", "bun"))).rejects.toThrow("exited");
+  await expect(withSlowGit(() => run("finish", "the check failed"))).rejects.toThrow("passing check");
+  writeFileSync(file, passingTest);
+  await withSlowGit(() => run("check", "bun"));
+  expect(current()?.checks.at(-1)).toMatchObject({ code: 0, tree: "", treeUnfinished: true });
+  expect(await run("status")).toMatchObject({ evidence: "unchecked, because git did not finish" });
+  expect(await run("finish", "reviewed")).toContain(unchecked);
+  expect(current()?.phase).toBe("partial");
+
+  await run("start", "at the finish", "one");
+  await run("block", "1", "missing input");
+  await run("check", "bun");
+  expect(current()?.checks.at(-1)).not.toHaveProperty("treeUnfinished");
+  expect(await withSlowGit(() => run("status"))).toMatchObject({ evidence: "unchecked, because git did not finish" });
+  writeFileSync(file, `${passingTest}\n`);
+  await expect(run("finish", "changed")).rejects.toThrow("passing check");
+  expect(await withSlowGit(() => run("finish", "reviewed"))).toContain(unchecked);
 });
