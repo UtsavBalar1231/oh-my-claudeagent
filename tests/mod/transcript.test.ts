@@ -205,21 +205,21 @@ test("a PNG a Read call returned is previewed under its group, at its aspect, wi
   await engine($, on);
   const { rows, images } = await groupDrawing($, [shot(1)]);
   expect(rows).toEqual([ENGINE_ROW, "  ⎿  step-1.png · 1600×400"]);
-  expect(images).toEqual([{ key: "preview-0", source: { png: PNG }, columns: 72, rows: 9, alt: "shots/step-1.png" }]);
+  expect(images).toEqual([{ key: "preview-toolu_read_1", source: { png: PNG }, columns: 72, rows: 9, alt: "shots/step-1.png" }]);
 });
 
 test("a terminal that reports its cell size gets a preview box shaped by that cell", async ($, on) => {
   on("state.get", { plugin: "engine", key: "cellPixels" } as never, () => ({ value: { value: { width: 10, height: 25 }, version: 1 } as never }));
   await engine($, on);
   const { images } = await groupDrawing($, [shot(1)]);
-  expect(images).toEqual([{ key: "preview-0", source: { png: PNG }, columns: 72, rows: 7, alt: "shots/step-1.png" }]);
+  expect(images).toEqual([{ key: "preview-toolu_read_1", source: { png: PNG }, columns: 72, rows: 7, alt: "shots/step-1.png" }]);
 });
 
 test("a client that refuses the cell size keeps the preview at a cell twice as tall as it is wide", async ($, on) => {
   on("state.get", { plugin: "engine", key: "cellPixels" } as never, () => ({ deny: "engine.cellPixels is not declared" }) as never);
   await engine($, on);
   const { images } = await groupDrawing($, [shot(1)]);
-  expect(images).toEqual([{ key: "preview-0", source: { png: PNG }, columns: 72, rows: 9, alt: "shots/step-1.png" }]);
+  expect(images).toEqual([{ key: "preview-toolu_read_1", source: { png: PNG }, columns: 72, rows: 9, alt: "shots/step-1.png" }]);
 });
 
 test("a terminal that draws only the alt, as tmux does, keeps the caption alone once the first preview's probe says so", async ($, on) => {
@@ -230,6 +230,23 @@ test("a terminal that draws only the alt, as tmux does, keeps the caption alone 
   const after = await groupDrawing($, [shot(1)]);
   expect(after.images).toEqual([]);
   expect(after.rows).toEqual([ENGINE_ROW, "  ⎿  step-1.png · 1600×400"]);
+});
+
+test("a refusal that says nothing about the terminal leaves the next preview to ask again", async ($, on) => {
+  const w = await engine($, on);
+  w.blitDeny = 'no Image of its own is mounted under key "preview-toolu_read_1"';
+  await groupDrawing($, [shot(1)]);
+  await w.clock.advance(300);
+  w.blitDeny = "the Image draws its alt there";
+  expect((await groupDrawing($, [shot(2)])).images).toHaveLength(1);
+  await w.clock.advance(300);
+  expect((await groupDrawing($, [shot(3)])).images).toEqual([]);
+});
+
+test("a control character in a picture's path stays out of its alt", async ($, on) => {
+  await engine($, on);
+  const { images } = await groupDrawing($, [{ ...shot(1), input: { file_path: "shots/a\u001b[31mb.png" } }]);
+  expect(images[0]?.["alt"]).toMatch(/^shots\/a\P{Cc}*b\.png$/u);
 });
 
 test("a terminal that draws bytes but only the alt for a file, as iTerm2 does, gives a large PNG its caption alone and keeps drawing small ones", async ($, on) => {
@@ -283,8 +300,16 @@ test("a terminal inside tmux that holds pictures back says once how to let them 
 test("past three reads in one group the rest keep their captions alone", async ($, on) => {
   await engine($, on);
   const { rows, images } = await groupDrawing($, [shot(1), shot(2), shot(3), shot(4)]);
-  expect(images.map((image) => image["key"])).toEqual(["preview-0", "preview-1", "preview-2"]);
+  expect(images.map((image) => image["key"])).toEqual(["preview-toolu_read_1", "preview-toolu_read_2", "preview-toolu_read_3"]);
   expect(rows.slice(1)).toEqual(["  ⎿  step-1.png · 1600×400", "  ⎿  step-2.png · 1600×400", "  ⎿  step-3.png · 1600×400", "  ⎿  step-4.png · 1600×400"]);
+});
+
+test("pictures the terminal cannot draw take none of the three previews", async ($, on) => {
+  await engine($, on);
+  const jpeg = (n: number) => ({ ...shot(n), output: { type: "image", file: { base64: "/9j/4AAQSkZJRg", type: "image/jpeg", dimensions: { originalWidth: 1600, originalHeight: 400 } } } });
+  const { rows, images } = await groupDrawing($, [jpeg(1), jpeg(2), jpeg(3), shot(4)]);
+  expect(images.map((image) => image["key"])).toEqual(["preview-toolu_read_4"]);
+  expect(rows).toHaveLength(5);
 });
 
 test("an image whose bytes are not a PNG keeps its caption, and the group's receipts still draw", async ($, on) => {

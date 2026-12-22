@@ -346,8 +346,8 @@ the work happens:
   gets one row with its result: `✓ just test · 12 pass, 0 fail`, or `✗ just lint · exit 1 · 1
   problem (1 error)`, read from the command's own output. The runners are the ones the
   verification gate records.
-- **A picture Claude reads.** Under a folded group with a Read of a PNG, a row names the file and
-  its size, and a terminal that draws pictures (kitty, Ghostty, iTerm2 3.5 or later in fullscreen
+- **A picture Claude reads.** Under a folded group with a Read of a picture, a row names the file and
+  its size, and for a PNG a terminal that draws pictures (kitty, Ghostty, iTerm2 3.5 or later in fullscreen
   rendering) shows the picture beneath it, at most 72 columns by 20 rows. Click the file name to
   open the picture in your default image viewer. A terminal that cannot
   keeps the name row alone: OMCA asks the terminal once, after the first picture it draws. Inside
