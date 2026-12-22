@@ -269,6 +269,12 @@ describe("treeMovedSince", () => {
     const verdict = stamped("");
     expect(treeMovedSince([verdict, stamped("b")], verdict)).toBe(false);
   });
+
+  test("after an entry git was too slow to stamp, two different trees mean the code moved", () => {
+    const verdict = run({ tree: "", treeUnfinished: true });
+    expect(treeMovedSince([verdict, stamped("b"), stamped("b")], verdict)).toBe(false);
+    expect(treeMovedSince([verdict, stamped("b"), stamped("c")], verdict)).toBe(true);
+  });
 });
 
 describe("a verdict names one task of one run on one list", () => {

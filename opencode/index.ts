@@ -70,7 +70,7 @@ function validModels(raw: unknown): Record<string, ModelRef> {
     else if (!parsed) throw new Error(`omca: models.${tier} must be provider/model[#variant]`)
     else out[tier] = parsed as ModelRef
   }
-  // Search runs on the sonnet model until a cheaper one is named, never on the session's own.
+  // Search runs on the sonnet model until a cheaper one is named.
   const haiku = out.haiku ?? out.sonnet
   return { ...out, ...(haiku && { haiku }) }
 }

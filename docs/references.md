@@ -60,8 +60,8 @@ your provider's model for that family, so the roster never pins a model id. Spaw
 | viewer | opus | medium | Reads images, PDFs and diagrams | Read-only, no Bash |
 
 Only orchestrator and planner can spawn further agents. `servers/categories.json` maps kinds of
-work to tiers for delegation: `quick`, `standard` and `readonly` to `sonnet`, `deep` to `opus`,
-`hardest` to `fable`.
+work to tiers for delegation: `quick` to `haiku`, `standard` and `readonly` to `sonnet`, `deep` to
+`opus`, `hardest` to `fable`.
 
 No agent sets `background: true`. A probe against a mock model found that an
 agent spawned from the main session already runs in the background in `claude -p` and in an

@@ -474,6 +474,17 @@ describe("session scope and switches", () => {
     expect(await second.report(edit("old_string not found in file"), NOW + 2)).toContain("Retry: 1");
   });
 
+  test("agents working side by side keep separate counts", async () => {
+    const { report } = session();
+    const failed = (agent_id: string, error: string) => ({ ...tool("mcp__omca__ast_search", error), agent_id });
+    for (let i = 0; i < 2; i++) {
+      await report(failed("a1", "timeout"), NOW + i);
+      await report(failed("a2", "timeout: other"), NOW + i);
+    }
+    expect(await report(failed("a3", "timeout"), NOW + 2)).not.toContain("The same error");
+    expect(await report(failed("a1", "timeout"), NOW + 3)).toEndWith(breaker("timeout"));
+  });
+
   test("a call without a session id is advised but cannot count", async () => {
     const { report } = session("");
     await report(edit("old_string not found in file"), NOW);

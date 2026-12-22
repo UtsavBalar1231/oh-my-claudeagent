@@ -105,7 +105,7 @@ describe("generated prompts", () => {
       bodies.push(c.template);
     }
     expect(data.outputStyle.length).toBeLessThanOrEqual(3200);
-    expect(data.outputStyle).toContain("When a permission check denies a call");
+    expect(data.outputStyle).toContain("another tool, command, path, host or child agent.");
     bodies.push(data.outputStyle);
     expect(bodies.reduce((total, body) => total + body.length, 0)).toBeLessThanOrEqual(30000);
     for (const body of bodies) {

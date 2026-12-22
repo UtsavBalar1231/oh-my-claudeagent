@@ -137,7 +137,7 @@ export function generate(root: string): Prompts {
         template: `Use the subagent tool to launch ${id} with this prompt and return its actual result:\n\n${text}`,
       });
     } else {
-      outputStyle = `${text}\nNative subagents run in the background and wake this session with their result; continue one with its sessionID. Wait for that result; a launch acknowledgement is not a deliverable.\n${REFUSAL_RULE}\n`;
+      outputStyle = `${text}\nNative subagents run in the background and wake this session with their result; continue one with its sessionID. Wait for that result; a launch acknowledgement is not a deliverable.\n${REFUSAL_RULE.replace("path or host", "path, host or child agent")}\n`;
     }
   }
   return { agents, skills, commands, outputStyle };

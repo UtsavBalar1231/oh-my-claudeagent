@@ -2,6 +2,7 @@ import { breakerNote, bumpErrorCount } from "../../src/core/error-counts.ts";
 import { isHookDisabled } from "../../src/core/kill-switch.ts";
 import { field, text } from "../../src/core/tool-input.ts";
 import type { Handler, Payload } from "./registry.ts";
+import { agentKey } from "./session-state.ts";
 
 type Recovery = { kind: string; error: string; message: (retry: number, breaker: string) => string | undefined };
 type Rule = readonly [RegExp, string];
@@ -156,7 +157,7 @@ export const handle: Handler = (payload, { session, now }) => {
     additionalContext = found;
   } else {
     const counts = session === undefined ? new Map() : (session.errorCounts ??= new Map());
-    const entry = bumpErrorCount(counts, `${tool}:${found.kind}`, found.error, now);
+    const entry = bumpErrorCount(counts, [tool, found.kind, agentKey(payload.agent_id)].filter(Boolean).join(":"), found.error, now);
     additionalContext = found.message(entry.count, breakerNote(entry));
   }
   return additionalContext === undefined ? undefined : { hookSpecificOutput: { hookEventName: "PostToolUseFailure", additionalContext } };

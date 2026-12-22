@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cheaper search and architecture:** `explorer` runs Haiku at medium effort instead of Sonnet at high,
   and `architect` runs Opus at medium instead of Fable at `xhigh`. In test runs Haiku found the same
   files for about a twentieth of the price, and Opus matched Fable on a design question at a fifth
-  of it. On OpenCode, `models.haiku` sets the search model, and `models.sonnet` stands in when it is unset.
+  of it. `categories_list` sends code search and stuck debugging to the same models. On OpenCode, `models.haiku` sets the search model, and `models.sonnet` stands in when it is unset.
   No agent uses `models.fable` anymore. To keep the architect on that model, set
   `agents.omca-architect.model`.
   An `availableModels` allowlist needs `haiku` for `explorer` to run.
@@ -43,7 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Advice only where it applies:** other plugins' agents and Claude Code's own are no longer told not to
   delegate. The repeated-failure note appears only when one error comes back three times in a row, not
-  after three unrelated failures. Advice about OMCA's MCP server no longer follows other servers' errors.
+  after three unrelated failures, and agents working side by side no longer share one count. Advice about OMCA's MCP server no longer follows other servers' errors.
   The note that a check was not logged appears only while a run is open.
 - **Slow git at the final task:** when git takes too long to read the working tree, the run's final task
   completes with a message that the code could not be checked against the verdict. Before, it was

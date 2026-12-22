@@ -106,8 +106,10 @@ export const provesTask = (entry: Evidence, task: TaskRef): boolean => namesTask
 
 /** Whether a later entry saw a different working tree, so the code moved after this entry ran. */
 export function treeMovedSince(entries: readonly Evidence[], entry: Evidence): boolean {
-  if (entry.tree === "") return false;
-  return entries.slice(entries.lastIndexOf(entry) + 1).some((later) => later.tree !== "" && later.tree !== entry.tree);
+  const later = entries.slice(entries.lastIndexOf(entry) + 1).flatMap(({ tree }) => (tree === "" ? [] : [tree]));
+  // A verdict git was too slow to stamp takes the first tree seen after it.
+  const covered = entry.tree || (entry.treeUnfinished ? later[0] : undefined);
+  return covered !== undefined && later.some((tree) => tree !== covered);
 }
 
 /** Ledger order breaks ties between verdicts recorded at the same instant. */
