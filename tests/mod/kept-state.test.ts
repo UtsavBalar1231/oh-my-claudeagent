@@ -320,7 +320,7 @@ test("an agent continued after a resume adds to its kept tool calls and its cost
   expect(read("pages")?.["again-1"]?.reply).toBe("Second answer.");
 });
 
-test("the page being read stays when larger pages of other agents push the oldest out", { timeoutMs: 60_000 }, async ($, on) => {
+test("the page being read stays when larger pages of other agents push the oldest out", async ($, on) => {
   const w = world(on, {});
   engine(on, "open");
   const state = watch(on);
