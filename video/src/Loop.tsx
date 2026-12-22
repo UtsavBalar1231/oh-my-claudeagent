@@ -110,7 +110,8 @@ const ready = (fps: number): Beat => {
 const work = (fps: number): Beat => {
   const t = timeline(F3, fps);
   const { box, view } = framing(F3, { cols: paneCols(F3), top: 0, left: PANE_COL });
-  const from = mark(F3, "lanes") + 2;
+  // Past the fix, so the test that failed is seen to run again and pass.
+  const from = mark(F3, "lanes") + t.seconds(2.2);
   const to = from + t.seconds(4.4);
   shownTarget(F3, "lane-head", to);
   t.play(from, to);

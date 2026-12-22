@@ -1,0 +1,11 @@
+test name="all":
+	@sleep 3; if [ "{{name}}" = summary ] && [ ! -f .fixed ]; then touch .fixed; echo "1 failed: total is NaN"; exit 1; fi; echo "42 passed"
+
+typecheck:
+	@sleep 3; echo "src/forms/address.ts:41:7 - error TS2322"; exit 1
+
+lint:
+	@sleep 1; echo "0 warnings"
+
+watch name:
+	@sleep 600
