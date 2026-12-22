@@ -17,7 +17,7 @@ describe("SHOTS", () => {
   });
 
   test("captures every README scene as a still", () => {
-    expect(SHOTS.filter((shot) => shot.format === "png").map((shot) => shot.name)).toEqual(["hero", "band", "transcript", "evidence", "agents", "mascots", "doctor", "statusline"]);
+    expect(SHOTS.filter((shot) => shot.format === "png").map((shot) => shot.name)).toEqual(["hero", "transcript", "evidence", "mascots", "doctor", "statusline"]);
     expect(SHOTS.filter((shot) => shot.format === "gif").map((shot) => shot.name)).toEqual([]);
   });
 
@@ -30,20 +30,13 @@ describe("SHOTS", () => {
 
   test("the mascots scene is ready only once all three lanes show their agent running with its tokens", () => {
     const lanes = [
-      "executor              ◆ running     8s\nsonnet-5-5 · high · 8.3k tokens",
-      "explorer              ◆ running     4s\nsonnet-5-5 · high · 7.2k tokens",
-      "architect             ◆ running     1s\nfable-5-1 · xhigh · 10.6k tokens",
+      "executor              ◆ running     8s\nsonnet-5-6 · medium · 8.3k tokens",
+      "explorer              ◆ running     4s\nhaiku-5-5 · medium · 7.2k tokens",
+      "architect             ◆ running     1s\nopus-5-6 · high · 10.6k tokens",
     ];
     expect(still("mascots")?.ready(lanes.join("\n"))).toBe(true);
     expect(still("mascots")?.ready(lanes.slice(0, 2).join("\n"))).toBe(false);
-    expect(still("mascots")?.ready([...lanes.slice(0, 2), "architect             ◆ running     1s\nfable-5-1"].join("\n"))).toBe(false);
-  });
-
-  test("the band scene is ready only once the turn line and the band's button are drawn", () => {
-    const screen = ["just test · 42 passed", "Waiting for executor · 24.9k in 19 out · $0.2162 · just test not logged", "checkout-redesign 6/14", "1: Task list"];
-    expect(still("band")?.ready(screen.join("\n"))).toBe(true);
-    expect(still("band")?.ready([screen[0], screen[2]].join("\n"))).toBe(false);
-    expect(still("band")?.ready(screen.slice(0, 3).join("\n"))).toBe(false);
+    expect(still("mascots")?.ready([...lanes.slice(0, 2), "architect             ◆ running     1s\nopus-5-6"].join("\n"))).toBe(false);
   });
 
   test("the statusline scene is ready only once the turn line waits on both agents and their rows show tokens", () => {
@@ -58,7 +51,7 @@ describe("SHOTS", () => {
   });
 
   test("only the pane scenes crop to the pane", () => {
-    expect(SHOTS.filter((shot) => shot.crop === "pane").map((shot) => shot.name)).toEqual(["evidence", "agents", "mascots", "doctor"]);
+    expect(SHOTS.filter((shot) => shot.crop === "pane").map((shot) => shot.name)).toEqual(["evidence", "mascots", "doctor"]);
   });
 });
 
@@ -93,8 +86,8 @@ describe("CLIPS", () => {
     expect(targets(clip("clip-plain-reset"))).toEqual(["reset-call", "lost-files", "bypass-mode"]);
     expect(marks(clip("clip-refusal"))).toEqual(["cmd-typed", "claim-done", "stop-feedback", "resumed"]);
     expect(targets(clip("clip-refusal"))).toEqual(["claim-line", "stop-line"]);
-    expect(marks(clip("clip-plan"))).toEqual(["cmd-typed", "dialog", "key-choice", "plan-written"]);
-    expect(targets(clip("clip-plan"))).toEqual(["question"]);
+    expect(marks(clip("clip-plan"))).toEqual(["cmd-typed", "dialog", "key-choice", "plan-written", "ready"]);
+    expect(targets(clip("clip-plan"))).toEqual(["question", "ready-row"]);
     expect(marks(clip("clip-delegate"))).toEqual(["cmd-typed", "spawned", "pane", "lanes"]);
     expect(targets(clip("clip-delegate"))).toEqual(["tool-row", "lane-head"]);
     for (const name of ["clip-board", "clip-board-light"]) {
@@ -159,8 +152,8 @@ describe("CLIPS", () => {
   });
 
   test("a target over two rows spans from its leftmost text, skipping the indent", () => {
-    const screen = "● Ran 1 stop hook\n  ⎿  Stop hook feedback: this run still\n  has 8 open tasks\n\n● Task 7 is still open";
-    expect(locate(screen, target(clip("clip-refusal"), "stop-line") ?? /^$/)).toEqual({ row: 1, col: 2, len: 37, rows: 2 });
+    const screen = "● Ran 1 stop hook\n  ⎿  Stop hook says: this run still\n  has 8 open tasks\n\n● Task 7 is still open";
+    expect(locate(screen, target(clip("clip-refusal"), "stop-line") ?? /^$/)).toEqual({ row: 1, col: 2, len: 33, rows: 2 });
   });
 
   test("a dialog gutter counts as indent", () => {

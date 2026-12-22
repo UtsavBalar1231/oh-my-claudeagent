@@ -62,7 +62,7 @@ visual view *args:
 screenshots *args:
 	bun scripts/docs/screenshots.ts {{ args }}
 
-# Render the demo video into video/out
+# Render the demo video into video/out; `loop` renders the README animation alone
 video *args:
 	bun scripts/docs/lottie.ts && cd video && bun install --frozen-lockfile && bun render.ts {{ args }}
 

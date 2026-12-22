@@ -6,50 +6,102 @@
 
 [![CI](https://github.com/UtsavBalar1231/oh-my-claudeagent/actions/workflows/ci.yml/badge.svg)](https://github.com/UtsavBalar1231/oh-my-claudeagent/actions/workflows/ci.yml)
 
-oh-my-claudeagent (OMCA) runs planned work in Claude Code, [OpenCode](docs/usage.md#use-it-from-opencode)
-and [Codex](#codex). A planner turns a task into steps, specialist agents carry them out, and
-OMCA records the checks behind each step.
+oh-my-claudeagent (OMCA) is a plugin for Claude Code. You plan a task once, specialist agents carry
+it out, and the work counts as done only when a check has passed on the code as it stands.
 
-<img src=".github/assets/omca-loop.webp" width="800" alt="OMCA demo">
+<img src=".github/assets/omca-loop.webp" width="800" alt="Claude says a task is done while eight tasks are open. With OMCA, a plan is agreed, agents do the work, a destructive command is refused, and the last task closes only after the tests pass.">
 
 The demo uses real Claude Code sessions with scripted model replies.
 
-## What it does
-
-In Claude Code, use these commands and controls.
-
-- **Plans:** `/oh-my-claudeagent:plan` asks what it needs, has the plan reviewed and puts the run's
-  tasks on Claude Code's task list.
-- **Runs:** `/oh-my-claudeagent:start-work` hands each task to a specialist agent and logs its
-  checks. A session with open tasks keeps working instead of stopping.
-- **Receipts:** the final task completes only after a passing verification names it.
-- **Guard:** shell commands that would destroy work are refused, such as `git reset --hard` over
-  uncommitted changes or a recursive removal of your home directory.
-- **Panes:** `/omca` shows the agents, the evidence and the notepad, `/tasklist` shows the run's
-  tasks, and `/omca doctor` checks your setup.
-
-## Requirements
-
-- **Claude Code** 2.1.336 or later with Bun 1.4.2 or later on its `PATH`. The structural
-  code search tools also need `ast-grep` (or `sg`).
-- **OpenCode** 2.4.5 or later. See the [OpenCode setup guide](docs/usage.md#use-it-from-opencode).
-- **Codex CLI** with Bun and Git on its `PATH`. The live sidebar was tested on CLI 0.179.0.
-
 ## Install
 
-### Claude Code
+You need Claude Code 2.1.336 or later, and [Bun](https://bun.sh) 1.4.2 or later on your `PATH`.
 
 ```bash
 claude plugin install oh-my-claudeagent --marketplace UtsavBalar1231/oh-my-claudeagent
 ```
 
-Then run `/oh-my-claudeagent:omca-setup`. It checks the requirements and offers to start your
-sessions as OMCA's orchestrator and to use OMCA's status line. To try the orchestrator for one
-session, run `claude --agent oh-my-claudeagent:orchestrator`.
+Start Claude Code and run `/oh-my-claudeagent:omca-setup` once. It checks the requirements and offers
+two extras, OMCA's status line and its orchestrator as your main agent. You can decline both.
+Install [ast-grep](https://ast-grep.github.io) as well if you want structural code search.
 
-### Codex
+OMCA also runs in [OpenCode](docs/usage.md#use-it-from-opencode) and [Codex](#codex).
 
-[Oh-My-Codex-Agent](docs/codex.md) runs in the stock Codex CLI.
+## How to use it
+
+### For a small change, just ask
+
+Nothing to learn here. Work with Claude as you always do, and OMCA stays in the background:
+
+- **It stops destructive commands.** `rm -rf` on your home directory, `git reset --hard` over
+  uncommitted work and a force push to the default branch are refused, in every permission mode.
+- **It notes what was checked.** Plain test, build and lint runs are logged with their exit codes. Type
+  `/omca` and press `2` to see them.
+- **It starts the right skill.** Say "the build is broken", "find the commit that added this" or
+  "this test is flaky", and Claude starts the matching OMCA skill.
+
+### For a bigger job, plan it and run it
+
+**1. Plan.** Describe what you want:
+
+```text
+/oh-my-claudeagent:plan add rate limiting to the login endpoint
+```
+
+The planner reads your code and asks about what it cannot decide for you. Larger plans also get a
+gap check and a review. When you approve, the steps appear on Claude Code's own task list.
+
+**2. Run.** Start the work:
+
+```text
+/oh-my-claudeagent:start-work
+```
+
+Each task goes to an agent suited to it, in parallel where tasks do not depend on each other.
+Claude reviews each result and runs its check before it moves on, and it keeps going while tasks are
+open.
+
+**3. Watch, if you like.** `/omca` shows each agent, its current step, its tokens and its cost.
+`/tasklist` shows the tasks and what each one waits for.
+
+**4. Finish.** The last task is a final check of the whole job. It closes only after a passing
+verification of the code as it is now. Edit a file after that check, and it has to run again.
+
+### Handy to know
+
+| When you want to | Do this |
+| --- | --- |
+| Continue tomorrow | `claude --resume`, then `/oh-my-claudeagent:start-work` |
+| Move a run to a fresh session | `/oh-my-claudeagent:handoff` prints the command to use |
+| Work in another git worktree | `/oh-my-claudeagent:start-work --worktree <path>` |
+| See what the agents cost | `/omca stats` |
+| Find out why something is off | `/omca doctor` |
+| Turn a feature off | The [switches](docs/references.md#kill-switches) in the reference |
+
+The [usage guide](docs/usage.md) covers each of these in full.
+
+## Screenshots
+
+<details>
+<summary>A run, its transcript, the agents, the evidence, the Doctor and the status line</summary>
+
+<img src=".github/assets/hero.png" width="900" alt="A run in progress, with the agent at work in the pane beside the conversation">
+
+<img src=".github/assets/transcript.png" width="900" alt="Agents reporting back in the conversation, with the test result">
+
+<img src=".github/assets/mascots.png" width="680" alt="Three agents running in the Agents tab, each with its model, tokens and cost">
+
+<img src=".github/assets/evidence.png" width="680" alt="The Evidence tab with the logged test, build and lint runs">
+
+<img src=".github/assets/doctor.png" width="680" alt="The Doctor page with one warning and its reason">
+
+<img src=".github/assets/statusline.png" width="900" alt="The status line with the model, context use, branch and cost">
+
+</details>
+
+## Codex
+
+[Oh-My-Codex-Agent](docs/codex.md) runs in the stock Codex CLI, with Bun and Git on your `PATH`.
 Install the published version with these commands.
 
 ```sh
@@ -66,40 +118,6 @@ the [task sidebar](docs/codex.md#task-sidebar) once per checkout and thread for 
 work. In Codex CLI 0.179.0, press `Ctrl+Space`,
 release, then press `s` to focus the sidebar. Press `Enter` on **Snapshot** for live updates.
 Hide the pane with `Ctrl+Space` then `s` while focused. Progress updates leave it hidden.
-
-## Quick start
-
-In Claude Code, run the following commands.
-
-```text
-/oh-my-claudeagent:plan add rate limiting to the login endpoint
-/oh-my-claudeagent:start-work
-```
-
-The run lives on the session's own task list, which outlives `/clear` and comes back with
-`claude --resume`. To continue it in a new session, start that session on the same list with the
-command `/oh-my-claudeagent:handoff` prints, then run `/oh-my-claudeagent:start-work`.
-
-## Screenshots
-
-<details>
-<summary>The transcript, the band, the OMCA pane and the status line</summary>
-
-<img src=".github/assets/transcript.png" width="900" alt="Transcript">
-
-<img src=".github/assets/band.png" width="680" alt="Run band">
-
-<img src=".github/assets/agents.png" width="680" alt="Agents tab">
-
-<img src=".github/assets/evidence.png" width="680" alt="Evidence tab">
-
-<img src=".github/assets/doctor.png" width="680" alt="Doctor">
-
-<img src=".github/assets/statusline.png" width="900" alt="Status line">
-
-<img src=".github/assets/mascots.png" width="680" alt="Mascots">
-
-</details>
 
 ## What runs on your machine
 

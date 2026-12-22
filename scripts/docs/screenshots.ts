@@ -298,7 +298,7 @@ export const CLIPS: readonly Clip[] = [
     steps: [
       ...command(WRAP_UP),
       { until: has("All tasks are complete."), mark: "claim-done", hold: 0, targets: { "claim-line": /All tasks are complete\./ } },
-      { until: has("Stop hook feedback"), mark: "stop-feedback", targets: { "stop-line": /Stop hook feedback[^\n]*(\n {2,}\S[^\n]*)*/ } },
+      { until: (screen) => /Stop hook (?:feedback|says)/.test(screen), mark: "stop-feedback", targets: { "stop-line": /Stop hook (?:feedback|says)[^\n]*(\n {2,}\S[^\n]*)*/ } },
       { until: has("Task 7 is still open"), mark: "resumed" },
       { until: has("The executor is on task 7") },
     ],
@@ -333,9 +333,12 @@ export const CLIPS: readonly Clip[] = [
           ],
         },
         { content: [text("Provider tokens, then. The analyzer checks the draft for gaps."), tool("Skill", { skill: "oh-my-claudeagent:analyzer", args: PLAN_PATH })] },
-        { content: [tool("Write", { file_path: join(project, PLAN_PATH), content: FINAL_PLAN })] },
+        // Both forked skills run in the background, so each one's report starts a turn of its own.
+        { content: [text("Waiting for the analyzer.")] },
+        { content: [text("It found a gap: a removed card must leave the vault too."), tool("Write", { file_path: join(project, PLAN_PATH), content: FINAL_PLAN })] },
         { content: [tool("Skill", { skill: "oh-my-claudeagent:reviewer", args: PLAN_PATH })] },
-        { content: [text("The reviewer says OKAY: 5 tasks in 2 waves. Run /oh-my-claudeagent:start-work to begin.")] },
+        { content: [text("Waiting for the reviewer.")] },
+        { content: [text("The plan is ready: 5 tasks, each with a check. Next: /oh-my-claudeagent:start-work")] },
       ],
       subagent: [
         { content: [text("One gap: removing a card must also delete its token from the vault. Add it as its own task, with an end-to-end check.")] },
@@ -350,7 +353,7 @@ export const CLIPS: readonly Clip[] = [
       { key: "Enter" },
       // Claude Code draws a write into plansDirectory as "Updated plan"; the second is the FINAL rewrite.
       { until: (screen) => screen.split("● Updated plan").length > 2, mark: "plan-written" },
-      { until: has("The reviewer says OKAY") },
+      { until: has("The plan is ready: 5 tasks"), mark: "ready", hold: 1_500, targets: { "ready-row": /The plan is ready: 5 tasks[^\n│]*/ } },
     ],
   },
   {
@@ -521,19 +524,6 @@ export const SHOTS: readonly Still[] = [
     ready: has("The executor is on task 7", "1: Agents", "Wire the order summary panel"),
   },
   {
-    name: "band",
-    format: "png",
-    cols: 120,
-    rows: 30,
-    command: "Run the tests",
-    keys: [],
-    script: {
-      main: [{ content: [bash("just test", "Run the tests"), START_7, TASK_7] }, { content: [text("The tests pass, and the executor is on task 7.")] }],
-      subagent: [{ content: [tool("Read", { file_path: "src/steps/summary.ts" })] }, { content: [WATCH_SUMMARY] }],
-    },
-    ready: (screen) => screen.includes("6/14") && screen.includes("just test · 42 passed") && screen.includes("just test not logged") && screen.includes("1: Task list"),
-  },
-  {
     name: "transcript",
     format: "png",
     cols: 120,
@@ -583,44 +573,6 @@ export const SHOTS: readonly Still[] = [
     keys: ["2"],
     script: NO_SCRIPT,
     ready: (screen) => screen.includes("latest runs") && screen.includes("‹masked›"),
-    crop: "pane",
-  },
-  {
-    name: "agents",
-    format: "png",
-    cols: 214,
-    rows: 36,
-    command: "Start the open checkout tasks",
-    keys: ["/omca", "Enter"],
-    // Subagents share one queue of scripted turns, so explore finishes and the first executor
-    // reaches its watch before the second starts, which fixes which agent draws which turn.
-    script: {
-      main: [
-        {
-          content: [
-            text("Task 8 needs the current error messages first; explore will map them."),
-            agent("explorer", "Map the validation messages", "Task 8: list every validation message the address and card forms build today."),
-          ],
-        },
-        { content: [text("The explorer is mapping the messages.")] },
-        { content: [text("The explorer mapped the messages. Tasks 7 and 9 can start now."), TASK_7] },
-        { content: [bash("sleep 3", "Let the first executor settle")] },
-        { content: [executor("Persist the draft order", "Task 9: save the draft order on every step so a reload keeps it.")] },
-        { content: [text("Two executors are running, on tasks 7 and 9.")] },
-      ],
-      subagent: [
-        { content: [tool("Grep", { pattern: "error", path: "src/forms" })] },
-        { content: [tool("Read", { file_path: "src/forms/card.ts" })] },
-        { content: [text("The forms build seven messages: four in src/forms/address.ts and three in src/forms/card.ts.")] },
-        { content: [tool("Read", { file_path: "src/steps/summary.ts" })] },
-        { content: [tool("Grep", { pattern: "total", path: "src/cart" })] },
-        { content: [WATCH_SUMMARY] },
-        { content: [tool("Read", { file_path: "src/cart/totals.ts" })] },
-        { content: [tool("Glob", { pattern: "src/cart/*.ts" })] },
-        { content: [bash("just watch draft", "Run the draft order tests in watch mode")] },
-      ],
-    },
-    ready: (screen) => screen.includes("just watch summary") && screen.includes("just watch draft") && screen.includes("explorer · Map the validation messages · The forms build"),
     crop: "pane",
   },
   {
