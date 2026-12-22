@@ -64,7 +64,7 @@ describe("parseRule", () => {
 });
 
 describe("docPart", () => {
-  const doc = { name: "AGENTS.md", dir: "/p/sub", path: "/p/sub/AGENTS.md" };
+  const doc = { dir: "/p/sub", path: "/p/sub/AGENTS.md" };
 
   test("a short file is quoted whole under its name and directory", () => {
     expect(docPart(doc, "# Guide\nUse the helpers.\n")).toEqual({ path: doc.path, text: "[AGENTS.md from /p/sub]: # Guide\nUse the helpers." });

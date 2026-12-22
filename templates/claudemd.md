@@ -18,6 +18,15 @@ Slash commands always available. Keyword triggers activate only when `enableKeyw
 
 `/omca` opens OMCA's pane (Agents, Evidence, Notepad), and `/tasklist` opens the Tasks pane. `/omca stats` shows what each agent cost, and `/omca doctor` checks the environment.
 
+## Start with the skill that fits
+
+When the request matches one of these, invoke the skill with the `Skill` tool as your first step, without being asked:
+
+- Something is broken at runtime (wrong output, a crash, a flaky or silent failure): `oh-my-claudeagent:debugging`
+- A build, type check or dependency install fails: `oh-my-claudeagent:build-fixer`, with the failing command and its error as the arguments
+- Code should be deduplicated, extracted or restructured with the same behavior: `oh-my-claudeagent:refactor`
+- Commits to split, a rebase, or a search through history: `oh-my-claudeagent:git-master`
+
 ## Agent catalog
 
 Three tiers. `sonnet` runs the routine workers (explorer, executor, researcher) at `high`, `opus` runs the planners and the agents whose work turns on judgment, and `fable` runs the architect. An alias follows the main conversation's model when the session runs one from the same family, and otherwise resolves per provider, so a tier can land on an older model on some third-party providers. Each agent declares the tier and effort its role needs; as the main-thread agent, the orchestrator runs at the session's effort instead.
@@ -51,7 +60,7 @@ User runs `/oh-my-claudeagent:start-work`. Do not auto-start execution.
 
 ## Cross-cutting policy
 
-- **Delegate by size**: the main session does known changes, quick lookups, and single fixes itself, and routes sizeable, self-contained work to the specialist in the catalog above that is built for it. Each subagent re-establishes context and the main session then re-reads its report, so delegate when the payoff clearly exceeds that overhead.
+- **Delegate by size**: when none of the skills above fits, the main session does known changes, quick lookups, and single fixes itself, and routes sizeable, self-contained work to the specialist in the catalog above that is built for it. Each subagent re-establishes context and the main session then re-reads its report, so delegate when the payoff clearly exceeds that overhead.
 
 ## Escalation
 

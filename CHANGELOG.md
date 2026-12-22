@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Claude starts the right skill itself:** the session guidance now names the skill for a runtime
+  bug (`debugging`), a failed build (`build-fixer`), a cleanup (`refactor`) and git history work
+  (`git-master`), and tells Claude to start it without being asked.
 - **Runs on Claude Code 2.1.355:** the mod builds against Claude Code 2.1.355's engine types, and
   CI and the install check test with it. OMCA still needs Claude Code 2.1.336 or later. On 2.1.355
   the `opus` and `sonnet` tiers run Opus 5.6 and Sonnet 5.6 on most plans and providers.
@@ -39,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **README injection:** reading a file no longer adds the `README.md` of its directories to the
+  conversation. Their `AGENTS.md` files still are.
 - **Advisor guidance:** Claude Code deprecates its advisor tool and turns it off from January 5,
   2027, so OMCA's prompts no longer consult it. After three failed fixes they escalate to the
   architect, and `/oh-my-claudeagent:start-work` has the architect diagnose a relaunched task that

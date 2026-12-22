@@ -91,9 +91,9 @@ it. These runtimes share the pure library in `src/core/`:
   out of it, so the prompt cache stays warm.
 - `servers/hooks/subagent-context.ts` gives every subagent its start context.
 - `servers/hooks/context-injector.ts` adds the matching `rules/*.md` (and a project's
-  `.omca/rules/`) after a Read, Write or Edit, and the `AGENTS.md` and `README.md` of a read
-  file's directories, except an `AGENTS.md` a `CLAUDE.md` on the path imports with `@`, which
-  Claude Code has already loaded. Docs and project rules come only from the session's project, a repository
+  `.omca/rules/`) after a Read, Write or Edit, and the `AGENTS.md` files of a read
+  file's directories, except one a `CLAUDE.md` on the path imports with `@`, which Claude Code
+  has already loaded. Docs and project rules come only from the session's project, a repository
   inside it, or a worktree git lists for it; a file elsewhere gets the session's own rules.
 
 ## Contracts that span files

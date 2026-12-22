@@ -11,7 +11,7 @@ import type { Handler } from "./registry.ts";
 import { agentKey, MAIN_THREAD } from "./session-state.ts";
 
 type RuleFile = { readonly path: string; mtimeMs: number | undefined; rule: Rule | undefined };
-type Group = { readonly key: string; readonly parts: readonly Part[] };
+type Entry = { readonly key: string; readonly part: Part };
 
 const PLATFORM = toPlatform(process.platform);
 const indexes = new Map<string, { stamp: string; files: RuleFile[] }>();
@@ -145,31 +145,28 @@ function importedByMemory(dir: string, root: string): string[] {
   );
 }
 
-function docGroups(fileDir: string, root: string, injected: ReadonlySet<string>, isMain: boolean): Group[] {
+function docEntries(fileDir: string, root: string, injected: ReadonlySet<string>, isMain: boolean): Entry[] {
   // Native AGENTS.md loading is documented as active only while no project CLAUDE.md is on the
   // path, and no hook-readable signal says whether it is live, so skipping is opt-in.
-  const names = process.env.OMCA_NATIVE_AGENTS_MD === "1" && !hasProjectClaudeMd(fileDir, root) ? ["README.md"] : ["AGENTS.md", "README.md"];
+  if (process.env.OMCA_NATIVE_AGENTS_MD === "1" && !hasProjectClaudeMd(fileDir, root)) return [];
   // A subagent can start without the project CLAUDE.md (Explore, Plan, an `omitClaudeMd` agent, a
   // worktree), so only the main conversation counts on what it imports.
   let imported: string[] | undefined;
   const isImported = (path: string): boolean => isMain && (imported ??= importedByMemory(fileDir, root)).some((target) => samePath(PLATFORM, target, realPath(path)));
   return [...upTo(PLATFORM, fileDir, root)].flatMap((dir) => {
-    const key = `dir\0${dir}\0${statOf(join(dir, "AGENTS.md"))?.mtimeMs ?? ""}`;
-    if (injected.has(key)) return [];
-    const parts = names.flatMap((name) => {
-      const path = join(dir, name);
-      if (!isFile(path) || (name === "AGENTS.md" && isImported(path))) return [];
-      return [docPart({ name, dir, path }, readFileSync(path, "utf8"))];
-    });
-    return parts.length === 0 ? [] : [{ key, parts }];
+    const path = join(dir, "AGENTS.md");
+    if (!isFile(path)) return [];
+    const key = `dir\0${dir}\0${statOf(path)?.mtimeMs ?? ""}`;
+    if (injected.has(key) || isImported(path)) return [];
+    return [{ key, part: docPart({ dir, path }, readFileSync(path, "utf8")) }];
   });
 }
 
-function ruleGroups(fileName: string, root: string, injected: ReadonlySet<string>): Group[] {
+function ruleEntries(fileName: string, root: string, injected: ReadonlySet<string>): Entry[] {
   return rulesOf(root).flatMap(({ path, rule }) => {
     if (rule === undefined || !new Bun.Glob(rule.pattern).match(fileName)) return [];
     const key = `rule\0${path}\0${sha256(rule.body)}`;
-    return injected.has(key) ? [] : [{ key, parts: [rulePart(rule, path)] }];
+    return injected.has(key) ? [] : [{ key, part: rulePart(rule, path) }];
   });
 }
 
@@ -181,11 +178,11 @@ export const handle: Handler = (payload, { root, now, session }) => {
   const fileDir = realPath(dirname(filePath));
   const projectRoot = projectRootOf(fileDir, rootsOf(root, now));
   const injected = session === undefined ? new Set<string>() : (session.injectedContext ??= new Set());
-  const groups = [
-    ...(tool === "Read" && projectRoot !== undefined ? docGroups(fileDir, projectRoot, injected, agentKey(payload.agent_id) === MAIN_THREAD) : []),
-    ...ruleGroups(basename(filePath), projectRoot ?? root, injected),
+  const entries = [
+    ...(tool === "Read" && projectRoot !== undefined ? docEntries(fileDir, projectRoot, injected, agentKey(payload.agent_id) === MAIN_THREAD) : []),
+    ...ruleEntries(basename(filePath), projectRoot ?? root, injected),
   ];
-  const { context, kept } = pack(groups.flatMap(({ parts }) => parts));
-  for (const { key, parts } of groups) if (parts.every((part) => kept.has(part))) injected.add(key);
+  const { context, kept } = pack(entries.map(({ part }) => part));
+  for (const { key, part } of entries) if (kept.has(part)) injected.add(key);
   return context === "" ? undefined : { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: context } };
 };

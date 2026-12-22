@@ -29,8 +29,8 @@ export function rulePart(rule: Rule, path: string): Part {
   return { path, text: `[Rule: ${rule.pattern}]: ${rule.body}${note}` };
 }
 
-/** Whole lines of an AGENTS.md or README.md, up to DOC_EXCERPT_CAP characters counting each newline. */
-export function docPart(doc: { readonly name: string; readonly dir: string; readonly path: string }, text: string): Part {
+/** Whole lines of an AGENTS.md, up to DOC_EXCERPT_CAP characters counting each newline. */
+export function docPart(doc: { readonly dir: string; readonly path: string }, text: string): Part {
   const lines = (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n");
   let used = 0;
   let kept = 0;
@@ -40,7 +40,7 @@ export function docPart(doc: { readonly name: string; readonly dir: string; read
     kept++;
   }
   const note = kept < lines.length ? ` (truncated, read full file at ${doc.path})` : "";
-  return { path: doc.path, text: `[${doc.name} from ${doc.dir}]: ${withoutTrailingNewlines(lines.slice(0, kept).join("\n"))}${note}` };
+  return { path: doc.path, text: `[AGENTS.md from ${doc.dir}]: ${withoutTrailingNewlines(lines.slice(0, kept).join("\n"))}${note}` };
 }
 
 /**
