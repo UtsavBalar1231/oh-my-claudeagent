@@ -19,7 +19,7 @@ import { appendEvidence, SNIPPET_MAX_CHARS, VERIFIED_BY_MAX_CHARS } from "../too
 import { isoTimestamp } from "../tools/args.ts";
 import type { Handler, Payload } from "./registry.ts";
 import { agentKey, MAIN_THREAD, type Session } from "./session-state.ts";
-import { seconds, writeStatus } from "./status-file.ts";
+import { seconds, takenRun, writeStatus } from "./status-file.ts";
 
 const SHELLS = new Set(["Bash", "PowerShell"]);
 // Claude Code passes such a result to the model as a success, with no note of its own.
@@ -110,7 +110,9 @@ export const handle: Handler = async (payload, { root, now, session }) => {
   // The auto-mode classifier never sees tool results. This note is a static assertion about the
   // call's origin, never text from the call, since the classifier reads it as trusted input.
   if (isFailure) return undefined;
-  const note = typeof field(payload.tool_response, "hiddenRunFailure") === "string" ? HIDDEN_FAILURE_NOTE : type === null ? NOT_LOGGED_NOTE : undefined;
+  const isHiddenFailure = typeof field(payload.tool_response, "hiddenRunFailure") === "string";
+  // Only a run's verdict rests on the ledger, so a gap in it is worth a note only while a run is open.
+  const note = isHiddenFailure ? HIDDEN_FAILURE_NOTE : type === null && takenRun(root, session) !== undefined ? NOT_LOGGED_NOTE : undefined;
   return {
     hookSpecificOutput: { hookEventName: "PostToolUse", classifierContext: classifierNote(tool), ...(note === undefined ? {} : { additionalContext: note }) },
   };

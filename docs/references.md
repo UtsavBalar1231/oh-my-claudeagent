@@ -197,7 +197,7 @@ rejects every `model.*` call, `http.fetch` and `store.*`.
 | `UserPromptExpansion` | any | `guidance`, `slash-mode-detector` |
 | `SubagentStart` | any | `subagent-context`: protocol, date, output contract for each subagent, and the run context once the session has started or closed a task |
 | `PreToolUse` | `Write`, `Edit`, `TaskUpdate`, `SubagentHandback` | `final-task-guard` (on `TaskUpdate`), `comment-gate`, `empty-task-response` (on `SubagentHandback`). A failed or slow call lets the tool run (`onFailure: "continue"`), in Code Mode too |
-| `PostToolUse` | `Read`, `Write`, `Edit`, `Bash`, `PowerShell`, `TaskCreate`, `TaskUpdate`, `evidence_log` | `verification-recorder` (logs a plain build, test, lint or typecheck command that finished in the evidence ledger, and tells the model when it skips one that names a runner), `context-injector`, `task-touch` |
+| `PostToolUse` | `Read`, `Write`, `Edit`, `Bash`, `PowerShell`, `TaskCreate`, `TaskUpdate`, `evidence_log` | `verification-recorder` (logs a plain build, test, lint or typecheck command that finished in the evidence ledger, and, while a run is open, tells the model when it skips one that names a runner), `context-injector`, `task-touch` |
 | `PostToolUseFailure` | any | `failure-recovery`: advice on a failed call, and a stuck-loop note the third time in a row one error comes back; `verification-recorder`, which logs a plain check that ran and exited non-zero |
 | `Stop` | any | `stop-gates`: task continuation (open tasks of a run, paused while a subagent, Monitor or one-shot scheduled wake-up is pending), drift guard, in that order |
 | `TaskCompleted` | any | `task-completed`: refuses to complete a run's final task until its `final_verification` is logged |

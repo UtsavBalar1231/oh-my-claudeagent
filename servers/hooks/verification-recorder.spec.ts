@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EVIDENCE_LOG_TOOL } from "../../src/core/verification.ts";
@@ -18,9 +18,14 @@ const NOTE = {
 };
 
 const roots: string[] = [];
+const { CLAUDE_CONFIG_DIR: configDir, CLAUDE_CODE_TASK_LIST_ID: listId } = process.env;
 
 afterEach(() => {
   delete process.env.OMCA_DISABLED_HOOKS;
+  if (configDir === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+  else process.env.CLAUDE_CONFIG_DIR = configDir;
+  if (listId === undefined) delete process.env.CLAUDE_CODE_TASK_LIST_ID;
+  else process.env.CLAUDE_CODE_TASK_LIST_ID = listId;
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
@@ -28,6 +33,16 @@ function project(): string {
   const root = mkdtempSync(join(tmpdir(), "omca-recorder-"));
   roots.push(root);
   return root;
+}
+
+/** Gives the session an open run it took on. */
+function openRun(sessionId: string): void {
+  process.env.CLAUDE_CONFIG_DIR = project();
+  process.env.CLAUDE_CODE_TASK_LIST_ID = sessionId;
+  const tasks = join(process.env.CLAUDE_CONFIG_DIR, "tasks", sessionId);
+  mkdirSync(tasks, { recursive: true });
+  writeFileSync(join(tasks, "1.json"), JSON.stringify({ id: "1", subject: "Say hello", status: "pending", metadata: { run: "hello-run" } }));
+  touchSession(sessionId).takenRuns = new Set(["hello-run"]);
 }
 
 const POWERSHELL_NOTE = {
@@ -384,9 +399,11 @@ describe("only a plain check is logged, since only its exit code is the check's 
     ["a commit whose heredoc message names a runner", `git commit -m "$(cat <<'EOF'\nfix: green again, checked with cd web && bun test\nEOF\n)"`],
     ["a runner before the last && segment", "bun test && echo done"],
     ["a version check", "bun test --version"],
-  ])("%s writes nothing and tells the model why", async (_name, command) => {
+  ])("%s writes nothing, and tells the model why only while a run is open", async (_name, command) => {
     const root = project();
     const sessionId = crypto.randomUUID();
+    expect(await record(root, sessionId, command)).toEqual(NOTE);
+    openRun(sessionId);
     expect(await record(root, sessionId, command)).toEqual(NOT_LOGGED);
     expect(entries(root)).toEqual([]);
     expect(slot(root, sessionId)).toMatchObject({ evidence_logged: false });
@@ -553,6 +570,7 @@ describe("a run whose output reports a failure the exit code hid", () => {
   test("recorder: a piped run without the field shows exit 0 in the slot but logs nothing and says why", async () => {
     const root = project();
     const sessionId = crypto.randomUUID();
+    openRun(sessionId);
     const output = await dispatch(bash(sessionId, { tool_input: { command: "bun test | tail -5" }, tool_response: response() }), root, NOW);
     expect(output.hookSpecificOutput?.additionalContext).toStartWith("[OMCA] OMCA did not log this check");
     expect(slot(root, sessionId)).toMatchObject({ exit_code: 0, evidence_logged: false });

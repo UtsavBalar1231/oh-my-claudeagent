@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Advice only where it applies:** other plugins' agents and Claude Code's own are no longer told not to
   delegate. The repeated-failure note appears only when one error comes back three times in a row, not
   after three unrelated failures. Advice about OMCA's MCP server no longer follows other servers' errors.
+  The note that a check was not logged appears only while a run is open.
 - **Slow git at the final task:** when git takes too long to read the working tree, the run's final task
   completes with a message that the code could not be checked against the verdict. Before, it was
   refused as if no verdict existed, or, when git was slow while the verdict was logged, completed with
