@@ -41,7 +41,7 @@ Run each command and compare the version it prints:
 claude --version
 ```
 
-PASS at 2.1.336 or later. Otherwise FAIL and **stop**: OMCA's mod needs Claude Code 2.1.336 or later.
+PASS at 2.1.337 or later. Otherwise FAIL and **stop**: OMCA's mod needs Claude Code 2.1.337 or later.
 
 ```bash
 bun --version
@@ -125,7 +125,7 @@ The launcher runs the renderer of the enabled plugin install that Claude Code re
 
 ```
 === oh-my-claudeagent setup ===
-Claude Code  PASS 2.1.336
+Claude Code  PASS 2.1.337
 bun          PASS 1.4.2
 ast-grep     PASS 0.44.0 | WARN not found
 Runtime      PASS | <runtime>: <runtime_reason>

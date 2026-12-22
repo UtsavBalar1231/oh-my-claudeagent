@@ -10,6 +10,7 @@ import { fitPieces, type Piece, piecesWidth, TONE_KEYS } from "../src/core/visua
 import { blockerLines, COMPLETION_KINDS } from "./blocker-rows.ts";
 import type { Features, Input } from "./dispatch.ts";
 import { type Host, reason, resolvedSession } from "./host.ts";
+import { drawsPictures, probePictures } from "./pictures.ts";
 import { isRemote, type Kit, kitOf, Line } from "./ui.ts";
 
 // A cell kept free at the row's end, as the transcript's other OMCA rows keep it.
@@ -18,19 +19,6 @@ const MAX_PREVIEWS = 3;
 // The terminal draws at most 2 MiB of picture bytes in one tree; a picture past that is named by its path.
 const MAX_TREE_BYTES = 2 * 1024 * 1024;
 const PREVIEW_INDENT = 5;
-// Long enough for the terminal to have drawn the first preview, or its alt, before the probe asks which.
-const PROBE_MS = 300;
-
-type Kind = "png" | "file";
-
-const kindOf = (source: ImageSource): Kind => ("file" in source ? "file" : "png");
-
-// Whether the terminal draws each kind of source, unknown until the first preview of that kind is
-// probed. A kind drawn only as the alt gets the caption alone from then on: tmux and iTerm2 draw
-// bytes but not a file, and tmux draws neither until its passthrough is on.
-const pictures: Partial<Record<Kind, boolean>> = {};
-const probing = new Set<Kind>();
-let isPassthroughNoted = false;
 
 async function absoluteOf(host: Host, path: string): Promise<string> {
   const { platform } = resolvedSession();
@@ -79,31 +67,6 @@ async function sourcesOf(host: Host, previews: readonly ImagePreview[]): Promise
   return sources;
 }
 
-function probe(host: Host, requestId: string, key: string, source: ImageSource): void {
-  const kind = kindOf(source);
-  if (pictures[kind] !== undefined || probing.has(kind)) return;
-  probing.add(kind);
-  host.clock.after(PROBE_MS, async () => {
-    try {
-      const { deny, fix } = await host.ui.blit({ requestId, key, source });
-      // Any other refusal, such as a preview scrolled out of view, says nothing about the terminal.
-      if (deny === undefined) pictures[kind] = true;
-      else if (/\balt\b/.test(deny)) {
-        pictures[kind] = false;
-        host.ui.invalidate();
-      }
-      if (fix === "tmux-passthrough" && !isPassthroughNoted) {
-        isPassthroughNoted = true;
-        host.ui.say("OMCA's picture previews are held back by tmux. Turn on tmux's allow-passthrough and focus-events, then start a new session to see them.");
-      }
-    } catch (error) {
-      host.log(`group rows: cannot tell whether the terminal draws pictures: ${reason(error)}`);
-    } finally {
-      probing.delete(kind);
-    }
-  });
-}
-
 async function previewRows(host: Host, kit: Kit, e: Input<"ui.render ToolGroup">, columns: number): Promise<RenderElement[]> {
   const previews = e.props.calls.flatMap((call) => {
     const preview = imagePreview(call);
@@ -124,11 +87,11 @@ async function previewRows(host: Host, kit: Kit, e: Input<"ui.render ToolGroup">
     const text = Line(kit, previewCaption(preview, g, columns, isLink));
     const caption = isLink ? kit.Button({ key: `preview-open-${index}`, plain: true, onPress: () => openImage(host, preview.path), children: [text] }) : text;
     const source = sources[index];
-    if (kit.Image === undefined || source === undefined || pictures[kindOf(source)] === false) return [caption];
+    if (kit.Image === undefined || source === undefined || drawsPictures(source) === false) return [caption];
     // A read that finishes later can take this one's place in the group before the probe blits it.
     const key = `preview-${preview.id ?? index}`;
     const box = previewBox(preview, columns - PREVIEW_INDENT, cell);
-    probe(host, e.requestId, key, source);
+    probePictures(host, e.requestId, key, source);
     const picture = kit.Image({ key, source, columns: box.columns, rows: box.rows, alt: oneLine(preview.path) || " " });
     return [caption, kit.Box({ key: `preview-box-${index}`, paddingLeft: PREVIEW_INDENT, children: [picture] })];
   });

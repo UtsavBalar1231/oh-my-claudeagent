@@ -92,6 +92,8 @@ export type World = {
   /** The stable code a refused blit carries beside its `deny`, as `tmux-passthrough` for tmux holding pictures back. */
   blitFix: "tmux-passthrough" | undefined;
   blits: { requestId: string; key: string; cells: string | undefined; columns: number | undefined; rows: number | undefined }[];
+  /** The picture of each blit that sent one, as a PNG's bytes, probes among them. */
+  pictures: { key: string; png: string }[];
   /** What `$.ui.status` was called with, in order; undefined clears the line. */
   statuses: (string | undefined)[];
   conversations: Map<string, SessionMessage[]>;
@@ -166,6 +168,7 @@ export function world(
     blitDeny: undefined,
     blitFix: undefined,
     blits: [],
+    pictures: [],
     statuses: [],
     conversations: new Map(),
     opened: [],
@@ -258,6 +261,7 @@ export function world(
   on("ui.blit", (_$, e) => {
     const raster = "cells" in e ? e : undefined;
     w.blits.push({ requestId: e.requestId, key: e.key, cells: raster?.cells, columns: raster?.columns, rows: raster?.rows });
+    if ("source" in e && "png" in e.source) w.pictures.push({ key: e.key, png: e.source.png });
     const deny = typeof w.blitDeny === "function" ? w.blitDeny("source" in e ? e.source : undefined) : w.blitDeny;
     return { value: deny === undefined ? {} : { deny, ...(w.blitFix !== undefined && { fix: w.blitFix }) } };
   });

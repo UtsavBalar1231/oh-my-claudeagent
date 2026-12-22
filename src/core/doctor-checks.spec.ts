@@ -8,7 +8,7 @@ const USER_SETTINGS = `{\n  "statusLine": {\n    "type": "command",\n    "comman
 
 const BASE: Inputs = {
   modVersion: "3.0.0",
-  engineVersion: "2.1.336",
+  engineVersion: "2.1.337",
   bunVersion: "1.4.2",
   astGrep: { name: "ast-grep", version: "0.39.0" },
   hook: { kind: "seen", lastHookAt: NOW / 1000 - 30 },
@@ -107,11 +107,11 @@ test("mod version", () => {
 });
 
 test.each<[string, Omit<Check, "id" | "label">]>([
-  ["2.1.336", { level: "ok", detail: "2.1.336 meets the 2.1.336 floor" }],
-  ["2.2.0", { level: "ok", detail: "2.2.0 meets the 2.1.336 floor" }],
-  ["2.1.336-dev", { level: "ok", detail: "2.1.336-dev meets the 2.1.336 floor" }],
-  ["2.1.335", { level: "fail", detail: "2.1.335 is older than 2.1.336, which the OMCA mod needs" }],
-  ["1.9.999", { level: "fail", detail: "1.9.999 is older than 2.1.336, which the OMCA mod needs" }],
+  ["2.1.337", { level: "ok", detail: "2.1.337 meets the 2.1.337 floor" }],
+  ["2.2.0", { level: "ok", detail: "2.2.0 meets the 2.1.337 floor" }],
+  ["2.1.337-dev", { level: "ok", detail: "2.1.337-dev meets the 2.1.337 floor" }],
+  ["2.1.336", { level: "fail", detail: "2.1.336 is older than 2.1.337, which the OMCA mod needs" }],
+  ["1.9.999", { level: "fail", detail: "1.9.999 is older than 2.1.337, which the OMCA mod needs" }],
   ["nightly", { level: "warn", detail: 'Could not read a version from "nightly"' }],
 ])("Claude Code %s", (engineVersion, expected) => {
   expect(run({ engineVersion }, "engine")).toEqual(expected);

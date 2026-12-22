@@ -1,13 +1,15 @@
 import type { RenderElement } from "claude-code";
 import { isPlanName, matches, NOTEPAD_SECTIONS, type NotepadSection, parseEntries } from "../../src/core/notepad.ts";
 import { clean } from "../../src/core/text.ts";
-import { COLUMN_GAP, displayWidth, fitEnd, formatWhen } from "../../src/core/ui-kit.ts";
+import { displayWidth, fitEnd, formatWhen, padEnd, sinceText } from "../../src/core/ui-kit.ts";
 import { fitPieces, type Piece, piecesWidth, redact, themeKey, type Tone, TONE_KEYS } from "../../src/core/visual.ts";
 import type { Input } from "../dispatch.ts";
 import { type Host, reason, type State } from "../host.ts";
-import { buttonRow, keyButton, noticeRow, patchPane, refocus, refocusRemote, type TabView, type View } from "../pane.ts";
+import { blanks, noticeRow, patchPane, refocus, refocusRemote, type TabView, type View } from "../pane.ts";
 import { aimKeys, markdownUnits, resetOffset, ScrollRegion, type Unit } from "../regions.ts";
-import { Field, isRemote, Line, Rule } from "../ui.ts";
+import { type Key, Keys, label, muted, Page, pressRow, rowCells, Section, sides, spaced, spaces } from "../rows.ts";
+import { Field, isRemote, Line } from "../ui.ts";
+import { Empty } from "./empty.ts";
 
 type Notepad = NonNullable<State["pane"]["notepad"]>;
 
@@ -15,7 +17,13 @@ const NOTEPADS = ".omca/notepads";
 const FIND = "notepad-find";
 const PICK = "notepad-plan-";
 const PAGE = "notepad-page";
-const KEY_GAP = 2;
+const PREVIEW = "notepad-preview";
+const PICKER = "notepad-picker";
+const NAME_CELLS = 9;
+// A tab this tall keeps a blank row under its title.
+const ROOMY_ROWS = 14;
+// A blank row, the section's heading and two of its rows.
+const MIN_PREVIEW_ROWS = 4;
 const rowKey = (name: NotepadSection) => `notepad-section-${name}`;
 const TONES: Readonly<Record<NotepadSection, Tone>> = { learnings: "info", issues: "warn", decisions: "active", problems: "fail" };
 
@@ -28,6 +36,9 @@ let query = "";
 let isSearching = false;
 let isPicking = false;
 let opened: NotepadSection | undefined;
+let current: NotepadSection | undefined;
+// The sections the latest terminal drawing listed with a note in them; none on a page or in the picker.
+let laid: readonly NotepadSection[] = [];
 
 export const reset = (): void => {
   resetOffset(PAGE);
@@ -38,6 +49,7 @@ export const reset = (): void => {
   isSearching = false;
   isPicking = false;
   opened = undefined;
+  current = undefined;
 };
 
 // Every notepad, the most recently written first. A listing reports a directory's time as 0, so a
@@ -107,7 +119,7 @@ export async function read(
   }
 }
 
-async function choose(host: Host, view: View, name: string): Promise<void> {
+async function choose(host: Host, name: string): Promise<void> {
   chosen = name;
   opened = undefined;
   isPicking = false;
@@ -116,8 +128,9 @@ async function choose(host: Host, view: View, name: string): Promise<void> {
   if (pad !== undefined) {
     await patchPane(host, (pane) => ({ ...pane, notepad: pad.notepad, errors: { ...pane.errors, notepad: pad.error } }));
   }
+  current = undefined;
   host.ui.invalidate();
-  refocusRemote(host, view, "l", "notepad");
+  refocus(host, rowKey(pad?.notepad?.sections[0]?.name ?? "learnings"), "notepad");
 }
 
 const heading = (name: NotepadSection) => `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
@@ -139,21 +152,22 @@ function shownSections(notepad: Notepad, view: View): Shown[] {
 
 const sum = (sections: readonly Shown[], of: (section: Shown) => number) => sections.reduce((total, section) => total + of(section), 0);
 
-function sectionUnits(view: View, section: Shown, inner: number): Unit[] {
-  if (section.entries.length === 0) {
-    return [{ element: view.kit.Text({ dimColor: true, children: [fitEnd(`No entry matches "${query.trim()}"`, inner, view.g.ellipsis)] }), rows: 1 }];
-  }
-  return section.entries.flatMap((entry, index) => [
-    { element: Rule(view.kit, inner, view.g, view.isAscii, entry.at === null ? "undated" : formatWhen(entry.at)), rows: 1 },
-    ...markdownUnits(view.kit, entry.text, inner, `note-${section.name}-${index}`),
-  ]);
+// Each entry under the time it was written, a blank row between two.
+function sectionUnits(view: View, section: Shown, key: string): Unit[] {
+  const { kit, g, width } = view;
+  const line = (text: string): Unit => ({ element: Line(kit, [muted(fitEnd(text, width, g.ellipsis))]), rows: 1 });
+  if (section.entries.length === 0) return [line(`No note matches "${query.trim()}"`)];
+  return spaced(
+    view,
+    section.entries.map((entry, index) => [line(entry.at === null ? "undated" : formatWhen(entry.at)), ...markdownUnits(kit, entry.text, width, `${key}-${section.name}-${index}`)]),
+  );
 }
 
 const planPiece = (notepad: Notepad): Piece => ({ text: notepad.planName, color: TONE_KEYS.plan, bold: true });
 
 // Whole pieces go as the room shrinks: the masked count, then "entries" before "match".
 function headerPieces(view: View, lead: readonly Piece[], entries: number, found: number, masked: number): Piece[] {
-  const total = plural(entries, "entry", "entries");
+  const total = plural(entries, "note", "notes");
   const isFinding = query.trim() !== "";
   const pieces = (count: string, isMaskedShown: boolean): Piece[] => [
     ...lead,
@@ -164,18 +178,6 @@ function headerPieces(view: View, lead: readonly Piece[], entries: number, found
   const shortest = pieces(isFinding ? `${found} of ${entries} match` : total, false);
   const fitting = [pieces(long, true), pieces(long, false), shortest].find((one) => piecesWidth(one) <= view.width);
   return fitting ?? fitPieces(shortest, view.width, view.g.ellipsis);
-}
-
-type Key = readonly [hotkey: string, label: string, work: () => void];
-
-function keyRow(view: View, buttons: readonly Key[]): RenderElement {
-  return view.kit.Box({
-    key: "notepad-keys",
-    flexDirection: "row",
-    columnGap: KEY_GAP,
-    ...buttonRow(view),
-    children: buttons.map(([hotkey, label, work]) => keyButton(view, hotkey, label, work)),
-  });
 }
 
 // Clear shows with the field, not with a query, so typing never shifts the ring, which the engine holds by position.
@@ -192,7 +194,7 @@ function findKeys(host: Host, view: View): Key[] {
     host.ui.invalidate();
     refocusRemote(host, view, "f", "notepad");
   };
-  return [["f", "Find", find], ...(isSearching || query !== "" ? [["w", "Clear", clear] as const] : [])];
+  return [{ hotkey: "f", label: "Find", work: find }, ...(isSearching || query !== "" ? [{ hotkey: "w", label: "Clear", work: clear }] : [])];
 }
 
 function pickKeys(host: Host, notepad: Notepad): Key[] {
@@ -201,7 +203,7 @@ function pickKeys(host: Host, notepad: Notepad): Key[] {
     host.ui.invalidate();
     refocus(host, `${PICK}${notepad.planName}`, "notepad");
   };
-  return notepad.plans.length > 1 ? [["l", `Notepads (${notepad.plans.length})`, pick]] : [];
+  return notepad.plans.length > 1 ? [{ hotkey: "l", label: `Plans (${notepad.plans.length})`, short: "Plans", work: pick }] : [];
 }
 
 function field(host: Host, view: View): RenderElement {
@@ -213,7 +215,7 @@ function field(host: Host, view: View): RenderElement {
   return Field(view.kit, {
     key: FIND,
     label: "Find",
-    placeholder: fitEnd("find in entries", Math.max(1, view.width - 2), view.g.ellipsis),
+    placeholder: fitEnd("find in the notes", Math.max(1, view.width - 2), view.g.ellipsis),
     value: query,
     onInput: search,
     onSubmit: (value) => {
@@ -230,41 +232,29 @@ const held = (view: View): RenderElement =>
 const finder = (host: Host, view: View): RenderElement[] => (isSearching ? [field(host, view)] : query === "" ? [] : [held(view)]);
 
 function picker(host: Host, notepad: Notepad, view: View): RenderElement[] {
-  const { Box, Button, Text } = view.kit;
-  return [
-    Text({ dimColor: true, children: [fitEnd(`Notepads ${view.g.dot} ${notepad.plans.length}, the newest first`, view.width, view.g.ellipsis)] }),
-    ...notepad.plans.map((name) => {
-      const isShown = name === notepad.planName;
-      const lead = `${isShown ? view.g.pointer : " "} `;
-      const room = view.width - displayWidth(lead);
-      return Box({
-        key: `${PICK}row-${name}`,
-        flexDirection: "row",
-        children: [
-          Text({ color: TONE_KEYS.active, children: [lead] }),
-          Button({
-            key: `${PICK}${name}`,
-            label: fitEnd(name, Math.max(1, room), view.g.ellipsis),
-            plain: true,
-            ...(isShown ? { autoFocus: true } : {}),
-            onPress: view.press(() => choose(host, view, name)),
-          }),
-        ],
-      });
-    }),
-    keyButton(view, "l", "Back", () => {
+  const { g, width } = view;
+  const back: Key = {
+    hotkey: "l",
+    label: "Back",
+    work: () => {
       isPicking = false;
       host.ui.invalidate();
-      refocusRemote(host, view, "l", "notepad");
-    }),
-  ];
+      refocus(host, "l", "notepad");
+    },
+  };
+  const units = notepad.plans.map((name): Unit => {
+    const isShown = name === notepad.planName;
+    const text = fitEnd(name, rowCells(view), g.ellipsis);
+    return { element: pressRow(view, { key: `${PICK}${name}`, label: name, body: [{ text }, spaces(rowCells(view) - displayWidth(text))], isCurrent: isShown, onPress: () => choose(host, name) }), rows: 1 };
+  });
+  return Page(view, { key: PICKER, head: [Line(view.kit, [label(fitEnd("Notes by plan", width, g.ellipsis))]), ...blanks(view, view.rows > units.length + 2 ? 1 : 0)], units, keys: [Keys(view, "notepad-keys", [back], ["newest first"])] });
 }
 
-function openPage(host: Host, view: View, name: NotepadSection): void {
+function openPage(host: Host, name: NotepadSection): void {
   opened = name;
   resetOffset(PAGE);
   host.ui.invalidate();
-  refocusRemote(host, view, "b", "notepad");
+  refocus(host, "b", "notepad");
 }
 
 function closePage(host: Host, name: NotepadSection): void {
@@ -273,37 +263,19 @@ function closePage(host: Host, name: NotepadSection): void {
   refocus(host, rowKey(name), "notepad");
 }
 
-// A remote surface strips a Button's children and sets its buttons apart, so there the label carries the date too.
-function sectionRow(host: Host, view: View, section: Shown, isFirst: boolean): RenderElement {
+// The section whose row holds the focus, or the first with a note; the preview shows it.
+const currentOf = (sections: readonly Shown[]): Shown | undefined => sections.find((section) => section.name === current && section.entries.length > 0) ?? sections.find((section) => section.entries.length > 0);
+
+function sectionRow(host: Host, view: View, section: Shown, isCurrent: boolean): RenderElement {
   const { kit, g } = view;
+  const width = rowCells(view);
   const name = heading(section.name);
-  if (section.entries.length === 0) {
-    const why = section.total === 0 ? "nothing recorded yet" : "no match";
-    return kit.Text({ dimColor: true, children: [fitEnd(`${g.pending} ${name} ${g.dot} ${why}`, view.width, g.ellipsis)] });
-  }
-  const count = query.trim() === "" ? plural(section.total, "entry", "entries") : `${section.entries.length} of ${section.total} match`;
+  if (section.entries.length === 0) return Line(kit, fitPieces([muted(`${g.pending} ${padEnd(name, NAME_CELLS)}  ${section.total === 0 ? "nothing yet" : "no match"}`)], width, g.ellipsis));
+  const count = query.trim() === "" ? plural(section.total, "note", "notes") : `${section.entries.length} of ${section.total} match`;
   const newest = Math.max(...section.entries.flatMap((entry) => (entry.at === null ? [] : [entry.at])));
-  const date = Number.isFinite(newest) ? formatWhen(newest) : "";
-  const mark = `${g.running} `;
-  const label = `${name} ${g.dot} ${count}`;
-  const room = view.width - displayWidth(mark);
-  const isRemoteDrawing = isRemote(kit);
-  const after = date === "" || isRemoteDrawing ? "" : `${" ".repeat(COLUMN_GAP)}${date}`;
-  const tail = displayWidth(label) + displayWidth(after) <= room ? after : "";
-  return kit.Box({
-    flexDirection: "row",
-    children: [
-      kit.Text({ color: themeKey(TONES[section.name]), children: [mark] }),
-      kit.Button({
-        key: rowKey(section.name),
-        label: fitEnd(isRemoteDrawing && date !== "" ? `${label} ${g.dot} ${date}` : label, Math.max(1, room - displayWidth(tail)), g.ellipsis),
-        plain: true,
-        ...(isFirst ? { autoFocus: true } : {}),
-        onPress: view.press(() => openPage(host, view, section.name)),
-      }),
-      ...(tail === "" ? [] : [kit.Text({ color: TONE_KEYS.muted, children: [tail] })]),
-    ],
-  });
+  const left: Piece[] = [{ text: `${g.running} `, color: themeKey(TONES[section.name]) }, { text: padEnd(name, NAME_CELLS) }, muted(`  ${count}`)];
+  const right = Number.isFinite(newest) ? [muted(sinceText(view.now - newest))] : [];
+  return pressRow(view, { key: rowKey(section.name), label: `${name}: ${count}`, body: sides(left, right, width, g.ellipsis), isCurrent, onPress: () => openPage(host, section.name) });
 }
 
 function page(host: Host, notepad: Notepad, view: View, section: Shown): RenderElement[] {
@@ -313,47 +285,64 @@ function page(host: Host, notepad: Notepad, view: View, section: Shown): RenderE
     { text: ` ${g.dot} `, color: TONE_KEYS.muted },
     { text: heading(section.name), color: themeKey(TONES[section.name]), bold: true },
   ];
-  const head = Line(kit, headerPieces(view, lead, section.total, section.entries.length, section.masked));
-  const keys = keyRow(view, [["b", "Back", () => closePage(host, section.name)], ...findKeys(host, view)]);
-  const search = finder(host, view);
-  const top = 1 + search.length;
-  const units = sectionUnits(view, section, view.width);
-  const body = ScrollRegion({ kit, g, key: PAGE, left: 0, top, width: view.width, height: view.rows - top - 1, units, layout: view.layout });
-  // A remote surface scrolls the whole page, so its keys sit under the header rather than below a long body.
-  return isRemote(kit) ? [head, keys, ...search, body] : [head, ...search, body, keys];
+  const head = [Line(kit, headerPieces(view, lead, section.total, section.entries.length, section.masked)), ...finder(host, view)];
+  const keys = Keys(view, "notepad-keys", [{ hotkey: "b", label: "Back", work: () => closePage(host, section.name) }, ...findKeys(host, view)]);
+  return Page(view, { key: PAGE, head: [...head, ...blanks(view, view.rows >= ROOMY_ROWS ? 1 : 0)], units: sectionUnits(view, section, "note"), keys: [keys] });
 }
 
-/** Aims the scroll keys at the open page, and at no region on the index. */
-export function focus(_e: Input<"ui.focus">): void {
+/** Steps the focus through the sections, since a preview that overflows brings the arrows here; false on a page, which they scroll. */
+export function scroll(host: Host, e: Input<"ui.scroll">): boolean {
+  if (laid.length === 0) return false;
+  const at = Math.max(0, current === undefined ? 0 : laid.indexOf(current));
+  const isStep = Math.abs(e.by) < e.bodyRows;
+  const to = laid[Math.min(laid.length - 1, Math.max(0, at + Math.sign(e.by) * (isStep ? 1 : laid.length)))];
+  if (to === undefined) return false;
+  if (to !== current) resetOffset(PREVIEW);
+  current = to;
+  host.ui.invalidate();
+  refocus(host, rowKey(to), "notepad");
+  return true;
+}
+
+/** Aims the scroll keys at the open page, and notes the section whose row takes the ring. */
+export function focus(host: Host, e: Input<"ui.focus">): void {
   aimKeys(opened === undefined ? undefined : PAGE);
+  const name = NOTEPAD_SECTIONS.find((section) => rowKey(section) === e.element);
+  if (name === undefined || name === current) return;
+  current = name;
+  resetOffset(PREVIEW);
+  host.ui.invalidate();
 }
 
 export const view: TabView = async (host, view) => {
+  if (!isRemote(view.kit)) laid = [];
   const pane = (await host.state.pane.get()).value;
-  const words = { loading: "Reading the notepad", empty: "No notepad yet; agents add one with notepad_write." };
+  const words = { loading: "Reading the notes", empty: "" };
   if (pane === undefined) return [noticeRow(view, { kind: "loading" }, words)];
   if (pane.errors.notepad !== null) return [noticeRow(view, { kind: "error", reason: pane.errors.notepad }, words)];
   const { notepad } = pane;
-  if (notepad === null) return [noticeRow(view, { kind: "empty" }, words)];
+  if (notepad === null) return Empty(host, view, "No notes yet", "While a plan runs, agents write down what they learn, decide and get stuck on. Their notes show here, and the next agent reads them.");
   if (isPicking && notepad.plans.length > 1) return picker(host, notepad, view);
   const sections = shownSections(notepad, view);
   const open = sections.find((section) => section.name === opened);
   if (open !== undefined && open.total > 0) return page(host, notepad, view, open);
   opened = undefined;
+  if (!isRemote(view.kit)) laid = sections.flatMap((section) => (section.entries.length > 0 ? [section.name] : []));
+  const { kit, g, width } = view;
   const entries = sum(sections, (section) => section.total);
-  const head = Line(view.kit, headerPieces(view, [planPiece(notepad)], entries, sum(sections, (section) => section.entries.length), sum(sections, (section) => section.masked)));
-  if (entries === 0) {
-    return [
-      head,
-      noticeRow(view, { kind: "empty" }, { ...words, empty: `The notepad for ${notepad.planName} is empty.` }),
-      ...(notepad.plans.length > 1 ? [keyRow(view, pickKeys(host, notepad))] : []),
-    ];
-  }
-  const first = sections.find((section) => section.entries.length > 0)?.name;
-  return [
-    head,
-    keyRow(view, [...findKeys(host, view), ...pickKeys(host, notepad)]),
-    ...finder(host, view),
-    ...sections.map((section) => sectionRow(host, view, section, section.name === first)),
-  ];
+  const found = sum(sections, (section) => section.entries.length);
+  const keys = Keys(view, "notepad-keys", [...(entries === 0 ? [] : findKeys(host, view)), ...pickKeys(host, notepad)]);
+  const head = [Line(kit, headerPieces(view, [planPiece(notepad)], entries, found, sum(sections, (section) => section.masked))), ...finder(host, view)];
+  if (entries === 0) return Page(view, { key: PAGE, head, units: [{ element: Line(kit, [muted(fitEnd("Nothing is written down for this plan yet.", width, g.ellipsis))]), rows: 1 }], keys: [keys] });
+  const shown = currentOf(sections);
+  const rows = sections.map((section) => sectionRow(host, view, section, section === shown));
+  const top = [...head, ...blanks(view, view.rows >= ROOMY_ROWS ? 1 : 0), ...rows];
+  const room = view.rows - top.length - 1;
+  if (isRemote(kit) || shown === undefined || room < MIN_PREVIEW_ROWS) return [...top, ...(isRemote(kit) ? [] : blanks(view, room)), keys];
+  const units = sectionUnits(view, shown, "peek");
+  const height = Math.min(room - 2, rowsOf(units));
+  const body = ScrollRegion({ kit, g, key: PREVIEW, left: 0, top: top.length + 2, width, height, units, layout: view.layout });
+  return [...top, ...blanks(view, 1), Section(view, heading(shown.name), plural(shown.entries.length, "note", "notes")), body, ...blanks(view, room - 2 - height), keys];
 };
+
+const rowsOf = (units: readonly Unit[]): number => units.reduce((rows, unit) => rows + unit.rows, 0);

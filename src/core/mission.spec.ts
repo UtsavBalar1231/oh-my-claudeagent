@@ -1,18 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import {
-  costText,
+  doingNow,
+  endedWith,
   finishedRow,
   firstLine,
+  hasUsage,
   type Lane,
-  laneBlock,
-  laneColumns,
-  laneRows,
   type LaneLook,
   lastLine,
   ordered,
-  spinner,
+  QUIET_MS,
+  shellLanguage,
+  shortModel,
+  stateWord,
   statusMark,
-  summaryText,
   toolDetail,
   toolLabel,
 } from "./mission.ts";
@@ -20,7 +21,6 @@ import { displayWidth, glyphs } from "./ui-kit.ts";
 import type { Piece } from "./visual.ts";
 
 const G = glyphs("unicode");
-const A = glyphs("ascii");
 const HOME = "/home/u";
 const START = 1_790_000_000_000;
 
@@ -44,18 +44,9 @@ const lane = (fields: Partial<Lane> = {}): Lane => ({
   ...fields,
 });
 
-const look = (width: number, fields: Partial<LaneLook> = {}, lanes: readonly Lane[] = [lane()]): LaneLook => ({
-  width,
-  g: G,
-  ascii: false,
-  now: START + 66_000,
-  isStill: false,
-  columns: laneColumns(lanes, width),
-  ...fields,
-});
+const look = (width: number, fields: Partial<LaneLook> = {}): LaneLook => ({ width, g: G, now: START + 66_000, ...fields });
 
 const text = (pieces: readonly Piece[]): string => pieces.map((piece) => piece.text).join("");
-const rows = (pieces: readonly Piece[][]): string[] => pieces.map(text);
 
 test("an MCP tool is labelled by its own name", () => {
   expect(toolLabel("mcp__plugin_oh-my-claudeagent_omca__evidence_log")).toBe("evidence_log");
@@ -90,158 +81,126 @@ test("firstLine and lastLine skip blank lines and fold whitespace", () => {
   expect(lastLine(" \n ")).toBe("");
 });
 
-test("the spinner turns one frame a second of the clock", () => {
-  const at = (second: number) => spinner(Math.floor(START / 6000) * 6000 + second * 1000, false);
-  expect([0, 0.999, 1, 2, 3, 4, 5, 6].map(at)).toEqual(["·", "·", "✢", "✳", "✶", "✻", "✽", "·"]);
-  expect([0, 1000, 2000, 3000].map((ms) => spinner(START + ms, true))).toEqual(["|", "/", "-", "\\"]);
-});
+const made = (tool: string, summary: string, after: number, durationMs: number | null, ok: boolean | null = true) => ({ tool, summary, ok, durationMs, at: START + after });
+const under = (tool: string, summary: string, after: number) => made(tool, summary, after, null, null);
 
-test("under reduced motion the spinner holds one mark at every second, and a lane's tool row leads with it", () => {
-  expect([0, 1000, 2000, 3000].map((ms) => spinner(START + ms, false, true))).toEqual(["✻", "✻", "✻", "✻"]);
-  expect([0, 1000].map((ms) => spinner(START + ms, true, true))).toEqual(["*", "*"]);
-  expect(text(laneRows(lane({ tool: null }), look(73, { isStill: true, now: START + 67_000 }), HOME)[1] ?? []).trimEnd()).toMatch(/^ {2}✻ thinking/);
-});
+describe("doingNow", () => {
+  const doing = (calls: Parameters<typeof doingNow>[1], at: number, status: Lane["status"] = "running") => doingNow({ status, startedAt: START }, calls, START + at, HOME, G.mask);
+  const said = (...args: Parameters<typeof doing>) => text(doing(...args).pieces);
 
-describe("laneRows", () => {
-  test("at a wide body: the identity glyph in its key and the name in text, the task, then model, effort and elapsed in muted columns; the current tool below and its call count at the right edge", () => {
-    const [head = [], tools = []] = laneRows(lane(), look(73), HOME);
-    expect(head).toEqual([
-      { text: "◆ ", color: "green_FOR_SUBAGENTS_ONLY" },
-      { text: "executor", color: "text", bold: true },
-      { text: " · Fix the heading parser            " },
-      { text: "  " },
-      { text: "sonnet-5-5", color: "inactive" },
-      { text: "  " },
-      { text: "high", color: "inactive" },
-      { text: "  " },
-      { text: " 1m06s", color: "inactive" },
-    ]);
-    expect(tools).toEqual([
-      { text: "  " },
-      { text: "✳", color: "claude" },
-      { text: " " },
-      { text: "Bash", color: "text", bold: true },
-      { text: " bun test src/parser.spec.ts" },
-      { text: " ".repeat(30) },
-      { text: "4 calls", color: "inactive" },
-    ]);
-    expect(displayWidth(text(head))).toBe(73);
-    expect(displayWidth(text(tools))).toBe(73);
+  test("a call under way says what kind it is and what it works on, since it began", () => {
+    expect(doing([under("Read", "src/parser.ts", 1_000)], 5_000)).toEqual({
+      pieces: [{ text: "reading", color: "claude" }, { text: " src/parser.ts" }],
+      since: START + 1_000,
+    });
+    expect(said([under("Edit", "src/parser.ts", 0)], 0)).toBe("editing src/parser.ts");
+    expect(said([under("Write", "a.ts", 0)], 0)).toBe("editing a.ts");
+    expect(said([under("Bash", "just test", 0)], 0)).toBe("running just test");
+    expect(said([under("Grep", "heading", 0)], 0)).toBe("reading heading");
   });
 
-  test("as the body narrows the model column goes first, then the effort, and the elapsed time stays", () => {
-    const head = (width: number) => rows(laneRows(lane(), look(width), HOME))[0];
-    expect(head(61)).toBe("◆ executor · Fix the heading parser  sonnet-5-5  high   1m06s");
-    expect(head(60)).toBe("◆ executor · Fix the heading parser             high   1m06s");
-    expect(head(55)).toBe("◆ executor · Fix the heading parser        high   1m06s");
-    expect(head(44)).toBe("◆ executor · Fix the heading…   high   1m06s");
-    expect(head(43)).toBe("◆ executor · Fix the heading parser   1m06s");
-    expect(head(36)).toBe("◆ executor · Fix the headin…   1m06s");
+  test("a call with nothing to name says its tool, an MCP one by its own name", () => {
+    expect(said([under("TodoWrite", "", 0)], 0)).toBe("reading TodoWrite");
+    expect(said([under("mcp__plugin_oh-my-claudeagent_omca__evidence_log", "", 0)], 0)).toBe("reading evidence_log");
+    expect(said([under("mcp__a__b", "mcp__a__b", 0)], 0)).toBe("reading b");
+    // A command that is its tool's own name is still the command.
+    expect(said([under("Bash", "Bash", 0)], 0)).toBe("running Bash");
   });
 
-  test("the model and effort columns are as wide as the widest running lane's, so they line up", () => {
-    const lanes = [lane(), lane({ id: "b", model: "claude-fable-5-1", effort: "xhigh" }), lane({ id: "c", endedAt: START, model: "claude-opus-5-5-long-name" })];
-    expect(laneColumns(lanes, 73)).toEqual({ model: 10, effort: 5 });
-    expect(laneColumns([lane()], 55)).toEqual({ model: 0, effort: 4 });
-    expect(laneColumns([lane()], 43)).toEqual({ model: 0, effort: 0 });
-    expect(laneColumns([lane()], 61)).toEqual({ model: 10, effort: 4 });
-    expect(laneColumns([lane()], 60)).toEqual({ model: 0, effort: 4 });
-    expect(laneColumns([lane(), lane({ id: "b", description: "Port the incremental lexer onto the shared token stream" })], 73)).toEqual({ model: 0, effort: 4 });
-    const heads = lanes.slice(0, 2).map((each) => rows(laneRows(each, look(73, {}, lanes), HOME))[0] ?? "");
-    expect(heads).toEqual([
-      "◆ executor · Fix the heading parser             sonnet-5-5  high    1m06s",
-      "◆ executor · Fix the heading parser             fable-5-1   xhigh   1m06s",
-    ]);
+  test("the newest call under way wins over one that began earlier and over finished ones", () => {
+    const calls = [made("Bash", "just lint", 0, 100), under("Read", "a.ts", 200), under("Edit", "b.ts", 300)];
+    expect(said(calls, 400)).toBe("editing b.ts");
   });
 
-  test("every row is exactly the body wide from 36 to 200 cells, the tool row too once it has a call", () => {
-    for (let width = 36; width <= 200; width++) {
-      const [head = [], tools = []] = laneRows(lane({ description: "d".repeat(300), tool: { name: "Bash", detail: "x".repeat(300) } }), look(width), HOME);
-      expect(displayWidth(text(head)), `head at ${width}`).toBe(width);
-      expect(displayWidth(text(tools)), `tools at ${width}`).toBe(width);
-    }
+  test("a long command is never called quiet", () => {
+    expect(said([under("Bash", "just ci", 0)], QUIET_MS * 10)).toBe("running just ci");
   });
 
-  test("the call count reads as words, one call singular", () => {
-    expect(text(laneRows(lane({ calls: 1 }), look(73), HOME)[1] ?? []).trimStart()).toEndWith(" 1 call");
-    expect(text(laneRows(lane({ calls: 30 }), look(73), HOME)[1] ?? [])).toEndWith(" 30 calls");
+  test("a secret is masked and the home path shortened", () => {
+    expect(said([under("Bash", "curl -H 'Authorization: Bearer abcdefghijklmnop' /home/u/x", 0)], 0)).toBe("running curl -H 'Authorization: Bearer ‹masked›' ~/x");
   });
 
-  test("the current tool's detail is masked and the home path shortened", () => {
-    const tool = { name: "Bash", detail: "curl -H 'Authorization: Bearer abcdefghijklmnop' /home/u/x" };
-    expect(text(laneRows(lane({ tool }), look(120), HOME)[1] ?? []).trimEnd()).toBe(
-      `  ✳ Bash curl -H 'Authorization: Bearer ‹masked›' ~/x${" ".repeat(60)}4 calls`,
-    );
+  test("between calls it is starting before the first and thinking after it", () => {
+    expect(doing([], 1_000)).toEqual({ pieces: [{ text: "starting", color: "inactive" }], since: null });
+    expect(doing([made("Read", "a.ts", 0, 100)], 1_000)).toEqual({ pieces: [{ text: "thinking", color: "inactive" }], since: null });
   });
 
-  test("before its first call a lane is starting, between calls thinking", () => {
-    expect(text(laneRows(lane({ calls: 0, tool: null }), look(73), HOME)[1] ?? [])).toBe("  ✳ starting");
-    expect(text(laneRows(lane({ tool: null }), look(73), HOME)[1] ?? [])).toBe(`  ✳ thinking${" ".repeat(54)}4 calls`);
+  test("two minutes with no call reads as quiet, counted from the last call's end, or the start", () => {
+    expect(said([], QUIET_MS - 1)).toBe("starting");
+    expect(doing([], QUIET_MS)).toEqual({ pieces: [{ text: "quiet for 2m00s", color: "warning" }], since: null });
+    const calls = [made("Read", "a.ts", 10_000, 5_000)];
+    expect(said(calls, 15_000 + QUIET_MS - 1)).toBe("thinking");
+    expect(said(calls, 15_000 + QUIET_MS + 3_000)).toBe("quiet for 2m03s");
+    // A call recorded without its start gives no end to count from, so the agent's own start counts.
+    expect(said([{ tool: "Read", summary: "a.ts", ok: true, durationMs: 5 }], QUIET_MS)).toBe("quiet for 2m00s");
   });
 
-  test("no effort column without an effort, and a number effort as its number", () => {
-    const none = lane({ effort: null });
-    expect(rows(laneRows(none, look(73, {}, [none]), HOME))[0]).toBe("◆ executor · Fix the heading parser                    sonnet-5-5   1m06s");
-    const number = lane({ effort: 32_000 });
-    expect(rows(laneRows(number, look(73, {}, [number]), HOME))[0]).toContain("  32000  ");
-  });
-
-  test("an agent outside the roster draws in the muted key, and ASCII mode uses ASCII glyphs", () => {
-    const general = lane({ type: "general-purpose" });
-    const [head = [], tools = []] = laneRows(general, look(73, { g: A, ascii: true }, [general]), HOME);
-    expect(head[0]).toEqual({ text: "@ ", color: "inactive" });
-    expect(text(head)).toBe("@ general-purpose - Fix the heading parser       sonnet-5-5  high   1m06s");
-    expect(text(tools)).toBe(`  - Bash bun test src/parser.spec.ts${" ".repeat(30)}4 calls`);
-  });
-
-  test("the Nerd set draws each roster agent's own icon", () => {
-    const [head = []] = laneRows(lane({ type: "oh-my-claudeagent:architect" }), look(73, { g: glyphs("nerd") }), HOME);
-    expect(head[0]).toEqual({ text: "\u{f0e8} ", color: "purple_FOR_SUBAGENTS_ONLY" });
+  test("waiting, idle and pending agents say so whatever their calls", () => {
+    const calls = [under("Bash", "just test", 0)];
+    const muted = (words: string) => ({ pieces: [{ text: words, color: "inactive" as const }], since: null });
+    expect(doing(calls, QUIET_MS, "waiting")).toEqual(muted("waiting for work it started"));
+    expect(doing(calls, QUIET_MS, "idle")).toEqual(muted("idle until it gets a message"));
+    expect(doing(calls, QUIET_MS, "pending")).toEqual(muted("starting"));
   });
 });
 
-describe("laneBlock", () => {
-  const flat = (block: ReturnType<typeof laneBlock>) => rows([block.head, ...block.task, ...block.body, block.usage]);
+describe("endedWith", () => {
+  const ended = (fields: Partial<Lane>) => endedWith(lane({ endedAt: START, status: "answer", ...fields }), G, HOME);
 
-  test("an ended agent's block says what it said and how long it ran, where a running one shows its tool", () => {
-    const ended = lane({ endedAt: START + 66_000, status: "answer", result: "Fixed the parser." });
-    const block = flat(laneBlock(ended, look(39), HOME));
-    expect(block[0]).toBe("executor                 ✓ done   1m06s");
-    expect(block[2]).toBe("Fixed the parser.");
-    expect(flat(laneBlock(lane({ endedAt: START + 5_000, status: "error", result: "" }), look(39), HOME))[2]).toBe("failed");
+  test("a done agent says its result after its mark, markdown drawn, secrets masked and the home path shortened", () => {
+    expect(ended({ result: "Fixed **all** of /home/u/x." })).toEqual([
+      { text: "✓ ", color: "success" },
+      { text: "Fixed ", color: "inactive" },
+      { text: "all", color: "inactive", bold: true },
+      { text: " of ~/x.", color: "inactive" },
+    ]);
+    expect(text(ended({ result: "Rotated token=s3cr3t-value." }))).toBe("✓ Rotated token=‹masked›");
   });
 
-  test("an empty task keeps its row, so the block stays four rows tall", () => {
-    const block = flat(laneBlock(lane({ description: "" }), look(39), HOME));
-    expect(block).toHaveLength(4);
-    expect(block[1]).toBe(" ");
+  test("any other ending says its word before what the agent said", () => {
+    expect(text(ended({ status: "error", result: "It broke." }))).toBe("✗ failed · It broke.");
+    expect(text(ended({ status: "aborted", result: "Half done." }))).toBe("! stopped · Half done.");
+    expect(text(ended({ status: "refusal", result: "Cannot help." }))).toBe("! refused · Cannot help.");
   });
 
-  test("the state word is padded to the width asked for, so the glyph and the time keep their columns", () => {
-    const ended = lane({ endedAt: START + 66_000, status: "answer" });
-    expect(flat(laneBlock(lane(), look(39), HOME, { word: 7 }))[0]).toBe("executor              ◆ running   1m06s");
-    expect(flat(laneBlock(ended, look(39), HOME, { word: 7 }))[0]).toBe("executor              ✓ done      1m06s");
+  test("an agent that said nothing reads as its ending's word alone", () => {
+    expect((["answer", "aborted", "refusal", "error", "gone"] as const).map((status) => text(ended({ status, result: "" })))).toEqual([
+      "✓ done",
+      "! stopped",
+      "! refused",
+      "✗ failed",
+      "○ ended",
+    ]);
   });
+});
 
-  test("a task and a result wrap to the lines they may take, the last ending in the ellipsis when more followed", () => {
-    const long = "Port the incremental lexer onto the shared token stream and keep every fixture";
-    const ended = lane({ description: long, endedAt: START + 66_000, status: "answer", result: long });
-    const one = laneBlock(ended, look(39), HOME);
-    expect([one.task.length, one.body.length]).toEqual([1, 1]);
-    expect(text(one.task[0] ?? [])).toBe("Port the incremental lexer onto the sh…");
-    const two = laneBlock(ended, look(39), HOME, { task: 2, result: 2 });
-    expect(rows(two.task)).toEqual(["Port the incremental lexer onto the", "shared token stream and keep every…"]);
-    expect(rows(two.body)).toEqual(["Port the incremental lexer onto the", "shared token stream and keep every…"]);
-    const short = laneBlock(lane({ endedAt: START, status: "answer", result: "Fixed." }), look(39), HOME, { task: 2, result: 2 });
-    expect([short.task.length, short.body.length]).toEqual([1, 1]);
-  });
+test("an agent's state reads running or as how it ended", () => {
+  expect((["running", "idle", "waiting", "pending", "answer", "aborted", "refusal", "error", "gone"] as const).map((status) => stateWord(lane({ status })))).toEqual([
+    "running",
+    "idle",
+    "waiting",
+    "pending",
+    "done",
+    "stopped",
+    "refused",
+    "failed",
+    "ended",
+  ]);
+});
 
-  test("tokens and cost wait for the agent's first usage, and the facts never draw an empty row", () => {
-    const starting = lane({ inputTokens: 0, outputTokens: 0, costUsd: 0, calls: 0, tool: null });
-    expect(text(laneBlock(starting, look(39), HOME).usage)).toBe("sonnet-5-5 · high");
-    expect(text(laneBlock(lane(), look(45), HOME).usage)).toBe("sonnet-5-5 · high · 4.5k tokens · ~$0.04");
-    expect(text(laneBlock({ ...starting, model: "", effort: null }, look(39), HOME).usage)).toBe(" ");
-  });
+test("usage is reported once any token is", () => {
+  expect(hasUsage(lane({ inputTokens: 0, outputTokens: 0 }))).toBe(false);
+  expect(hasUsage(lane({ inputTokens: 0, outputTokens: 1 }))).toBe(true);
+  expect(hasUsage(lane({ inputTokens: 1, outputTokens: 0 }))).toBe(true);
+});
+
+test("a model is named without its claude- prefix and date suffix", () => {
+  expect(shortModel("claude-sonnet-5-5-20260101")).toBe("sonnet-5-5");
+  expect(shortModel("us.anthropic.claude-opus-5-5")).toBe("us.anthropic.claude-opus-5-5");
+});
+
+test("only the tools that run a shell command have a highlighter language", () => {
+  expect(["Bash", "Monitor", "PowerShell", "Read", "constructor"].map(shellLanguage)).toEqual(["bash", "bash", "powershell", undefined, undefined]);
 });
 
 describe("finishedRow", () => {
@@ -299,26 +258,17 @@ describe("finishedRow", () => {
 });
 
 test("statusMark gives every status its glyph and tone", () => {
-  expect((["running", "answer", "aborted", "refusal", "error", "gone"] as const).map((status) => statusMark(status, G))).toEqual([
+  expect((["running", "idle", "waiting", "pending", "answer", "aborted", "refusal", "error", "gone"] as const).map((status) => statusMark(status, G))).toEqual([
     { glyph: "◆", color: "claude" },
+    { glyph: "○", color: "inactive" },
+    { glyph: "○", color: "inactive" },
+    { glyph: "○", color: "inactive" },
     { glyph: "✓", color: "success" },
     { glyph: "!", color: "warning" },
     { glyph: "!", color: "warning" },
     { glyph: "✗", color: "error" },
     { glyph: "○", color: "inactive" },
   ]);
-});
-
-describe("summaryText", () => {
-  const lanes = [lane(), lane({ id: "a-2" }), lane({ id: "a-3", endedAt: START + 1000, status: "answer" })];
-
-  test("counts running and finished agents and sums their tokens, dropping the last parts that do not fit", () => {
-    expect(summaryText(lanes, G, 51)).toBe("2 running · 1 finished · 13.5k tokens");
-    expect(summaryText(lanes, G, 30)).toBe("2 running · 1 finished");
-    expect(summaryText(lanes, G, 12)).toBe("2 running");
-    expect(summaryText(lanes, G, 5)).toBe("2 ru…");
-    expect(summaryText(lanes, A, 51)).toBe("2 running - 1 finished - 13.5k tokens");
-  });
 });
 
 test("running lanes come first, oldest first; finished ones after, newest first", () => {
@@ -329,12 +279,4 @@ test("running lanes come first, oldest first; finished ones after, newest first"
     lane({ id: "run-old", startedAt: START + 5 }),
   ];
   expect(ordered(lanes).map((one) => one.id)).toEqual(["run-old", "run-new", "done-new", "done-old"]);
-});
-
-describe("costText", () => {
-  test("shows the cost to the cent after the dot, `<$0.01` for a trace, and nothing once a model was unpriced", () => {
-    expect(costText(lane({ costUsd: 0.0432 }), G.dot)).toBe(" · ~$0.04");
-    expect(costText(lane({ costUsd: 0.002 }), G.dot)).toBe(" · ~<$0.01");
-    expect(costText(lane({ costUsd: null }), G.dot)).toBe("");
-  });
 });

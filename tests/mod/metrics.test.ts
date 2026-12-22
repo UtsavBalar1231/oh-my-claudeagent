@@ -142,21 +142,30 @@ test("each delegation is written running at spawn and overwritten once when its 
   expect(writes).toHaveLength(4);
 
   expect(await $.command.run(run("stats"))).toEqual({});
+  const headline = "$0.03+  2 agent runs in 1 session";
+  const tokens = (rule: number) => [`Tokens per run ${"─".repeat(rule)} most 13.5k ─`, "█  ", "█  ", "█  ", "█  ", "█  "];
+  const drawn = {
+    terminal: [
+      headline,
+      `◆ executor  ${"▆".repeat(14)}   $0.03   1 run   1m30s`,
+      "◆ explorer                 no cost   1 run   1m15s",
+      "! explorer was stopped in 1 of 1 run",
+      ...tokens(22),
+      "r: Reload                   Claude Code's estimate",
+    ],
+    desktop: [
+      headline,
+      "r: Reload  Claude Code's estimate",
+      `◆ executor  ${"▆".repeat(15)}   $0.03   1 run   1m30s`,
+      "◆ explorer                  no cost   1 run   1m15s",
+      "! explorer was stopped in 1 of 1 run",
+      ...tokens(23),
+    ],
+  };
   for (const surface of SURFACES) {
     const ui = await $.ui.mount(pane(surface, { columns: 120, rows: 40, placement: "dock" }));
-    expect(spreadRows(await ui.drawn()).slice(2)).toEqual([
-      "2 delegations in 1 session",
-      "Agents · 2 types",
-      "  agent     runs  est. cost  held  evidence",
-      "◆ executor     1      $0.03   n/a    ✓ 100%",
-      "◆ explorer     1        n/a   n/a       n/a",
-      "Tokens per delegation · 2 delegations",
-      "█▁ peak 13.5k",
-      "Estimated cost",
-      `$0.03+ ${"█".repeat(40)}`,
-      "n/a: no cost from Claude Code · Claude Code's estimate",
-      "r: Reload",
-    ]);
+    const body = spreadRows(await ui.drawn()).slice(surface === "terminal" ? 2 : 1);
+    expect(body.filter((row) => row.trim() !== "")).toEqual(drawn[surface]);
     await ui.unmount();
   }
 });

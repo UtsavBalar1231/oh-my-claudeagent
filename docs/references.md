@@ -96,7 +96,7 @@ After three failed fixes, OMCA's prompts escalate to architect.
 | consolidate-memory | `/oh-my-claudeagent:consolidate-memory` | Merges agent memories and notepad learnings |
 | omca-setup | `/oh-my-claudeagent:omca-setup [--uninstall]` | Checks requirements and sets up the status line |
 
-The mod adds its own commands: `/omca [full] [stats | doctor]` opens the pane, and `/tasklist [full]` opens the Tasks pane; `full` opens either over the whole window in the fullscreen layout.
+The mod adds its own commands: `/omca [full] [stats | doctor]` opens the pane, and `/tasklist [full]` opens it on its Tasks tab; `full` opens it over the whole window in the fullscreen layout, as a terminal narrower than 110 columns does by itself.
 
 ### Keyword triggers
 
@@ -164,7 +164,7 @@ server's `omca_hook` tool, which dispatches through `servers/hooks/registry.ts`.
 | `turn.start`, `turn.complete` | The turn's tokens, cost and verification receipt for its closing line, a finished agent's notice, the band and its Task list button, the notification sent when the last agent of a wave ends, the pane's refresh. At a main turn's start, the mod asks whether the `omca` server is still connected, and one that has stopped gets the same transcript line and status line. A main turn you started in an interactive session that still ends in a `reasoning_extraction` refusal, after Claude Code's own retry, gets at most one follow-up prompt from OMCA; the refusal itself stands |
 | `agent.spawn`, `turn.step` | The Agents tab, delegation records, and the agent and effort a brief row names. `agent.spawn` also adds the agent to the wave whose last `turn.complete` sends the "Agents done" notification |
 | `tool.call` | A subagent's tool calls, kept for its page on the Agents tab; only a subagent's call reaches that hook, and a main-loop call skips it. Main's `SendMessage` is the one main-loop call the mod notes, for the brief rows |
-| `ui.render`, `ui.focus`, `ui.scroll`, `ui.close`, `prompt.edit`, `prompt.change`, `command.run` | The turn line, an agent's launch and finish rows, the receipts and picture previews under tool groups in the transcript, OMCA's rows for the refusals and held completions it issues in place of the engine's error text, the brief and follow-up messages main sends a subagent in the agent view, the band, the pane and the commands, and the underline on a keyword trigger in the prompt |
+| `ui.render`, `ui.focus`, `ui.scroll`, `ui.close`, `prompt.edit`, `prompt.change`, `command.run` | The turn line, an agent's launch and finish rows, its row under the prompt while it runs, the card of a finished run, the receipts and picture previews under tool groups in the transcript, OMCA's rows for the refusals and held completions it issues in place of the engine's error text, the brief and follow-up messages main sends a subagent in the agent view, the band, the pane and the commands, and the underline on a keyword trigger in the prompt |
 | `agent.report` | Appends an `[OMCA receipt]` line to a subagent's report with the files it edited and the last check it ran, and advice when a completed report is empty |
 | `prompt.autocomplete` | Completes `/omca` subcommands |
 | `session.state` | Pauses the OMCA pane's 1 s refresh and the mascot animation while the session is idle |
@@ -352,13 +352,13 @@ reads, the ledger and notepads, and links the JSON Schema for the ledger.
 | `plan` and `start-work`, which stop unless `health_check` reports the runtime `ok` | Yes | When bun is on the app's `PATH` | Yes | When bun is on the app's `PATH` | Unless `allowManagedMcpServersOnly`, `allowManagedHooksOnly`, `disableAllHooks` or `allowManagedModsOnly` |
 | `omca` MCP tools | Yes | When bun is on the app's `PATH` | Yes | When bun is on the app's `PATH` | Unless `allowManagedMcpServersOnly` |
 | Stop checks, guidance, context injection | Yes | When bun is on the app's `PATH` | Yes | When bun is on the app's `PATH` | Unless `allowManagedHooksOnly` or `disableAllHooks` |
-| Guard decisions | Yes | When the app's Claude Code is 2.1.336 or later | Yes | Yes | Unless `allowManagedModsOnly`, `allowManagedHooksOnly` or `disableAllHooks` |
-| Band, pane, Tasks pane, doctor | Yes | As guard decisions, with [Desktop's differences](usage.md#desktop-and-vs-code) | No | Drawn by the extension, not checked by OMCA | As the guard |
+| Guard decisions | Yes | When the app's Claude Code is 2.1.337 or later | Yes | Yes | Unless `allowManagedModsOnly`, `allowManagedHooksOnly` or `disableAllHooks` |
+| Band, pane, doctor | Yes | As guard decisions, with [Desktop's differences](usage.md#desktop-and-vs-code) | No | Drawn by the extension, not checked by OMCA | As the guard |
 | Turn line, agent rows, receipts and image previews in the transcript | Yes, pictures where the terminal draws them (kitty, Ghostty, iTerm2 3.5 or later, and tmux 3.3 or later with passthrough on) | No: Desktop keeps its own rows, and the turn's figures and receipt arrive as a text row beneath the answer | No | As Desktop, not checked by OMCA | As the guard |
 | Status line | Yes: the mod draws it with no setup, or setup points the `statusLine` setting at OMCA's renderer | Not documented | No | Not documented | Unless `allowManagedHooksOnly` or `disableAllHooks`; the mod's own line also as the guard |
 
-Every row needs Claude Code 2.1.336 or later on that surface. The manifests declare
-`engines: { "claude-code": ">=2.1.336" }`, so a client from 2.1.323 to 2.1.335 refuses to install
+Every row needs Claude Code 2.1.337 or later on that surface. The manifests declare
+`engines: { "claude-code": ">=2.1.337" }`, so a client from 2.1.323 to 2.1.336 refuses to install
 OMCA, keeps the version it has on `claude plugin update`, and does not load a newer copy. A client
 older than 2.1.323 ignores the range and loads OMCA without its mod.
 

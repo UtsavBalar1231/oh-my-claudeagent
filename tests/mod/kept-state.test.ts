@@ -285,8 +285,8 @@ test("a finished agent's lane opens its kept page once its transcript can no lon
   await ui.press({ key: "open-page-1" });
 
   const drawn = JSON.stringify(await ui.drawn());
-  for (const text of ["Skip fenced lines.", "Fixed it; the parser skips fences.", "src/parser.ts", "Tool calls · 1"]) expect(drawn).toContain(text);
-  expect(drawn).not.toContain("stored prompt");
+  for (const text of ["Skip fenced lines.", "Fixed it; the parser skips fences.", "src/parser.ts", "Activity"]) expect(drawn).toContain(text);
+  expect(drawn).not.toContain("as first sent");
   expect(state.read("pages")?.["page-1"]).toMatchObject({ brief: kept?.brief, source: "messages", calls: kept?.calls, reply: kept?.reply });
   await ui.unmount();
 });

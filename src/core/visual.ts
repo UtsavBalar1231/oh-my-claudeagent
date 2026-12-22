@@ -204,91 +204,6 @@ export function notice(
   }
 }
 
-const BLOCK = "█";
-const EIGHTHS = ["▏", "▎", "▍", "▌", "▋", "▊", "▉"] as const;
-const SPARK = {
-  unicode: ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"],
-  ascii: [".", ":", "-", "=", "+", "*", "#", "@"],
-} as const;
-
-export type BarParts = { done: number; active?: number; failed?: number; blocked?: number; todo: number };
-
-const SEGMENTS = [
-  { part: "done", tone: "ok", ascii: "#" },
-  { part: "active", tone: "active", ascii: "=" },
-  { part: "failed", tone: "fail", ascii: "x" },
-  { part: "blocked", tone: "warn", ascii: "%" },
-  { part: "todo", tone: "track", ascii: "." },
-] as const;
-
-// Splits `room` units in proportion to the values, by largest remainder, so the sizes sum to
-// `room` exactly and a non-zero value keeps at least one unit while there is room for it.
-function allocate(values: readonly number[], room: number): number[] {
-  const total = values.reduce((sum, value) => sum + value, 0);
-  if (total <= 0) return values.map((_, index) => (index === values.length - 1 ? room : 0));
-  const exact = values.map((value) => (value * room) / total);
-  const sizes = exact.map((share, index) => ((values[index] ?? 0) > 0 ? Math.max(1, Math.floor(share)) : 0));
-  let left = room - sizes.reduce((sum, size) => sum + size, 0);
-  const pick = (score: (index: number) => number): number =>
-    sizes.reduce((best, _, index) => (score(index) > score(best) ? index : best), 0);
-  while (left > 0) {
-    const index = pick((at) => ((values[at] ?? 0) > 0 ? (exact[at] ?? 0) - (sizes[at] ?? 0) : Number.NEGATIVE_INFINITY));
-    sizes[index] = (sizes[index] ?? 0) + 1;
-    left -= 1;
-  }
-  while (left < 0) {
-    const index = pick((at) => sizes[at] ?? 0);
-    sizes[index] = (sizes[index] ?? 0) - 1;
-    left += 1;
-  }
-  return sizes;
-}
-
-function coalesce(pieces: readonly Piece[]): Piece[] {
-  const out: Piece[] = [];
-  for (const piece of pieces) {
-    const last = out.at(-1);
-    if (last !== undefined && last.color === piece.color && last.backgroundColor === piece.backgroundColor && last.bold === piece.bold) {
-      out[out.length - 1] = { ...last, text: `${last.text}${piece.text}` };
-    } else {
-      out.push(piece);
-    }
-  }
-  return out;
-}
-
-const partsOf = (parts: BarParts) => SEGMENTS.map(({ part }) => Math.max(0, Math.floor(parts[part] ?? 0)));
-
-/** A bar of exactly `width` cells: eighth-block seams in Unicode, `[##==x/..]` in ASCII. */
-export function bar(parts: BarParts, width: number, ascii: boolean): Piece[] {
-  if (width <= 0) return [];
-  const values = partsOf(parts);
-  if (ascii) {
-    const inner = width >= 3 ? width - 2 : width;
-    const cells = allocate(values, inner).flatMap((size, index) => {
-      const segment = SEGMENTS[index];
-      return segment === undefined || size === 0 ? [] : [{ text: segment.ascii.repeat(size), color: TONE_KEYS[segment.tone] }];
-    });
-    return width >= 3 ? [{ text: "[" }, ...coalesce(cells), { text: "]" }] : coalesce(cells);
-  }
-  const ends: number[] = [];
-  allocate(values, width * 8).reduce((end, size) => (ends.push(end + size), end + size), 0);
-  const segmentAt = (unit: number) => ends.findIndex((end) => unit < end);
-  const keyOf = (index: number) => TONE_KEYS[SEGMENTS[index]?.tone ?? "track"];
-  const cells: Piece[] = [];
-  for (let cell = 0; cell < width; cell += 1) {
-    const first = segmentAt(cell * 8);
-    const last = segmentAt(cell * 8 + 7);
-    const covered = (ends[first] ?? 0) - cell * 8;
-    cells.push(
-      first === last
-        ? { text: BLOCK, color: keyOf(first) }
-        : { text: EIGHTHS[covered - 1] ?? BLOCK, color: keyOf(first), backgroundColor: keyOf(last) },
-    );
-  }
-  return coalesce(cells);
-}
-
 /** The pieces cut to `width` cells: the one that crosses the edge ends in the ellipsis, the rest are dropped. */
 export function fitPieces(pieces: readonly Piece[], width: number, ellipsis: string): Piece[] {
   const out: Piece[] = [];
@@ -365,65 +280,21 @@ export function wrapPieces(pieces: readonly Piece[], width: number): Piece[][] {
   return lines;
 }
 
-export type Segment = { value: number; color: ThemeKey; ascii: string };
-
-/** A bar of exactly `width` whole cells shared among the segments by value, each in its own color. */
-export function stack(segments: readonly Segment[], width: number, ascii: boolean): Piece[] {
-  if (width <= 0) return [];
-  const isBracketed = ascii && width >= 3;
-  const sizes = allocate(segments.map((segment) => Math.max(0, segment.value)), isBracketed ? width - 2 : width);
-  const cells = sizes.flatMap((size, index) => {
-    const segment = segments[index];
-    return segment === undefined || size === 0 ? [] : [{ text: (ascii ? segment.ascii : BLOCK).repeat(size), color: segment.color }];
-  });
-  return isBracketed ? [{ text: "[" }, ...coalesce(cells), { text: "]" }] : coalesce(cells);
-}
-
 /** One cell per value, scaled from zero to the largest value. */
-export function spark(values: readonly number[], ascii: boolean): string {
-  const levels = ascii ? SPARK.ascii : SPARK.unicode;
-  const top = Math.max(0, ...values);
-  return values
-    .map((value) => levels[top === 0 ? 0 : Math.round((Math.max(0, value) / top) * (levels.length - 1))] ?? "")
-    .join("");
-}
+const EIGHTH_ROWS = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"] as const;
 
-const MINI_BAR = 8;
-// Below this many cells a section label stops reading as a name, so the mini bar goes first.
-const MIN_LABEL = 8;
-
-/** A section divider of exactly `width` cells: `── Label ── ████▌    3/7 ─────`. */
-export function rule(
-  width: number,
-  g: Glyphs,
-  ascii: boolean,
-  label = "",
-  tally?: { done: number; total: number },
-): Piece[] {
-  if (width <= 0) return [];
-  const line = (cells: number): Piece[] => (cells > 0 ? [{ text: g.rule.repeat(cells), color: TONE_KEYS.rule }] : []);
-  const count = tally === undefined ? "" : `${tally.done}/${tally.total}`;
-  const tails: Piece[][] =
-    tally === undefined
-      ? [[]]
-      : [
-          [...line(2), { text: " " }, ...bar({ done: tally.done, todo: tally.total - tally.done }, MINI_BAR, ascii), { text: ` ${count} ` }],
-          [...line(2), { text: ` ${count} ` }],
-          [],
-        ];
-  const wanted = displayWidth(label);
-  for (const [index, tail] of tails.entries()) {
-    const tailWidth = piecesWidth(tail);
-    const room = width - 4 - tailWidth;
-    const isLast = index === tails.length - 1;
-    if (!isLast && room < Math.min(wanted, MIN_LABEL)) continue;
-    const name = label === "" ? "" : fitEnd(label, Math.max(0, room), g.ellipsis);
-    const head: Piece[] = name === "" ? [] : [...line(2), { text: " " }, { text: name, color: ON_SURFACE, bold: true }, { text: " " }];
-    const used = piecesWidth([...head, ...tail]);
-    if (used > width) return line(width);
-    return [...head, ...tail, ...line(width - used)];
-  }
-  return line(width);
+/** Values as columns `height` rows tall, one cell wide and one apart, the largest filling the height; a value above none is never blank. */
+export function columnRows(values: readonly { value: number; color: ThemeKey }[], height: number, ascii: boolean): Piece[][] {
+  const top = Math.max(0, ...values.map(({ value }) => value));
+  const eighths = values.map(({ value }) => (top <= 0 || value <= 0 ? 0 : Math.max(1, Math.round((value / top) * height * 8))));
+  return Array.from({ length: height }, (_, at) => {
+    const below = (height - 1 - at) * 8;
+    return values.flatMap(({ color }, index): Piece[] => {
+      const level = Math.min(8, Math.max(0, (eighths[index] ?? 0) - below));
+      const cell = level === 0 ? " " : ascii ? (level > 4 ? "#" : ".") : (EIGHTH_ROWS[level - 1] ?? " ");
+      return [...(index === 0 ? [] : [{ text: " " }]), { text: cell, color }];
+    });
+  });
 }
 
 export type WidthTier = "page" | "inline" | "split";

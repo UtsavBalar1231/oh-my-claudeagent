@@ -20,15 +20,13 @@ import type {
 import {
   isValidDiff,
   ON_SURFACE,
-  type Paint,
   type Piece,
-  rule,
-  themeKey,
   type ThemeKey,
   TONE_KEYS,
 } from "../src/core/visual.ts";
-import { FRAME_MS, framesOf, GRID, type MascotSize, type MascotState, mascotOf, rasterCells, svgOf } from "../src/core/mascots.ts";
-import type { GlyphTier, Glyphs } from "../src/core/ui-kit.ts";
+import { framesOf, GRID, type MascotState, mascotOf, rasterCells, svgOf } from "../src/core/mascots.ts";
+import { LOOP_MS, SIDE, type SpriteBox, spritePng, spritePoses } from "../src/core/sprites.ts";
+import type { GlyphTier } from "../src/core/ui-kit.ts";
 
 type Keyed<P, K extends keyof P> = Omit<P, K> & { [Q in K]?: ThemeKey };
 type TextColors = "color" | "backgroundColor";
@@ -51,37 +49,45 @@ export type Kit = {
   Input?: ElementConstructor<InputProps>;
   /** A picture, on the terminal alone: pixels where the terminal draws them, its `alt` elsewhere. */
   Image?: ElementConstructor<ImageProps>;
-  /** The agent's mascot, or null for an unknown agent or the ASCII tier. Mascot colors are fixed RGB, not theme keys. */
-  mascot: (type: string, state: MascotState, key: string, frame: number, size?: MascotSize) => RenderElement | null;
+  /** The agent's mascot in `box`, or null for an unknown agent or the ASCII tier. Mascot colors are fixed RGB, not theme keys. */
+  mascot: (type: string, state: MascotState, key: string, frame: number, box: MascotBox) => RenderElement | null;
 };
 
-// A remote surface draws four screen pixels to a mascot pixel.
-const SVG_SCALE = 4;
+/** Where a mascot goes on the terminal: a picture's box, or the block-character mini where no picture is drawn. */
+export type MascotBox = SpriteBox | "blocks";
+
+const MINI = { columns: GRID.mini.width, rows: GRID.mini.height / 2 } as const;
+
+export const boxSize = (box: MascotBox): { columns: number; rows: number } => (box === "blocks" ? MINI : box);
+
+// A remote surface draws three screen pixels to a mascot pixel for each three rows of its box.
+const SVG_SCALE = 3;
+const LANE_ROWS = 3;
 
 // The engine completes every table, so the surface, not the table, says which element draws.
 // Only a working mascot moves, unless the person prefers reduced motion, and on a remote surface it moves by its own SMIL loop, so those
 // props never depend on `frame`: a redraw must not restart the loop.
-function mascotIn(table: ElementTable, surface: RenderSurface, tier: GlyphTier, isStill: boolean, type: string, state: MascotState, key: string, frame: number, size: MascotSize): RenderElement | null {
+function mascotIn(table: ElementTable, surface: RenderSurface, tier: GlyphTier, isStill: boolean, type: string, state: MascotState, key: string, frame: number, box: MascotBox): RenderElement | null {
   const name = mascotOf(type);
   if (name === undefined || tier === "ascii") return null;
-  const frames = framesOf(name, state, size);
-  const { width, height } = GRID[size];
   // Desktop rebuilds every site on any state write and reloads an interactive frame each time, so
   // a moving mascot would flash there; it draws as a still image instead.
   const isMoving = state === "working" && !isStill && surface !== "desktop";
+  const at = isMoving ? frame : 0;
   if (surface === "terminal") {
-    const shown = frames[isMoving ? frame % frames.length : 0];
-    return shown === undefined || !("Raster" in table) ? null : table.Raster({ key, columns: width, rows: height / 2, cells: rasterCells(shown) });
+    if (box !== "blocks" && "Image" in table) return table.Image({ key, source: { png: spritePng(name, state, at, box) }, columns: box.columns, rows: box.rows, alt: " " });
+    const frames = framesOf(name, state, "mini");
+    const shown = frames[miniFrame(at) % frames.length];
+    return shown === undefined || !("Raster" in table) ? null : table.Raster({ key, ...MINI, cells: rasterCells(shown) });
   }
+  const frames = spritePoses(name, state);
   if (!("Svg" in table) || frames.length === 0) return null;
-  return table.Svg({
-    source: svgOf(frames, FRAME_MS, !isMoving),
-    alt: `${name} ${state}`,
-    width: width * SVG_SCALE,
-    height: height * SVG_SCALE,
-    ...(isMoving ? { isInteractive: true } : {}),
-  });
+  const side = SIDE * SVG_SCALE * Math.max(1, Math.round(boxSize(box).rows / LANE_ROWS));
+  return table.Svg({ source: svgOf(frames, LOOP_MS, !isMoving), alt: `${name} ${state}`, width: side, height: side, ...(isMoving ? { isInteractive: true } : {}) });
 }
+
+/** The mini's loop holds half the frames of the picture's, each twice as long. */
+export const miniFrame = (frame: number): number => Math.floor(frame / 2);
 
 const holdsDigit = (children: RenderChildren): boolean =>
   Array.isArray(children) ? children.some(holdsDigit) : typeof children === "string" && /\d/.test(children);
@@ -95,11 +101,12 @@ function typesetText(table: ElementTable, surface: RenderSurface): Kit["Text"] {
   };
 }
 
-type KitOptions = { tier?: GlyphTier; isStill?: boolean };
+/** `isBare` draws no mascot, as for a screen reader. */
+type KitOptions = { tier?: GlyphTier; isStill?: boolean; isBare?: boolean };
 
 // The engine completes every table, so a surface without an Input still hands out one that
 // draws an empty fragment; the surface, not the table, says whether a field can be drawn.
-export const kitOf = (table: ElementTable, surface: RenderSurface, { tier = "nerd", isStill = false }: KitOptions = {}): Kit => ({
+export const kitOf = (table: ElementTable, surface: RenderSurface, { tier = "nerd", isStill = false, isBare = false }: KitOptions = {}): Kit => ({
   surface,
   Box: table.Box,
   Text: typesetText(table, surface),
@@ -109,7 +116,7 @@ export const kitOf = (table: ElementTable, surface: RenderSurface, { tier = "ner
   Link: table.Link,
   ...(surface !== "mobile" && "Input" in table ? { Input: table.Input } : {}),
   ...(surface === "terminal" && "Image" in table ? { Image: table.Image } : {}),
-  mascot: (type, state, key, frame, size = "full") => mascotIn(table, surface, tier, isStill, type, state, key, frame, size),
+  mascot: (type, state, key, frame, box) => (isBare ? null : mascotIn(table, surface, tier, isStill, type, state, key, frame, box)),
 });
 
 const styleOf = ({ text: _text, ...style }: Piece): TextStyle => style;
@@ -142,43 +149,7 @@ export function Run(kit: Kit, spans: readonly { style: TextStyle; text: string }
 export const Line = (kit: Kit, pieces: readonly Piece[]): RenderElement =>
   Run(kit, pieces.map((piece) => ({ style: styleOf(piece), text: piece.text })));
 
-export const Rule = (
-  kit: Kit,
-  width: number,
-  g: Glyphs,
-  ascii: boolean,
-  label?: string,
-  tally?: { done: number; total: number },
-): RenderElement => Line(kit, rule(width, g, ascii, label, tally));
-
-// The engine's border styles: `classic` draws its corners and edges with `+`, `-` and `|`.
-const border = (isAscii: boolean) => (isAscii ? "classic" : "round");
-
-type CardSpec = {
-  key: string;
-  title: string | RenderElement;
-  tone: Paint;
-  isAscii: boolean;
-  isRaised?: boolean;
-  width?: number;
-  children: readonly RenderElement[];
-};
-
-export function Card(kit: Kit, { key, title, tone, isAscii, isRaised = false, width, children }: CardSpec): RenderElement {
-  return kit.Box({
-    key,
-    flexDirection: "column",
-    borderStyle: border(isAscii),
-    borderColor: themeKey(tone),
-    paddingX: 1,
-    ...(width === undefined ? {} : { width }),
-    ...(isRaised ? { backgroundColor: TONE_KEYS.raised } : {}),
-    children: [typeof title === "string" ? kit.Text({ bold: true, color: ON_SURFACE, wrap: "truncate-end", children: [title] }) : title, ...children],
-  });
-}
-
 type PiecesSpec = { isFocused?: boolean; isDone?: boolean };
-type RowSpec = PiecesSpec & { key: string; pieces: readonly Piece[] };
 
 // Hovered or focused, a row's plain and muted text turns `text` so it reads on `selectionBg` in both
 // themes; a chip keeps its style, and a mark in a state colour (a pass, a failure, an agent's glyph)
@@ -192,51 +163,6 @@ export function Pieces(kit: Kit, pieces: readonly Piece[], { isFocused = false, 
     return { ...(isDone ? { color: TONE_KEYS.muted } : styleOf(piece)), hover: { color: ON_SURFACE } };
   };
   return Run(kit, pieces.map((piece) => ({ style: style(piece), text: piece.text })));
-}
-
-export function Row(kit: Kit, { key, pieces, isFocused = false, isDone = false }: RowSpec): RenderElement {
-  return kit.Box({
-    key,
-    flexDirection: "row",
-    hover: { backgroundColor: TONE_KEYS.focus },
-    ...(isFocused ? { backgroundColor: TONE_KEYS.focus } : {}),
-    children: [Pieces(kit, pieces, { isFocused, isDone })],
-  });
-}
-
-type ScopedCardSpec = {
-  key: string;
-  scope: string;
-  title: string;
-  tone: Paint;
-  isAscii: boolean;
-  lines: readonly RenderElement[];
-  top: number;
-  left: number;
-  width: number;
-};
-
-/**
- * A card revealed while any element drawn with the same hover `scope` is under the pointer.
- * An absolute Box paints over only the rows before it, so a card that must cover the rows after
- * its anchor is drawn after them, at the end of the tree, and placed by its offsets.
- */
-export function ScopedCard(kit: Kit, { key, scope, title, tone, isAscii, lines, top, left, width }: ScopedCardSpec): RenderElement {
-  return kit.Box({
-    key,
-    position: "absolute",
-    top,
-    left,
-    width,
-    display: "none",
-    hover: { display: "flex", scope },
-    flexDirection: "column",
-    borderStyle: border(isAscii),
-    borderColor: themeKey(tone),
-    backgroundColor: TONE_KEYS.raised,
-    paddingX: 1,
-    children: [kit.Text({ bold: true, color: ON_SURFACE, wrap: "truncate-end", children: [title] }), ...lines],
-  });
 }
 
 type CodeSpec = { source: string; language?: string; isDiff?: boolean };

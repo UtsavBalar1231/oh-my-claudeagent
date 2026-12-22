@@ -1,19 +1,22 @@
-import type { RenderElement } from "claude-code";
 import { type Engine, expect, type Mounted } from "claude-code/testing";
-import { formatWhen, glyphs, usableColumns } from "../../src/core/ui-kit.ts";
-import { type Piece, rule } from "../../src/core/visual.ts";
+import { formatWhen, sinceText, usableColumns } from "../../src/core/ui-kit.ts";
 import { test } from "./kit.ts";
 import {
   bodyColumns,
   cellsAcross,
+  childrenOf,
   focusRequests,
   isAscii,
+  isNode,
+  type Node,
+  nodeByKey,
   pane,
   ROOT,
-  rows,
   run,
   type Size,
   SIZES,
+  spreadRows,
+  textOf,
   topRows,
   touchDir,
   world,
@@ -24,6 +27,8 @@ const PADS = `${ROOT}/.omca/notepads`;
 const LEARNED_AT = Date.UTC(2026, 9, 2, 9, 15, 0);
 const LISTED_AT = Date.UTC(2026, 9, 2, 11, 0, 0);
 const ISSUE_AT = Date.UTC(2026, 9, 2, 10, 0, 0);
+// The time the world's clock starts at.
+const NOW = Date.UTC(2026, 9, 2, 12, 0, 0);
 // A world's first file is its oldest, so `sample` is the most recently written notepad.
 const FILES = {
   [`${PADS}/other/learnings.md`]: "\n## 2026-10-01T10:00:00Z\n\nThe other plan's ledger note.\n",
@@ -33,39 +38,32 @@ const FILES = {
 const SCROLL = { component: "Pane", requestId: "omca", offset: 0, origin: { kind: "person" } } as const;
 const DOCK_200: Size = { columns: 200, rows: 50, placement: "dock" };
 const PAGE_120: Size = { columns: 120, rows: 60, placement: "dock" };
+const SECTIONS = ["learnings", "issues", "decisions", "problems"] as const;
 
-const element = (type: string) => (props: Record<string, unknown>, ...children: unknown[]) => {
-  const { hover, ...rest } = props;
-  return { type, ...(Object.keys(rest).length === 0 ? {} : { props: rest }), ...(hover === undefined ? {} : { hover }), children };
+// The tab row and, in a pane of 20 body rows or more, the rule and the blank row under it.
+const chrome = (size: Size) => (size.placement === "dock" && size.rows - 4 >= 20 ? 3 : 1);
+
+type Tree = Pick<Mounted<"terminal" | "desktop", "Pane">, "drawn">;
+// The rows under the tab bar, column Boxes spread into the rows they hold.
+const body = async (ui: Tree, size: Size) => spreadRows(await ui.drawn()).slice(chrome(size)).map((row) => row.trimEnd());
+const header = async (ui: Tree, size: Size) => (await body(ui, size))[0];
+// A section row: its mark, name and count at the left, the age of its newest note at the right edge.
+const sectionRow = (left: string, at: number, width: number) => {
+  const age = sinceText(NOW - at);
+  return `${left.padEnd(width - age.length)}${age}`;
 };
-const text = element("Text");
-const box = element("Box");
-const line = (pieces: readonly Piece[]) =>
-  text({ wrap: "truncate-end" }, ...pieces.map(({ text: run, bold, ...style }) => text({ ...style, ...(bold === true ? { weight: "semibold" } : {}) }, run)));
-const button = (key: string, label: string) => ({ type: "Button", props: { key, label, hotkey: key, plain: true }, press: expect.anything() });
-const dated = (width: number, at: number, ascii = false) => line(rule(width, glyphs(ascii ? "ascii" : "unicode"), ascii, formatWhen(at)));
-// A section with entries: its tone on a mark, the Button that opens its page, and its newest entry's date.
-const sectionRow = (name: string, tone: string, label: string, at: number, isFirst = false) =>
-  box(
-    { flexDirection: "row" },
-    text({ color: tone }, "● "),
-    { type: "Button", props: { key: `notepad-section-${name}`, label, plain: true, ...(isFirst ? { autoFocus: true } : {}) }, press: expect.anything() },
-    text({ color: "inactive" }, `  ${formatWhen(at)}`),
-  );
-// The page's region whose content fits: no cue rows and no height of its own.
-const pageRegion = (width: number, ...units: unknown[]) =>
-  box(
-    { key: "notepad-page", width, flexDirection: "column" },
-    box({ width, flexDirection: "column", overflow: "hidden" }, box({ width, flexDirection: "column", flexShrink: 0 }, ...units)),
-  );
+const widthOf = (size: Size) => usableColumns(bodyColumns(size)) - 1;
+const heading = (name: string, count: string, width: number) => `${name} ${"─".repeat(width - name.length - count.length - 4)} ${count} ─`;
 
-// The tab row, and the rule under it where the dock has the rows for one.
-const chrome = (size: Size) => 1 + (size.placement === "dock" && size.rows - 4 >= 30 ? 1 : 0);
-const bodyOf = (tree: RenderElement, size: Size) => topRows(tree).slice(chrome(size));
-
-type Node = { type: string; props?: Record<string, unknown>; children?: unknown[] };
-const childrenOf = (node: unknown): Node[] => ((node as Node | undefined)?.children ?? []) as Node[];
-const cuesOf = (region: Node | undefined): string => JSON.stringify(childrenOf(region).filter((child) => child.type === "Text"));
+type Piece = { text: string; color?: unknown };
+// The pieces of a pressable row on the terminal: a Button over a Box around one Text.
+const piecesOf = (tree: unknown, key: string): Piece[] => {
+  const line = childrenOf(nodeByKey(tree, `cells-${key}`) ?? { type: "Box" }).filter(isNode)[0];
+  return childrenOf(line ?? { type: "Text" }).filter(isNode).map((piece) => ({ text: childrenOf(piece).join(""), ...(piece.props?.["color"] === undefined ? {} : { color: piece.props["color"] }) }));
+};
+const filled = (tree: unknown) => SECTIONS.filter((name) => nodeByKey(tree, `cells-notepad-section-${name}`)?.props?.["backgroundColor"] === "selectionBg");
+const ring = ($: Engine, element: string) => $.ui.focus({ component: "Pane", requestId: "omca", element, origin: { kind: "person" } });
+const cuesOf = (region: Node | undefined): string => JSON.stringify(childrenOf(region ?? { type: "Box" }).filter((child) => isNode(child) && child.type === "Text"));
 
 const entries = (count: number, word: string) =>
   Array.from({ length: count }, (_, index) => `\n## 2026-10-02T09:${String(index).padStart(2, "0")}:00Z\n\n${word} ${index}.\n`).join("");
@@ -73,117 +71,201 @@ const entries = (count: number, word: string) =>
 async function open($: Engine, size: Size) {
   await $.command.run(run(""));
   const ui = await $.ui.mount(pane("terminal", size));
-  await ui.press({ key: "3" });
+  await ui.press({ key: "4" });
   return ui;
 }
 
 const hotkeys = async (ui: Pick<Mounted<"terminal" | "desktop", "Pane">, "findAll">) =>
   (await ui.findAll({ type: "Button" })).flatMap((found) => (typeof found.props["hotkey"] === "string" && !/^\d$/.test(found.props["hotkey"]) ? [found.props["hotkey"]] : [])).sort();
 
-test("the Notepad tab opens on one row per section: its tone on a mark, a Button with its count, its newest entry's date, and a dim line for a section with no entry", async ($, on) => {
+test("the Notes tab opens on one row per section with its count and the age of its newest note, and a muted line for a section with none", async ($, on) => {
   world(on, FILES);
   const ui = await open($, PAGE_120);
+  const width = widthOf(PAGE_120);
 
-  expect(bodyOf(await ui.drawn(), PAGE_120)).toEqual([
-    line([
-      { text: "sample", color: "planMode", bold: true },
-      { text: " · 3 entries", color: "inactive" },
-      { text: " · 1 masked", color: "warning" },
-    ]),
-    box({ key: "notepad-keys", flexDirection: "row", columnGap: 2 }, button("f", "Find"), button("l", "Notepads (2)")),
-    sectionRow("learnings", "permission", "Learnings · 2 entries", LISTED_AT, true),
-    sectionRow("issues", "warning", "Issues · 1 entry", ISSUE_AT),
-    text({ dimColor: true }, "○ Decisions · nothing recorded yet"),
-    text({ dimColor: true }, "○ Problems · nothing recorded yet"),
+  expect((await body(ui, PAGE_120)).slice(0, 6)).toEqual([
+    "sample · 3 notes · 1 masked",
+    "",
+    sectionRow("● Learnings  2 notes", LISTED_AT, width),
+    sectionRow("● Issues     1 note", ISSUE_AT, width),
+    "○ Decisions  nothing yet",
+    "○ Problems   nothing yet",
   ]);
+  expect((await body(ui, PAGE_120)).at(-1)).toBe("f: Find  l: Plans (2)");
+  const tree = await ui.drawn();
+  expect(piecesOf(tree, "notepad-section-learnings")[0]).toEqual({ text: "● ", color: "permission" });
+  expect(piecesOf(tree, "notepad-section-issues")[0]).toEqual({ text: "● ", color: "warning" });
+  // The row in focus draws its muted text in the text color; the others keep it muted.
+  expect(piecesOf(tree, "notepad-section-learnings").at(-1)).toEqual({ text: "1h ago", color: "text" });
+  expect(piecesOf(tree, "notepad-section-issues").at(-1)).toEqual({ text: "2h ago", color: "inactive" });
+  expect((await ui.find({ key: "notepad-section-learnings" }))?.props).toMatchObject({ label: "Learnings: 2 notes", autoFocus: true });
+  expect(await ui.find({ key: "notepad-section-decisions" })).toBeUndefined();
   await ui.unmount();
 });
 
-test("the index keeps all four rows with no section written, and the first row with entries takes the ring", async ($, on) => {
+test("the first section with a note takes the ring and is previewed when the ones before it are empty", async ($, on) => {
   world(on, { [`${PADS}/sample/problems.md`]: "\n## 2026-10-02T12:00:00Z\n\nA problem.\n" });
   const ui = await open($, DOCK_200);
-  expect(rows(await ui.drawn()).slice(chrome(DOCK_200) + 2)).toEqual([
-    "○ Learnings · nothing recorded yet",
-    "○ Issues · nothing recorded yet",
-    "○ Decisions · nothing recorded yet",
-    `● Problems · 1 entry  ${formatWhen(Date.UTC(2026, 9, 2, 12, 0, 0))}`,
+  const width = widthOf(DOCK_200);
+  expect((await body(ui, DOCK_200)).slice(2, 10)).toEqual([
+    "○ Learnings  nothing yet",
+    "○ Issues     nothing yet",
+    "○ Decisions  nothing yet",
+    sectionRow("● Problems   1 note", NOW, width),
+    "",
+    heading("Problems", "1 note", width),
+    formatWhen(NOW),
+    "A problem.",
   ]);
+  expect(filled(await ui.drawn())).toEqual(["problems"]);
   expect((await ui.findAll({ type: "Button" })).filter((found) => found.props["autoFocus"] === true).map((found) => found.key)).toEqual(["notepad-section-problems"]);
-  expect(await ui.find({ key: "notepad-section-learnings" })).toBeUndefined();
   await ui.unmount();
 });
 
-test("Enter on a row opens its page with every entry under its dated rule, the keys below, and b returns with the ring on that row", async ($, on) => {
+test("the preview shows the section whose row holds the focus, its secrets masked, and stays while the ring is on a key", async ($, on) => {
+  world(on, FILES);
+  const ui = await open($, PAGE_120);
+  const width = widthOf(PAGE_120);
+  const preview = async () => (await body(ui, PAGE_120)).slice(7, -1).filter((row) => row !== "");
+  const learnings = [heading("Learnings", "2 notes", width), formatWhen(LEARNED_AT), "The ledger rotates at 1,000 entries.", formatWhen(LISTED_AT), "- one", "- two"];
+  expect(await preview()).toEqual(learnings);
+
+  await ring($, "notepad-section-issues");
+  const issues = [heading("Issues", "1 note", width), formatWhen(ISSUE_AT), "export API_TOKEN=‹masked› first"];
+  expect(await preview()).toEqual(issues);
+  expect(filled(await ui.drawn())).toEqual(["issues"]);
+
+  await ring($, "f");
+  expect(await preview()).toEqual(issues);
+  await ring($, "notepad-section-learnings");
+  expect(await preview()).toEqual(learnings);
+  await ui.unmount();
+});
+
+test("a wheel tick over a long preview scrolls it, and another section's row puts it back at its top", async ($, on) => {
+  world(on, { ...FILES, [`${PADS}/sample/learnings.md`]: entries(40, "Ledger") });
+  const ui = await open($, PAGE_120);
+  const region = async () => nodeByKey(await ui.drawn(), "notepad-preview");
+  const moved = async () => Number(/↑ (\d+) more/.exec(cuesOf(await region()))?.[1] ?? 0);
+  // Under the tab bar's three rows: the header, a blank row, four section rows, a blank row and the preview's heading.
+  const tick = (by: number) => $.ui.scroll({ ...SCROLL, by, bodyRows: 56, contentRows: 57, pointer: { column: 2, row: chrome(PAGE_120) + 9 } });
+
+  expect(cuesOf(await region())).toContain("wheel to scroll");
+  await tick(3);
+  expect(await moved()).toBe(3);
+  await ring($, "notepad-section-issues");
+  await ring($, "notepad-section-learnings");
+  expect(await moved()).toBe(0);
+  await ui.unmount();
+});
+
+test("a pane with no room under the rows draws no preview", async ($, on) => {
+  world(on, FILES);
+  const size: Size = { columns: 80, rows: 24, placement: "inline" };
+  const ui = await open($, size);
+  const width = widthOf(size);
+  expect(await body(ui, size)).toEqual([
+    "sample · 3 notes · 1 masked",
+    sectionRow("● Learnings  2 notes", LISTED_AT, width),
+    sectionRow("● Issues     1 note", ISSUE_AT, width),
+    "○ Decisions  nothing yet",
+    "○ Problems   nothing yet",
+    "f: Find  l: Plans (2)",
+  ]);
+  await ui.unmount();
+});
+
+test("Enter on a row opens its page with every note under the time it was written, the keys last, and b returns with the ring on that row", async ($, on) => {
   const w = world(on, FILES);
   const ui = await open($, PAGE_120);
-  const width = usableColumns(bodyColumns(PAGE_120));
 
   await ui.press({ key: "notepad-section-learnings" });
-  expect(bodyOf(await ui.drawn(), PAGE_120)).toEqual([
-    line([
-      { text: "sample", color: "planMode", bold: true },
-      { text: " · ", color: "inactive" },
-      { text: "Learnings", color: "permission", bold: true },
-      { text: " · 2 entries", color: "inactive" },
-    ]),
-    pageRegion(
-      width,
-      dated(width, LEARNED_AT),
-      line([{ text: "The ledger rotates at 1,000 entries." }]),
-      dated(width, LISTED_AT),
-      line([{ text: "- " }, { text: "one" }]),
-      line([{ text: "- " }, { text: "two" }]),
-    ),
-    box({ key: "notepad-keys", flexDirection: "row", columnGap: 2 }, button("b", "Back"), button("f", "Find")),
+  const page = await body(ui, PAGE_120);
+  expect(page.slice(0, 8)).toEqual([
+    "sample · Learnings · 2 notes",
+    "",
+    formatWhen(LEARNED_AT),
+    "The ledger rotates at 1,000 entries.",
+    "",
+    formatWhen(LISTED_AT),
+    "- one",
+    "- two",
   ]);
+  expect(page.slice(8, -1).filter((row) => row !== "")).toEqual([]);
+  expect(page.at(-1)).toBe("b: Back  f: Find");
+  expect(page).toHaveLength(PAGE_120.rows - 4 - chrome(PAGE_120));
 
   await ui.press({ key: "b" });
   await w.clock.settle();
   expect(focusRequests(w.logs).at(-1)).toBe("notepad-section-learnings");
   expect(await ui.find({ key: "notepad-page" })).toBeUndefined();
-  expect((await ui.find({ key: "notepad-section-learnings" }))?.props).toMatchObject({ label: "Learnings · 2 entries" });
+  expect((await ui.find({ key: "notepad-section-learnings" }))?.props).toMatchObject({ label: "Learnings: 2 notes" });
 
   await ui.press({ key: "notepad-section-issues" });
-  expect(rows(await ui.drawn())[chrome(PAGE_120)]).toBe("sample · Issues · 1 entry · 1 masked");
+  expect(await header(ui, PAGE_120)).toBe("sample · Issues · 1 note · 1 masked");
   expect(await ui.find({ type: "Text", text: "API_TOKEN=‹masked›" })).toBeDefined();
   await ui.unmount();
 });
 
-test("Find filters the index and the page, a page query with no match shows the no-match line, and Clear restores both", async ($, on) => {
+test("no secret reaches the index, a page or a remote surface, and Find cannot match it", async ($, on) => {
+  const w = world(on, FILES);
+  await $.command.run(run(""));
+  for (const surface of ["terminal", "desktop", "vscode"] as const) {
+    w.surfaces = [surface];
+    const ui = await $.ui.mount(pane(surface, PAGE_120));
+    await ui.press({ key: "4" });
+    expect(JSON.stringify(await ui.drawn()), surface).not.toContain("abc123def");
+    await ui.press({ key: "notepad-section-issues" });
+    const page = JSON.stringify(await ui.drawn());
+    expect(page, surface).toContain("‹masked›");
+    expect(page, surface).not.toContain("abc123def");
+    await ui.press({ key: "b" });
+    await ui.unmount();
+  }
+
+  w.surfaces = ["terminal"];
+  const ui = await open($, PAGE_120);
+  await ui.press({ key: "f" });
+  await ui.input({ key: "notepad-find", text: "abc123def", kind: "change" });
+  expect((await body(ui, PAGE_120)).slice(3, 5)).toEqual(["○ Learnings  no match", "○ Issues     no match"]);
+  await ui.unmount();
+});
+
+test("Find filters the index and the page, a page query with no match is named, and Clear restores both", async ($, on) => {
   const w = world(on, FILES);
   const ui = await open($, DOCK_200);
-  const header = async () => rows(await ui.drawn())[chrome(DOCK_200)];
+  const width = widthOf(DOCK_200);
 
   await ui.press({ key: "f" });
   await w.clock.settle();
-  expect((await ui.find({ key: "notepad-find" }))?.props).toEqual({ key: "notepad-find", label: "Find", placeholder: "find in entries", value: "" });
+  expect((await ui.find({ key: "notepad-find" }))?.props).toEqual({ key: "notepad-find", label: "Find", placeholder: "find in the notes", value: "" });
   await ui.input({ key: "notepad-find", text: "LEDGER", kind: "change" });
-  expect(await header()).toBe("sample · 1 of 3 entries match · 1 masked");
-  expect(rows(await ui.drawn()).slice(chrome(DOCK_200) + 3)).toEqual([
-    `● Learnings · 1 of 2 match  ${formatWhen(LEARNED_AT)}`,
-    "○ Issues · no match",
-    "○ Decisions · nothing recorded yet",
-    "○ Problems · nothing recorded yet",
+  expect(await header(ui, DOCK_200)).toBe("sample · 1 of 3 notes match · 1 masked");
+  expect((await body(ui, DOCK_200)).slice(3, 7)).toEqual([
+    sectionRow("● Learnings  1 of 2 match", LEARNED_AT, width),
+    "○ Issues     no match",
+    "○ Decisions  nothing yet",
+    "○ Problems   nothing yet",
   ]);
   expect(await ui.find({ key: "notepad-section-issues" })).toBeUndefined();
 
   await ui.press({ key: "notepad-section-learnings" });
-  expect(await header()).toBe("sample · Learnings · 1 of 2 entries match");
+  expect(await header(ui, DOCK_200)).toBe("sample · Learnings · 1 of 2 notes match");
   expect(await hotkeys(ui)).toEqual(["b", "f", "w"]);
   expect(await ui.find({ type: "Text", text: "The ledger rotates at 1,000 entries." })).toBeDefined();
   expect(await ui.find({ type: "Text", text: "one" })).toBeUndefined();
 
   await ui.input({ key: "notepad-find", text: "nowhere", kind: "change" });
-  expect(await header()).toBe("sample · Learnings · 0 of 2 entries match");
-  expect(await ui.find({ type: "Text", text: 'No entry matches "nowhere"' })).toBeDefined();
+  expect(await header(ui, DOCK_200)).toBe("sample · Learnings · 0 of 2 notes match");
+  expect(await ui.find({ type: "Text", text: 'No note matches "nowhere"' })).toBeDefined();
 
   await ui.press({ key: "w" });
-  expect(await header()).toBe("sample · Learnings · 2 entries");
+  expect(await header(ui, DOCK_200)).toBe("sample · Learnings · 2 notes");
   expect(await ui.find({ key: "notepad-find" })).toBeUndefined();
   expect(await ui.find({ type: "Text", text: "one" })).toBeDefined();
   await ui.press({ key: "b" });
-  expect(await header()).toBe("sample · 3 entries · 1 masked");
-  expect((await ui.find({ key: "notepad-section-issues" }))?.props).toMatchObject({ label: "Issues · 1 entry" });
+  expect(await header(ui, DOCK_200)).toBe("sample · 3 notes · 1 masked");
+  expect((await ui.find({ key: "notepad-section-issues" }))?.props).toMatchObject({ label: "Issues: 1 note" });
   await ui.unmount();
 });
 
@@ -197,13 +279,13 @@ test("a refresh that empties the open section returns to the index", async ($, o
   await w.clock.advance(2000);
   await ui.redraw();
   expect(await ui.find({ key: "notepad-page" })).toBeUndefined();
-  expect(rows(await ui.drawn()).slice(chrome(DOCK_200))).toEqual([
-    "sample · 2 entries",
-    "f: Find  l: Notepads (2)",
-    `● Learnings · 2 entries  ${formatWhen(LISTED_AT)}`,
-    "○ Issues · nothing recorded yet",
-    "○ Decisions · nothing recorded yet",
-    "○ Problems · nothing recorded yet",
+  expect((await body(ui, DOCK_200)).slice(0, 6)).toEqual([
+    "sample · 2 notes",
+    "",
+    sectionRow("● Learnings  2 notes", LISTED_AT, widthOf(DOCK_200)),
+    "○ Issues     nothing yet",
+    "○ Decisions  nothing yet",
+    "○ Problems   nothing yet",
   ]);
   await ui.unmount();
 });
@@ -212,19 +294,19 @@ test("a wheel tick over the page scrolls it by units, the scroll keys move it, a
   world(on, { ...FILES, [`${PADS}/sample/learnings.md`]: entries(40, "Ledger") });
   const ui = await open($, PAGE_120);
   await ui.press({ key: "notepad-section-learnings" });
-  // The page's first row in the pane's rows: the tab row and the rule, then the header.
-  const top = chrome(PAGE_120) + 1;
+  // The page's region starts under the tab bar, the header and a blank row.
+  const top = chrome(PAGE_120) + 2;
   const tick = (by: number) => $.ui.scroll({ ...SCROLL, by, bodyRows: 56, contentRows: 57, pointer: { column: 2, row: top } });
   const key = (by: number) => $.ui.scroll({ ...SCROLL, by, bodyRows: 56, contentRows: 57 });
-  const region = async () => (await ui.find({ key: "notepad-page" })) as Node | undefined;
+  const region = async () => nodeByKey(await ui.drawn(), "notepad-page");
   const moved = async () => Number(/↑ (\d+) more/.exec(cuesOf(await region()))?.[1] ?? 0);
 
-  expect((await region())?.props?.["height"]).toBe(PAGE_120.rows - 4 - chrome(PAGE_120) - 2);
+  expect((await region())?.props?.["height"]).toBe(PAGE_120.rows - 4 - chrome(PAGE_120) - 3);
   expect(cuesOf(await region())).toContain("wheel to scroll");
   expect(await moved()).toBe(0);
   await tick(3);
   expect(await moved()).toBe(3);
-  await $.ui.focus({ component: "Pane", requestId: "omca", element: "f", origin: { kind: "person" } });
+  await ring($, "f");
   await key(2);
   expect(await moved()).toBe(5);
   await tick(-5);
@@ -232,11 +314,11 @@ test("a wheel tick over the page scrolls it by units, the scroll keys move it, a
 
   await tick(1000);
   expect(cuesOf(await region())).not.toContain("wheel to scroll");
-  expect(JSON.stringify(childrenOf(await region()).at(-1))).toContain("Ledger 39.");
+  expect(JSON.stringify(childrenOf((await region()) ?? { type: "Box" }).at(-1))).toContain("Ledger 39.");
   await ui.unmount();
 });
 
-test("on Desktop the page holds every entry with no cue and its keys sit under the header, and every wheel tick reaches the engine", async ($, on) => {
+test("on Desktop the index has no preview, the page holds every note with its keys under the header, and every wheel tick reaches the engine", async ($, on) => {
   const w = world(on, { ...FILES, [`${PADS}/sample/learnings.md`]: entries(40, "Ledger") });
   let reached = 0;
   on("ui.scroll", () => {
@@ -247,38 +329,72 @@ test("on Desktop the page holds every entry with no cue and its keys sit under t
 
   w.surfaces = ["desktop"];
   const desktop = await $.ui.mount(pane("desktop", PAGE_120));
-  await desktop.press({ key: "3" });
-  expect((await desktop.find({ key: "notepad-section-learnings" }))?.props).toMatchObject({ label: `Learnings · 40 entries · ${formatWhen(Date.UTC(2026, 9, 2, 9, 39, 0))}` });
+  await desktop.press({ key: "4" });
+  const row = nodeByKey(await desktop.drawn(), "notepad-section-learnings");
+  expect(row?.props?.["label"]).toBe("Learnings: 40 notes");
+  expect(childrenOf(row ?? { type: "Button" }).every((child) => isNode(child) && child.props?.["mono"] === true)).toBe(true);
+  expect(textOf(row)).toEndWith(sinceText(NOW - Date.UTC(2026, 9, 2, 9, 39, 0)));
+  expect(nodeByKey(await desktop.drawn(), "notepad-preview")).toBeUndefined();
+  expect(topRows(await desktop.drawn()).map((child) => (child as Node).props?.["key"]).at(-1)).toBe("notepad-keys");
+
   await desktop.press({ key: "notepad-section-learnings" });
-  const body = bodyOf(await desktop.drawn(), PAGE_120) as Node[];
-  expect(body.map((child) => child.props?.["key"])).toEqual([undefined, "notepad-keys", "notepad-page"]);
+  await w.clock.settle();
+  expect(focusRequests(w.logs).at(-1)).toBe("b");
+  // The tab row, then the header, the blank row, the keys and the body.
+  expect(topRows(await desktop.drawn()).slice(1).map((child) => (child as Node).props?.["key"])).toEqual([undefined, undefined, "notepad-keys", "notepad-page"]);
   const tree = JSON.stringify(await desktop.drawn());
   expect(Array.from({ length: 40 }, (_, n) => tree.includes(`"Ledger ${n}."`))).toEqual(Array(40).fill(true));
-  expect(rows(await desktop.drawn()).filter((row) => row.includes("more"))).toEqual([]);
+  expect(tree).not.toContain("wheel to scroll");
   await $.ui.scroll({ ...SCROLL, by: 3, bodyRows: 12, contentRows: 120 });
   expect(reached).toBe(1);
+
+  await desktop.press({ key: "b" });
+  await desktop.press({ key: "l" });
+  await desktop.press({ key: "l" });
+  await w.clock.settle();
+  expect(focusRequests(w.logs).at(-1)).toBe("l");
+  await desktop.press({ key: "l" });
+  await desktop.press({ key: "notepad-plan-other" });
+  await w.clock.settle();
+  expect(focusRequests(w.logs).at(-1)).toBe("notepad-section-learnings");
+  expect(topRows(await desktop.drawn()).slice(1).map(textOf)[0]).toBe("other · 1 note");
   await desktop.unmount();
 });
 
-test("OMCA_GLYPHS=ascii draws the notepad's rows, rules, marks, separators and masks from the ASCII set", async ($, on) => {
+test("on VS Code each section row and plan is a Button named for what it opens", async ($, on) => {
+  const w = world(on, FILES);
+  await $.command.run(run(""));
+  w.surfaces = ["vscode"];
+  const ui = await $.ui.mount(pane("vscode", PAGE_120));
+  await ui.press({ key: "4" });
+  const labels = async () => (await ui.findAll({ type: "Button" })).flatMap((found) => (found.key?.startsWith("notepad-") === true ? [found.props["label"]] : []));
+  expect(await labels()).toEqual(["Learnings: 2 notes", "Issues: 1 note"]);
+  await ui.press({ key: "l" });
+  expect(await labels()).toEqual(["sample", "other"]);
+  await ui.press({ key: "l" });
+  await ui.unmount();
+});
+
+test("OMCA_GLYPHS=ascii draws the notes' rows, marks, separators and masks from the ASCII set", async ($, on) => {
   world(on, FILES, {}, { OMCA_GLYPHS: "ascii" });
   const size: Size = { columns: 80, rows: 40, placement: "inline" };
   const ui = await open($, size);
-  const drawn = rows(await ui.drawn());
+  const width = widthOf(size);
+  const drawn = await body(ui, size);
 
-  expect(drawn[chrome(size)]).toBe("sample - 3 entries - 1 masked");
-  expect(drawn.slice(chrome(size) + 2, chrome(size) + 6)).toEqual([
-    `* Learnings - 2 entries  ${formatWhen(LISTED_AT)}`,
-    `* Issues - 1 entry  ${formatWhen(ISSUE_AT)}`,
-    "o Decisions - nothing recorded yet",
-    "o Problems - nothing recorded yet",
+  expect(drawn.slice(0, 5)).toEqual([
+    "sample - 3 notes - 1 masked",
+    sectionRow("* Learnings  2 notes", LISTED_AT, width),
+    sectionRow("* Issues     1 note", ISSUE_AT, width),
+    "o Decisions  nothing yet",
+    "o Problems   nothing yet",
   ]);
   expect(drawn.filter((row) => !isAscii(row))).toEqual([]);
 
   await ui.press({ key: "notepad-section-issues" });
-  const page = rows(await ui.drawn());
-  expect(page[chrome(size)]).toBe("sample - Issues - 1 entry - 1 masked");
-  expect(await ui.find({ type: "Text", text: "API_TOKEN=" })).toBeDefined();
+  const page = await body(ui, size);
+  expect(page[0]).toBe("sample - Issues - 1 note - 1 masked");
+  expect(await ui.find({ type: "Text", text: "API_TOKEN=<masked>" })).toBeDefined();
   expect(page.filter((row) => !isAscii(row))).toEqual([]);
   await ui.unmount();
 });
@@ -291,9 +407,10 @@ test("every notepad row fits the body less the gutter at each size and surface o
     for (const surface of ["terminal", "desktop"] as const) {
       const room = usableColumns(bodyColumns(size));
       const ui = await $.ui.mount(pane(surface, size));
-      await ui.press({ key: "3" });
+      await ui.press({ key: "4" });
       const fits = async (what: string) => {
-        for (const child of topRows(await ui.drawn())) expect(cellsAcross(child), `${size.columns} ${size.placement} ${surface} ${what}`).toBeLessThanOrEqual(room);
+        // The first row is the pane's tab bar.
+        for (const child of topRows(await ui.drawn()).slice(1)) expect(cellsAcross(child), `${size.columns} ${size.placement} ${surface} ${what}`).toBeLessThanOrEqual(room);
       };
       await fits("index");
       expect(await hotkeys(ui)).toEqual(["f", "l"]);
@@ -319,18 +436,18 @@ test("every notepad row fits the body less the gutter at each size and surface o
 
 test("with Find open the header drops its masked count, then shortens to match, instead of ending in a cut", async ($, on) => {
   const w = world(on, FILES);
-  const header = async (size: Size) => {
+  const found = async (size: Size) => {
     const ui = await open($, size);
     await ui.press({ key: "f" });
     await w.clock.settle();
     await ui.input({ key: "notepad-find", text: "ledger", kind: "change" });
-    const row = rows(await ui.drawn())[chrome(size)];
+    const row = await header(ui, size);
     await ui.unmount();
-    return row?.trimEnd();
+    return row;
   };
-  expect(await header({ columns: 120, rows: 40, placement: "inline" })).toBe("sample · 1 of 3 entries match · 1 masked");
-  expect(await header({ columns: 46, rows: 40, placement: "inline" })).toBe("sample · 1 of 3 entries match");
-  expect(await header({ columns: 35, rows: 40, placement: "inline" })).toBe("sample · 1 of 3 match");
+  expect(await found({ columns: 120, rows: 40, placement: "inline" })).toBe("sample · 1 of 3 notes match · 1 masked");
+  expect(await found({ columns: 42, rows: 40, placement: "inline" })).toBe("sample · 1 of 3 notes match");
+  expect(await found({ columns: 32, rows: 40, placement: "inline" })).toBe("sample · 1 of 3 match");
 });
 
 test("submitting the Find field only submits: the query and the filtered view stay, and the Clear key was there while typing", async ($, on) => {
@@ -345,9 +462,9 @@ test("submitting the Find field only submits: the query and the filtered view st
 
   await ui.input({ key: "notepad-find", text: "ledger", kind: "submit" });
   expect(await ui.find({ key: "notepad-find" })).toBeUndefined();
-  expect(await ui.find({ key: "notepad-plan-row-sample" })).toBeUndefined();
+  expect(await ui.find({ key: "notepad-plan-sample" })).toBeUndefined();
   expect(await ui.find({ type: "Text", text: "Find: ledger" })).toBeDefined();
-  expect(rows(await ui.drawn())[chrome(DOCK_200)]).toBe("sample · 1 of 3 entries match · 1 masked");
+  expect(await header(ui, DOCK_200)).toBe("sample · 1 of 3 notes match · 1 masked");
   expect(await keys()).toEqual(["f", "l", "w"]);
 
   await ui.press({ key: "f" });
@@ -356,7 +473,7 @@ test("submitting the Find field only submits: the query and the filtered view st
   await ui.unmount();
 });
 
-test("l lists the notepads, the newest first, and picking one shows its index until another is picked", async ($, on) => {
+test("l lists the plans, the newest first, and picking one shows its notes until another is picked", async ($, on) => {
   const w = world(on, FILES);
   const ui = await open($, DOCK_200);
 
@@ -364,33 +481,25 @@ test("l lists the notepads, the newest first, and picking one shows its index un
   await ui.press({ key: "b" });
   await ui.press({ key: "l" });
   await w.clock.settle();
-  expect(bodyOf(await ui.drawn(), DOCK_200)).toEqual([
-    text({ dimColor: true }, "Notepads · 2, the newest first"),
-    box(
-      { key: "notepad-plan-row-sample", flexDirection: "row" },
-      text({ color: "claude" }, "❯ "),
-      { type: "Button", props: { key: "notepad-plan-sample", label: "sample", plain: true, autoFocus: true }, press: expect.anything() },
-    ),
-    box(
-      { key: "notepad-plan-row-other", flexDirection: "row" },
-      text({ color: "claude" }, "  "),
-      { type: "Button", props: { key: "notepad-plan-other", label: "other", plain: true }, press: expect.anything() },
-    ),
-    button("l", "Back"),
-  ]);
-  expect(w.logs.at(-1)).toBe("omca notepad could not focus notepad-plan-sample: no implementation for ui.focus");
+  const picker = await body(ui, DOCK_200);
+  expect(picker.slice(0, 4)).toEqual(["Notes by plan", "", "sample", "other"]);
+  expect(picker.at(-1)).toBe(`l: Back${"newest first".padStart(widthOf(DOCK_200) - "l: Back".length)}`);
+  expect((await ui.find({ key: "notepad-plan-sample" }))?.props).toMatchObject({ label: "sample", autoFocus: true });
+  expect((await ui.find({ key: "notepad-plan-other" }))?.props["autoFocus"]).toBeUndefined();
+  expect(nodeByKey(await ui.drawn(), "cells-notepad-plan-sample")?.props?.["backgroundColor"]).toBe("selectionBg");
+  expect(focusRequests(w.logs).at(-1)).toBe("notepad-plan-sample");
 
   await ui.press({ key: "notepad-plan-other" });
-  expect(rows(await ui.drawn())[chrome(DOCK_200)]).toBe("other · 1 entry");
+  expect(await header(ui, DOCK_200)).toBe("other · 1 note");
   write(w, `${PADS}/sample/problems.md`, "\n## 2026-10-02T12:00:00Z\n\nA new problem.\n");
   await w.clock.advance(2000);
   await ui.redraw();
-  expect(rows(await ui.drawn())[chrome(DOCK_200)]).toBe("other · 1 entry");
-  expect(rows(await ui.drawn()).slice(chrome(DOCK_200) + 2)).toEqual([
-    `● Learnings · 1 entry  ${formatWhen(Date.UTC(2026, 9, 1, 10, 0, 0))}`,
-    "○ Issues · nothing recorded yet",
-    "○ Decisions · nothing recorded yet",
-    "○ Problems · nothing recorded yet",
+  expect(await header(ui, DOCK_200)).toBe("other · 1 note");
+  expect((await body(ui, DOCK_200)).slice(2, 6)).toEqual([
+    sectionRow("● Learnings  1 note", Date.UTC(2026, 9, 1, 10, 0, 0), widthOf(DOCK_200)),
+    "○ Issues     nothing yet",
+    "○ Decisions  nothing yet",
+    "○ Problems   nothing yet",
   ]);
   await ui.press({ key: "notepad-section-learnings" });
   expect(await ui.find({ type: "Text", text: "The other plan's ledger note." })).toBeDefined();
@@ -398,20 +507,34 @@ test("l lists the notepads, the newest first, and picking one shows its index un
 
   await ui.press({ key: "l" });
   await ui.press({ key: "notepad-plan-sample" });
-  expect(rows(await ui.drawn())[chrome(DOCK_200)]).toBe("sample · 4 entries · 1 masked");
+  expect(await header(ui, DOCK_200)).toBe("sample · 4 notes · 1 masked");
   await ui.unmount();
 });
 
-test("the empty states: no notepad anywhere, and a notepad with no entry", async ($, on) => {
+test("with no notepad anywhere the tab says what notes are for, and an empty notepad says nothing is written down", async ($, on) => {
   const w = world(on, {});
   const ui = await open($, DOCK_200);
-  const body = async () => rows(await ui.drawn()).slice(chrome(DOCK_200));
-  expect(await body()).toEqual(["No notepad yet; agents add one with notepad_write."]);
+  const [mascot, words] = childrenOf(nodeByKey(await ui.drawn(), "empty") ?? { type: "Box" }).filter(isNode);
+  expect(childrenOf(mascot ?? { type: "Box" }).filter(isNode).map((child) => child.type)).toEqual(["Image"]);
+  expect(childrenOf(words ?? { type: "Box" }).map(textOf)).toEqual([
+    "No notes yet",
+    "While a plan runs, agents write down what they learn, decide and get stuck on. Their notes show here, and the next agent reads them.",
+  ]);
 
   write(w, `${PADS}/sample/learnings.md`, "");
   await w.clock.advance(2000);
   await ui.redraw();
-  expect(await body()).toEqual(["sample · 0 entries", "The notepad for sample is empty."]);
+  expect((await body(ui, DOCK_200)).filter((row) => row !== "")).toEqual(["sample · 0 notes", "Nothing is written down for this plan yet."]);
+  expect(await hotkeys(ui)).toEqual([]);
+
+  write(w, `${PADS}/older/learnings.md`, "\n## 2026-10-01T10:00:00Z\n\nAn older note.\n");
+  // Written again, so `sample` stays the newer of the two.
+  write(w, `${PADS}/sample/learnings.md`, "");
+  touchDir(w, PADS, 5_000);
+  await w.clock.advance(2000);
+  await ui.redraw();
+  expect(await header(ui, DOCK_200)).toBe("sample · 0 notes");
+  expect(await hotkeys(ui)).toEqual(["l"]);
   await ui.unmount();
 });
 
@@ -419,7 +542,7 @@ test("a section that cannot be read says so", async ($, on) => {
   on("fs.read", { path: /problems\.md$/ }, () => ({ deny: "EACCES: permission denied" }));
   world(on, { [`${PADS}/sample/problems.md`]: "\n## 2026-10-02T12:00:00Z\n\nA problem.\n" });
   const ui = await open($, DOCK_200);
-  const [error] = rows(await ui.drawn()).slice(chrome(DOCK_200));
+  const [error] = await body(ui, DOCK_200);
   expect(error).toStartWith("✗ Could not read the notepad: ");
   expect((await ui.find({ type: "Text", text: error ?? "" }))?.props).toEqual({ color: "error" });
   await ui.unmount();
@@ -429,7 +552,7 @@ test("a registry on disk changes nothing: the tab reads no binding", async ($, o
   const registry = `${ROOT}/.omca/state/boulder.json`;
   const w = world(on, { [registry]: "{ not json", ...FILES });
   const ui = await open($, DOCK_200);
-  expect(rows(await ui.drawn())[chrome(DOCK_200)]).toBe("sample · 3 entries · 1 masked");
+  expect(await header(ui, DOCK_200)).toBe("sample · 3 notes · 1 masked");
   expect(w.reads).not.toContain(registry);
   await ui.unmount();
 });
@@ -440,7 +563,7 @@ test("the tab opens on the most recently written notepad, not the first name", a
     [`${PADS}/zeta/learnings.md`]: "\n## 2026-10-02T10:00:00Z\n\nThe newer note.\n",
   });
   const ui = await open($, DOCK_200);
-  expect(rows(await ui.drawn())[chrome(DOCK_200)]).toBe("zeta · 1 entry");
+  expect(await header(ui, DOCK_200)).toBe("zeta · 1 note");
   await ui.unmount();
 });
 
@@ -465,32 +588,32 @@ test("the ranking takes a notepad written since .omca/notepads moved, and a writ
     [`${PADS}/zeta/learnings.md`]: "\n## 2026-10-02T10:00:00Z\n\nThe newer note.\n",
   });
   const ui = await open($, DOCK_200);
-  const header = async () => {
+  const headed = async () => {
     await w.clock.advance(2000);
     await ui.redraw();
-    return rows(await ui.drawn())[chrome(DOCK_200)];
+    return await header(ui, DOCK_200);
   };
-  expect(await header()).toBe("zeta · 1 entry");
+  expect(await headed()).toBe("zeta · 1 note");
 
   for (let count = 0; count < 3; count++) write(w, `${PADS}/fresh/learnings.md`, "\n## 2026-10-02T12:00:00Z\n\nJust written.\n");
-  expect(await header()).toBe("zeta · 1 entry");
+  expect(await headed()).toBe("zeta · 1 note");
 
   touchDir(w, PADS, 5_000);
-  expect(await header()).toBe("fresh · 1 entry");
+  expect(await headed()).toBe("fresh · 1 note");
   await ui.unmount();
 });
 
 test("the shown notepad shows a new entry while .omca/notepads does not move", async ($, on) => {
   const w = world(on, FILES);
   const ui = await open($, DOCK_200);
-  const header = async () => {
+  const headed = async () => {
     await w.clock.advance(2000);
     await ui.redraw();
-    return rows(await ui.drawn())[chrome(DOCK_200)];
+    return await header(ui, DOCK_200);
   };
-  expect(await header()).toBe("sample · 3 entries · 1 masked");
+  expect(await headed()).toBe("sample · 3 notes · 1 masked");
 
   write(w, `${PADS}/sample/problems.md`, "\n## 2026-10-02T12:00:00Z\n\nA new problem.\n");
-  expect(await header()).toBe("sample · 4 entries · 1 masked");
+  expect(await headed()).toBe("sample · 4 notes · 1 masked");
   await ui.unmount();
 });

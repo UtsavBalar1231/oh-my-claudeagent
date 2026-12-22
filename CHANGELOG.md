@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The pane shows what your agents are doing as it happens, and every screen is redrawn. Needs Claude
+Code 2.1.337 or later, one version above the last floor.
+
+### Added
+
+- A live trace for every agent: when it read, edited, ran a command, failed or went quiet, on one time
+  axis for all agents. It shows in the Agents tab, on a task's row while an agent works on it, and in
+  Claude Code's own agent list under the prompt.
+- A card in the conversation when a run finishes: the plan, the checks, the agents, the time and the cost.
+- New 8-bit mascots with a full working animation each, drawn as sharp pictures in terminals that show
+  them, such as kitty and Ghostty.
+- The plan as a bar in the Tasks tab, one segment a task, set apart where tasks had to wait.
+- Each check's history in the Evidence tab, so a flaky check stands out.
+- A preview under the lists of agents, tasks and notes, and `n` and `p` on an agent's page.
+- Advice in the Stats tab: which agents finish without a check, end on a failing one or come back empty.
+- In screen reader mode, words in place of bars and no timed redraws. `NO_COLOR` clears the status line's colors.
+
+### Changed
+
+- One pane with six tabs, each with a live badge. `/tasklist` opens it on the Tasks tab, and Stats and
+  Doctor have digits of their own. Evidence is on `3` and Notes, the former Notepad, on `4`.
+- On a terminal narrower than 110 columns the pane takes the whole window in the fullscreen layout,
+  where it had about six rows before.
+- The row in focus has a bar at its left edge and one calm highlight, readable in light themes.
+
+### Removed
+
+- The Agents tab's hover card and its `d` details switch: the preview shows more, without either.
+
 ## [5.0.0] - 2026-12-23
 
 OMCA now adds to Claude Code without overriding it: your own output style applies, sessions carry less

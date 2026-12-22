@@ -5,8 +5,8 @@ import { ROOT, run, SESSION, type World, world, write } from "./world.ts";
 
 const STATUS = `${ROOT}/.omca/state/session/${SESSION}.json`;
 
-const status = (at: number, exitCode: number) =>
-  JSON.stringify({ session_id: SESSION, last_hook_at: at, verification: { command: "bun test", at, exit_code: exitCode, evidence_logged: false } });
+const status = (at: number, exitCode: number, command = "bun test") =>
+  JSON.stringify({ session_id: SESSION, last_hook_at: at, verification: { command, at, exit_code: exitCode, evidence_logged: false } });
 
 function setup(on: On, files: Record<string, string> = {}): World {
   const w = world(on, files);
@@ -86,4 +86,12 @@ test("a subagent's turn reads no file while the status file keeps its stamp, and
   write(w, STATUS, status(2000, 1));
   await finish($, "quiet-2");
   expect(w.toasts).toEqual(["OMCA: Verification failed: bun test (exit 1)"]);
+});
+
+test("a secret in the failed command is masked in its toast", async ($, on) => {
+  const w = setup(on, { [STATUS]: status(1000, 0) });
+  await start($);
+  write(w, STATUS, status(2000, 1, "API_KEY=sk-live-123456 bun test"));
+  await mainTurn($);
+  expect(w.toasts).toEqual(["OMCA: Verification failed: API_KEY=‹masked› bun test (exit 1)"]);
 });

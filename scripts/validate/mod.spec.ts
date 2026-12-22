@@ -178,6 +178,7 @@ describe("the real tree", () => {
       'on("ui.render", {component:"ToolResult",props:{tool:/^(?:Bash|PowerShell|Monitor|TaskUpdate|Write|Edit)$/}})',
       'on("ui.render", {component:"ToolGroup"})',
       'on("ui.render", {plugin:"oh-my-claudeagent",component:"taskrow"})',
+      'on("ui.render", {component:"AgentRow"})',
       'on("ui.render", {component:"StatusLine"})',
     ]);
   });

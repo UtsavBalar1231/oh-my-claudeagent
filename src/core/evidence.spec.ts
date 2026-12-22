@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   dayLabel,
   type Evidence,
+  historyByType,
   isSlotRecent,
   latestByType,
   MAX_SLOT_AGE_SECONDS,
@@ -144,6 +145,31 @@ test("latestByType says whether each proving type's newest run passed, in ledger
     { type: "lint", isPassing: false },
   ]);
   expect(latestByType([])).toEqual([]);
+});
+
+describe("historyByType", () => {
+  test("holds each check's runs in the order they ran, with the command and time of its newest", () => {
+    const entries = [run({ exitCode: 1, command: "first", at: 1 }), run({ type: "lint", at: 2 }), run({ command: "second", at: 3 }), run({ exitCode: 2, command: "third", at: 4 })];
+    expect(historyByType(entries)).toEqual([
+      { type: "test", runs: [false, true, false], command: "third", at: 4 },
+      { type: "lint", runs: [true], command: "just test", at: 2 },
+    ]);
+  });
+
+  test("puts the checks that fail now first, then the ones run last", () => {
+    const entries = [
+      run({ type: "manual", exitCode: 1, at: 1 }),
+      run({ type: "lint", at: 2 }),
+      run({ type: "test", exitCode: 1, at: 3 }),
+      run({ type: "build", at: 4 }),
+    ];
+    expect(historyByType(entries).map((history) => history.type)).toEqual(["test", "manual", "build", "lint"]);
+  });
+
+  test("leaves the final verification out, whether it passed or not", () => {
+    expect(historyByType([run({ type: "final_verification", exitCode: 1 })])).toEqual([]);
+    expect(historyByType([])).toEqual([]);
+  });
 });
 
 test("nextTypeFilter steps through the types the ledger holds, then back to none", () => {

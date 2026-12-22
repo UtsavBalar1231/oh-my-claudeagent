@@ -20,6 +20,7 @@ import {
   padStart,
   share,
   shortType,
+  sinceText,
   usableColumns,
   wrapText,
 } from "./ui-kit.ts";
@@ -316,6 +317,21 @@ describe("formatDuration", () => {
     [5_430_000, "1h30m"],
   ])("%p ms is %p", (ms, text) => {
     expect(formatDuration(ms)).toBe(text);
+  });
+});
+
+describe("sinceText", () => {
+  test.each([
+    [-5_000, "just now"],
+    [59_999, "just now"],
+    [60_000, "1m ago"],
+    [3_599_999, "59m ago"],
+    [3_600_000, "1h ago"],
+    [86_399_999, "23h ago"],
+    [86_400_000, "1d ago"],
+    [40 * 86_400_000, "40d ago"],
+  ])("%p ms ago is %p", (ms, text) => {
+    expect(sinceText(ms)).toBe(text);
   });
 });
 

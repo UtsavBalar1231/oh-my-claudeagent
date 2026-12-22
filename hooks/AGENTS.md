@@ -17,7 +17,7 @@ event is unregistered on purpose; `docs/references.md` carries the per-event rea
 `dispatch.ts`, which runs that registration's features in a fixed order, each in its own
 try/catch; the `state.set` check on the kept atoms is the one registration with its own body. `host.ts` defines the `Host` closures a feature receives in place of `$`, so a
 feature module takes `host` and never `$`. The features are `bash-guard`, `server-check`,
-`mod-marker`, `agents-tracker`, `agent-rows`, `metrics`, `band`, `pane` with its `tabs/`, `footer`,
+`mod-marker`, `agents-tracker`, `agent-rows`, `agent-live`, `metrics`, `band`, `pane` with its `tabs/`, `footer`,
 `group-rows`, `blocker-rows`, `brief-rows`, `notify`, `report-receipts`, `keyword-paint`, `completion`, `refusal-recovery`, `omca-router`, `task-tools`,
 `task-list`, `task-rows` and `status-line`. `doctor.ts` runs the Doctor page's checks and fixes for `tabs/doctor.ts`; it registers
 no event. `project-root.ts` gives `host.session.root()` the repository top level of the engine's
@@ -26,7 +26,7 @@ root, as the `omca` server names its root, so a launch from a subdirectory reads
 
 The mod's only view of planned work is Claude Code's native task list. State is the task files under
 `<config dir>/tasks/<list id>/`; the mod has no plan file format, parser or registry, and it keeps
-OMCA's task view in one pane. Sessions can share a list, so the band and `task-rows` follow
+OMCA's task view in one tab. Sessions can share a list, so the band and `task-rows` follow
 only the runs in the `runs` atom: the runs whose tasks the conversation's own task calls wrote, which
 `task-list` records after each call. The atom lasts with the transcript, so `--resume` brings it back and
 `/clear` starts without it. The band shows a run line and its Task list button while such a run has open
@@ -58,31 +58,39 @@ its root or, when none is there, under another worktree of the repository. A mar
 session's marker there, and every session's marker at `prompt.submit`, ahead of the server's prompt
 hook, which counts no marker older than the server.
 
-`task-list` is its own pane, `tasklist`, opened by `/tasklist`, apart from the `omca` pane.
-`/tasklist full`, `/omca full` and `/omca full stats` (or `stats full`) open a pane with
-`placement: "full"`: the whole window in the fullscreen layout, and an ordinary inline pane
-elsewhere, where the props say `inline`. A pane's body takes the rows it is given in every
-placement but `inline`, so a full pane needs no code of its own; without the argument no
-`placement` is sent. The list reads into the `tasks` atom at `session.start` and `session.load`,
-after each `TaskCreate` and `TaskUpdate`, at each main `turn.complete`, and from a 2 s timer while
-the pane is open. It keeps finished tasks whose files Claude Code deleted, until the session moves
-to another list. The head names the run, its done count and a progress bar. Rows group as
-Running, Ready, Blocked, Waiting and Done under labeled rules, each with its state mark; the final
-task sits last in its group. A running row's aside is its owner and a waiting row's is its first open
-blocker; a blocked task's reason gets its own row. Done, other runs and run-less tasks fold to one row
-each. Enter or a click opens a task's page, which lists its links, each with its mark, before the
-description; the final task's page shows the newest verdict naming it, read from the ledger as the
-page opens. Blank rows go first and then the counts row when the pane runs short. Closing the pane
-stops the timer and forgets its place without touching the `omca` pane.
+`task-list` reads the list into the `tasks` atom at `session.start` and `session.load`, after each
+`TaskCreate` and `TaskUpdate` and at each main `turn.complete`, and the open pane's tick reads it every
+2 s. It keeps finished tasks whose files Claude Code deleted, until the session moves to another list.
+It also registers `/tasklist`, which opens the `omca` pane on its Tasks tab.
 
-A task row, a page's link and a fold are each one Button whose `Text` children are the row's pieces,
-so a click anywhere on the row presses it; the Evidence tab's entries are drawn the same way. The
-terminal and Desktop draw those children (Desktop's bundled Claude Code 2.1.347), and Desktop gets
-them `mono`, padded as on the terminal to `BUTTON_CHROME_CELLS` short of the pane, since its Button
-pads each side and cuts what runs past with an ellipsis. VS Code and
-mobile draw only a Button's label, so there the label is the Button between the row's text
-(`hasRowButtons` in `ui.ts`). A Button that holds a `Box` (a card) needs Claude Code 2.1.337, above
-the floor, so a row's Button holds Text only and pads with spaces instead of a spacer Box.
+`pane` owns the one `omca` pane: the tab bar with its badges, the seat, the tick and the routing of
+focus and scroll events to the open tab. `seatOf` asks for `placement: "full"` for the `full` argument
+and, in the fullscreen layout, on a terminal under 110 columns, where the engine seats no dock and
+draws fewer inline rows than it reports. A pane's body takes the rows it is given in every placement
+but `inline`. Stats and Doctor read as their tab is shown; the rest is read on the tick.
+
+`rows.ts` holds the one visual language of the tabs: `Section` (a heading with its rule), `pressRow`
+and `pressBlock` (a row or several that press as one), `Keys` (the key row, its status at the right
+edge) and `Page` (a head, a body that scrolls in a region, the keys on the last row). On the terminal a
+pressable row is a card, a Button that holds a `Box` (Claude Code 2.1.337): the engine draws its focus
+as a bar in the card's left column and inverts nothing. Each terminal drawing keeps one column free at
+its left (`GUTTER`) for that bar, and the row sits in it by a negative margin. A card may hold only
+Box, Image, Svg and text, so nothing in one is `Code`. Desktop draws a Button's `Text` children `mono`,
+padded to `BUTTON_CHROME_CELLS` short of the pane, since its Button pads each side and cuts what runs
+past with an ellipsis. VS Code and mobile draw only a Button's label, so there the label is the Button
+between the row's text (`hasRowButtons` in `ui.ts`).
+
+The Tasks tab groups tasks as Now, Ready, Blocked, Later and Done, and its bar (`planBar` in
+`src/core/plan-bar.ts`) puts a task one stage after the latest task it waits for. A running task draws
+the trace of the open agent whose description or brief quotes the task's subject. The Agents tab's
+traces come from `callsOf` in `agents-tracker`, a map in this process: the calls that ended with their
+start and duration, then the ones under way. `trace` in `src/core/trace.ts` gives each cell the
+strongest act that touches it. A drawing reads that map and never a transcript. `view.isSpoken`, from
+`session.info().isScreenReader` read at each drawing, puts words in place of every bar.
+
+`agent-live` answers `ui.render` for `AgentRow`, the rows Claude Code lists running agents in under the
+prompt. The tree stands for all that follows the engine's bullet. It passes on a remote surface and for
+an agent the tracker never saw start.
 
 These features redraw Claude Code's own transcript rows on the terminal, and every other surface
 keeps the engine's rows. None of them reads a file during a drawing, and the row hooks read only
@@ -202,7 +210,9 @@ which on the server also covers the refusal of a subagent's first empty hand-bac
 turn's `turn.start` with the atom at its `turn.complete`, after `task-list` has read the list. A subagent's
 turn appends none. The model never reads a `system` row. Its text is the plain form of the change line and
 its `data` is `{ summary, changes }`, so the transcript file keeps the row and a resumed session draws it
-again. The terminal draws it at `ui.render` for `{ plugin: "oh-my-claudeagent", component: "taskrow" }`,
+again. The turn that completes the run's final task adds `receipt` to that data: the tasks done in each
+stage and, counted from the turn in this process that first started one of its tasks, the checks, agents, time and
+cost. A row with a well-formed `receipt` draws as a card, any other as the change line. The terminal draws it at `ui.render` for `{ plugin: "oh-my-claudeagent", component: "taskrow" }`,
 directly under the turn line, from `data` alone, with no atom read. The draw checks the shape of `data`
 first, since the transcript is editable, and passes on a bad shape. A remote surface and a bad shape keep
 the engine's dim text line.
@@ -261,28 +271,31 @@ rewrites that agent's record as running with the same tokens. A record's `eviden
 from the row's `evidenceLogged`, which `agents-tracker` sets when that agent's own `evidence_log`
 call succeeds on `tool.call`, and a reopened row keeps it.
 
-`mascot-player` animates the mascots of `src/core/mascots.ts`: the 15 by 4 mini that leads each
-relaxed lane on the Agents tab, drawn when the body holds every running lane, a row after each, the
-Finished label and the one-line rows (the latest wave's finished agents keep their lanes and still
-minis while rows remain), and the 16 by 8 mascot in the agent page header. The compact
-lanes and the ASCII tier draw none. `show` records the size each drawing laid out, so a blit
-matches the mounted Raster. On a terminal the pane's tick
-and its open paths call `ensure`, which starts one `$.clock.every(FRAME_MS)` timer while a laid-out
-agent works. Each tick advances a module-level frame counter and awaits a `$.ui.blit` of each shown
-working mascot, and a denied blit is a mascot that is not mounted. The render hooks pass `frame()` to
-`kit.mascot`, so a redraw lands on the frame the blits are at. The timer ends when no shown agent
+`mascot-player` animates the mascots. The art is `src/core/sprites.ts`, ten characters on a 24 by 24
+grid with eight tool poses each, and a terminal gets a frame as an `Image` of PNG bytes that
+`src/core/png.ts` writes at a whole number of screen pixels to a sprite pixel, in a box `spriteBox` fits
+to the cell size the terminal reports. `pictures.ts` blits the first picture after it was drawn: a
+refusal that names the alt means the terminal draws none, and from then on a mascot is the 15 by 4
+`Raster` mini of `src/core/mascots.ts`. The picture previews under tool groups share that answer. The
+ASCII tier and a screen reader draw no mascot.
+
+`show` records the box each drawing laid out, so a blit matches what is mounted. On a terminal the
+pane's tick and its open paths call `ensure`, which starts one `$.clock.every(LOOP_MS)` timer while a
+laid-out agent works. Each tick advances a module-level frame counter and awaits a `$.ui.blit` of each
+shown working mascot, and a denied blit is a mascot that is not mounted. The render hooks pass `frame()`
+to `kit.mascot`, so a redraw lands on the frame the blits are at. The timer ends when no shown agent
 works, the pane closes or the surfaces lose `terminal`; it also stops while the pane is paused, with
 the pane's 1 s tick: `pane.ts` keeps `isIdle` (`session.state` status `idle`; a session that reports
 no state is not idle) and `isBlurred` (the engine's `focus` is `blurred`; `unknown` is not), read at
 `session.start` and when the pane opens and followed by the `session.state` and engine `focus`
 `state.set` hooks. Either one cancels both timers and `start` and `ensure` do not restart them; the
-2 s task-list read and the `turn.complete` refresh keep running, and the pane's `isOpen` flag says
-whether it is open. When both clear on an open pane, one refresh runs at once and then the tick
-starts again, and the mascots with it once a drawing has laid them out. A stop from the timer's own tick redraws the
-pane once, so a blit in flight never outlasts the still frame. It writes no atom and a `ui.render` hook
-never starts it. No timer runs on a remote surface: Desktop draws a still Svg, since it rebuilds
-every site on each state write and would restart an animation, and the other remote surfaces
-animate the Svg by themselves.
+`turn.complete` refresh keeps running, and the pane's `isOpen` flag says whether it is open. When both
+clear on an open pane, one refresh runs at once and then the tick starts again, and the mascots with it
+once a drawing has laid them out. A stop from the timer's own tick redraws the pane once, so a blit in
+flight never outlasts the still frame. It writes no atom and a `ui.render` hook never starts it. No
+timer runs on a remote surface: Desktop draws a still Svg, since it rebuilds every site on each state
+write and would restart an animation, and the other remote surfaces animate one round of the Svg by
+themselves.
 
 The UI kit (`ui.ts`) always sends the typeset props. Its `Text` sends `weight: "semibold"` in
 place of `bold: true`, and on a remote surface `Run` sets `mono` on its container and every span,
@@ -290,9 +303,9 @@ a `Text` outside `Run` that holds a digit sets `tabular`, and the row gaps of th
 tabs and the band's button gap are the named steps `"md"` and `"lg"` in place of cells. The
 terminal keeps its cell gaps. `resolveSession` (`host.ts`) does not read the engine version.
 
-Each pane's `ui.scroll` hook reads that pane's committed layout (`regions.ts`). Each terminal drawing
+The pane's `ui.scroll` hook reads its committed layout (`regions.ts`). Each terminal drawing
 collects its own on `view.layout`: every scroll region and every list that draws its own window,
-with its rect in the tab's rows and columns, the tab rows above the tab, the engine's offset it
+with its rect in the tab's rows and columns, the rows above the tab and the gutter before it, the engine's offset it
 drew at, whether the pane padded the tree, and the rows the tree takes. The drawing commits it in
 one assignment when it finishes, and one that started earlier never replaces a newer commit,
 because the engine raises `ui.render` and `ui.scroll` concurrently and a drawing awaits its tab.

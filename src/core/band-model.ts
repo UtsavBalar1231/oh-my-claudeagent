@@ -60,12 +60,12 @@ function buttonRow(actions: readonly NextAction[], width: number, g: Glyphs): Ba
 }
 
 /** Nothing to draw (undefined) until the first snapshot, and while no section has content. `run` is an open run. */
-export function bandView(band: Band | undefined, actions: readonly NextAction[], columns: number, tier: GlyphTier, run: RunSummary | undefined): BandView | undefined {
+export function bandView(band: Band | undefined, actions: readonly NextAction[], columns: number, tier: GlyphTier, run: RunSummary | undefined, hasBar = true): BandView | undefined {
   if (band === undefined || (band.error === null && actions.length === 0 && run === undefined)) return undefined;
   const room = Math.max(0, columns - MARK_CELLS);
   return {
     status: statusRow(band, room, tier),
-    run: run === undefined ? [] : bandRunLine(run, glyphs(tier), room),
+    run: run === undefined ? [] : bandRunLine(run, glyphs(tier), room, hasBar),
     buttons: buttonRow(actions, usableColumns(columns), glyphs(tier)),
   };
 }
