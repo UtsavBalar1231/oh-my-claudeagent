@@ -130,6 +130,22 @@ describe("workingTreeStamp", () => {
     expect(await workingTreeStamp(dir)).toBe(clean);
   });
 
+  test.each([".claude/", ".claude/worktrees/", ""])("with %p in .gitignore, an existing .claude keeps the stamp, and its worktrees and agent memory leave it alone", async (ignored) => {
+    const dir = repo();
+    writeFileSync(join(dir, ".gitignore"), `ignored.log\n${ignored}\n`);
+    const clean = await workingTreeStamp(dir);
+    expect(clean).toMatch(/^[0-9a-f]{40}$/);
+    mkdirSync(join(dir, ".claude", "agent-memory", "reviewer"), { recursive: true });
+    writeFileSync(join(dir, ".claude", "agent-memory", "reviewer", "MEMORY.md"), "note\n");
+    git(dir, "worktree", "add", "-q", join(dir, ".claude", "worktrees", "agent-a"), "-b", "agent-a");
+    expect(await workingTreeStamp(dir)).toBe(clean);
+    git(dir, "add", "-A", "--", ":/", ":(exclude)[.]claude/worktrees");
+    git(dir, "commit", "-qm", "memory");
+    expect(await workingTreeStamp(dir)).toBe(clean);
+    writeFileSync(join(dir, "a.txt"), "changed\n");
+    expect(await workingTreeStamp(dir)).not.toBe(clean);
+  });
+
   test("a repository with no commits and no files stamps as the empty tree", async () => {
     const dir = scratchDir();
     git(dir, "init", "-q");

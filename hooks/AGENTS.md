@@ -106,16 +106,17 @@ atoms written once per turn or per finished agent, since a row subscribes to eve
   whose `task.id` it holds. The atom lasts with the transcript, so the rows redraw after `--resume`.
   `isExpanded` (ctrl+o) keeps the engine's rows.
 - `group-rows` appends rows under a folded `ToolGroup`, read from its calls' own output: one per
-  verification call (`isVerificationCommand`), and for a Read that returned a PNG a name row and
-  an `Image` of the picture (the first three per group; the rest keep the name row). A name row
+  verification call (`isVerificationCommand`), and for a Read that returned a picture a name row, with
+  an `Image` under it for a PNG (the first three per group; the rest keep the name row). A name row
   with a path is a plain Button whose press opens the file in the default viewer (`xdg-open`
   detached through `sh -c`, `open`, or `explorer.exe`); a file that is gone, or a viewer that
   fails to start, shows a toast. A picture
   whose bytes do not open as a PNG keeps its name row, since one bad `Image` refuses the whole
   tree. The previews share one tree's 2 MiB of picture bytes, the first first, and one that no
   longer fits is passed as its file. After the first picture of each kind it draws, bytes or a file,
-  the feature blits it once: a refusal that names the alt means the terminal shows that kind only as
-  text, and every later preview of that kind is the name row alone. tmux and iTerm2 3.5 and later
+  the feature blits it: a refusal that names the alt means the terminal shows that kind only as
+  text, and every later preview of that kind is the name row alone; any other refusal leaves the
+  next preview to ask again. tmux and iTerm2 3.5 and later
   draw bytes and not a file, and a refusal carrying `fix: "tmux-passthrough"` writes one transcript
   line naming tmux's `allow-passthrough` and `focus-events`. The picture's box follows the cell
   size the terminal reports (`engine.cellPixels`), or a cell twice as tall as it is wide where it
@@ -222,8 +223,9 @@ runs, a change that lists no such entry asks one `mcp.connect` for the name the 
 server under; a connected answer records it and clears the line. `connected` clears a pinned line;
 `failed`, `needs-auth` and `disabled` warn once, with the message from one `mcp.connect`, which never
 dials a failed server; `pending`, or no entry while nothing is pinned, does nothing. Each main
-`turn.start` reads the value through `host.engine.servers` and asks the engine again only when it is
-`undefined`, where the host serves none. It asks from a `$.clock.after` timer and one ask at a time,
+`turn.start` reads the value through `host.engine.servers` and asks the engine again when it is
+`undefined`, where the host serves none, or when it and the pinned line disagree, as after a connect
+the engine refused. It asks from a `$.clock.after` timer and one ask at a time,
 so a server that hangs while it connects holds up no turn. The answer is the session's state, and a
 failed server stays failed until `/mcp` reconnects it.
 
@@ -237,7 +239,7 @@ module-level map, with no state write. The `pages` atom is written only when a p
 denied read keeps the page already stored, or else the stored prompt, and the map's calls or else
 the stored ones. A page holds at most 8 KiB of brief, 120 calls and 4 KiB of reply, and records when it
 was written. The atom keeps the 20 most recently written pages, and the least recently written go
-until its JSON is at most 90,000 characters; a page too large alone drops its oldest calls.
+until its JSON is at most 90,000 characters, the page being read last; a page too large alone drops its oldest calls.
 
 The `agents`, `lanes`, `pages`, `notices` and `runs` atoms last with the transcript (`lasts: "transcript"`
 on every write), so `--resume` brings them back. When an agent spawns or finishes, `agents` and
@@ -245,12 +247,16 @@ on every write), so `--resume` brings them back. When an agent spawns or finishe
 drop the same agent ids from both. A kept value comes back as an engine `state.set` before
 `session.start`; the mod's `state.set` hook on the five keys denies one that lacks its atom's shape
 (`isKeptShape`), so it reads as `undefined`, and passes OMCA's own writes unchecked. No kill switch
-or resolved session guards that check. After a kept `agents` value lands, and at each
-`session.start`, `reconcile` marks `gone` a row whose agent the engine does not list.
+or resolved session guards that check. A rewind brings the value back as it stood at that message,
+so `keepLive` writes back this process's own row, lane and page of each agent the value names. After a kept `agents` value lands, and at each
+`session.start`, `reconcile` marks `gone` a row whose agent the engine does not list, ended at the
+row's `activeAt`, its last step.
 An `agent.spawn` carrying `resume` whose agent already has a row reopens that row and lane instead
 of building new ones: the row goes back to running with no end time and keeps its start, tokens and
 cost, the lane keeps its prompt and call count and clears its tool, output and result, and a
-module-level map holds the row's tokens so the next completion adds its usage to them. `metrics`
+module-level map holds the row's tokens so the next completion adds its usage to them. The engine's
+cost starts over in a new process, at `/resume` and at a branch, but not when the mod reloads, so
+`costOf` adds what the agent had reached before, less the figure the engine still holds, and the page's stored calls go back into the calls map. `metrics`
 rewrites that agent's record as running with the same tokens. A record's `evidence_logged` comes
 from the row's `evidenceLogged`, which `agents-tracker` sets when that agent's own `evidence_log`
 call succeeds on `tool.call`, and a reopened row keeps it.

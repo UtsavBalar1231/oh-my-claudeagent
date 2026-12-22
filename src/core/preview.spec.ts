@@ -35,11 +35,15 @@ describe("imagePreview", () => {
 
   test("no preview for text, another format, a running or failed call, another tool, or no size", () => {
     expect(imagePreview(read({ type: "text", file: { content: "hi" } }))).toBeNull();
-    expect(imagePreview(read({ type: "image", file: { base64: "x", type: "image/jpeg", dimensions: { originalWidth: 1, originalHeight: 1 } } }))).toBeNull();
     expect(imagePreview(read(png({ originalWidth: 1, originalHeight: 1 }), { isRunning: true }))).toBeNull();
     expect(imagePreview(read("Error: no such file", { isErrored: true }))).toBeNull();
     expect(imagePreview({ ...read(png({ originalWidth: 1, originalHeight: 1 })), tool: "Edit" })).toBeNull();
     expect(imagePreview(read(png({})))).toBeNull();
+  });
+
+  test("a PNG that Read returned as a JPEG keeps its name and size, with no bytes to draw", () => {
+    const jpeg = { type: "image", file: { base64: "/9j/4AAQSkZJRgABAQ", type: "image/jpeg", dimensions: { originalWidth: 1600, originalHeight: 1000 } } };
+    expect(imagePreview(read(jpeg))).toEqual({ path: "docs/shots/band.png", base64: "", width: 1600, height: 1000 });
   });
 });
 

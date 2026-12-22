@@ -4,9 +4,9 @@ import { join, resolve } from "node:path";
 
 // The stamp runs on every evidence_log, so a repository that hashes slowly costs a bounded wait and no stamp.
 export const gitLimit = { ms: 3000 };
-// Claude Code keeps subagent worktrees here, and a repository that tracks .claude/ would read one as a change.
-// A wildcard in the first component avoids git add rejecting an explicitly ignored state directory.
-const NOT_THE_PROJECT = [".claude/worktrees", "[.]omca/state/**", "[.]omca/evidence/**"].map((path) => ":(top,exclude)" + path);
+// Claude Code keeps subagent worktrees and agent memory in .claude/, and a repository that tracks it would read them as a change.
+// A wildcard in the first component avoids git add rejecting an explicitly ignored directory.
+const NOT_THE_PROJECT = ["[.]claude/worktrees/**", "[.]claude/agent-memory/**", "[.]omca/state/**", "[.]omca/evidence/**"];
 
 async function git(cwd: string, args: readonly string[], env: Record<string, string> = {}): Promise<string | null> {
   const proc = Bun.spawn(["git", ...args], {
@@ -45,7 +45,10 @@ async function stampWith(root: string, scratch: string): Promise<string | null> 
   // git-lfs keeps a copy of every version it cleans, and one the timeout kills leaves its partial
   // file. write-tree needs this too, because writing an index cleans a racily clean entry again.
   const lfs = ["-c", `lfs.storage=${join(scratch, "lfs")}`];
-  if ((await git(root, [...lfs, "add", "-A", "--", ":/", ...NOT_THE_PROJECT], env)) === null) return null;
+  if ((await git(root, [...lfs, "add", "-A", "--", ":/", ...NOT_THE_PROJECT.map((path) => `:(top,exclude)${path}`)], env)) === null) return null;
+  // The copied index still holds what a commit or an earlier git add put there.
+  const dropped = ["rm", "-r", "-q", "-f", "--cached", "--ignore-unmatch", "--", ...NOT_THE_PROJECT.map((path) => `:(top)${path}`)];
+  if ((await git(root, [...lfs, ...dropped], env)) === null) return null;
   return git(root, [...lfs, "write-tree"], env);
 }
 
