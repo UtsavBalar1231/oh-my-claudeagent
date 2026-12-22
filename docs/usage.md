@@ -84,7 +84,7 @@ The adapter supports OpenCode 2.4.5 or later in the 2.x release line. Add the pa
 {
   "plugins": [
     {
-      "package": "oh-my-claudeagent@git+https://github.com/UtsavBalar1231/oh-my-claudeagent.git#semver:^4.5.0",
+      "package": "oh-my-claudeagent@git+https://github.com/UtsavBalar1231/oh-my-claudeagent.git#semver:^5.0.0",
       "options": {
         "models": {
           "opus": "openai/gpt-6.1-sol",
@@ -97,7 +97,7 @@ The adapter supports OpenCode 2.4.5 or later in the 2.x release line. Add the pa
 }
 ```
 
-OpenCode checks the `#semver:^4.5.0` ref at startup and every 24 hours and installs a newer
+OpenCode checks the `#semver:^5.0.0` ref at startup and every 24 hours and installs a newer
 match within the range. The plugin refuses to load on OpenCode older than 2.4.5, so an
 auto-updating install on an older OpenCode keeps the version it had. Under a `plugin.use` policy,
 OpenCode 2.5.0 and later need an allow rule for the exact Git source above: a wildcard no longer
