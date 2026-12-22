@@ -10,12 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Cheaper search and architecture:** `explorer` runs Haiku at medium effort instead of Sonnet at high,
-  and `architect` runs Opus at medium instead of Fable at `xhigh`. In test runs Haiku found the same
-  files for about a twentieth of the price, and Opus matched Fable on a design question at a fifth
-  of it. `categories_list` sends code search and stuck debugging to the same models. On OpenCode, `models.haiku` sets the search model, and `models.sonnet` stands in when it is unset.
+  and `architect` runs Opus at high instead of Fable at `xhigh`. In test runs Haiku found the same
+  files for about a twentieth of the price, and in a hard code review Opus found more of the real defects than
+  Fable for under a quarter of it. `categories_list` sends code search and stuck debugging to the same models. On OpenCode, `models.haiku` sets the search model, and `models.sonnet` stands in when it is unset.
   No agent uses `models.fable` anymore. To keep the architect on that model, set
   `agents.omca-architect.model`.
-  An `availableModels` allowlist needs `haiku` for `explorer` to run.
+  Add `haiku` to an `availableModels` allowlist: without it, `explorer` usually runs on the
+  session's own model, which costs more.
 - **Shorter session guidance:** the text OMCA adds to each session drops the command table, the agent
   catalog and the workflow steps, which Claude Code's own lists and the skills already carry. In 40
   test sessions Claude picked the same agents and commands with it.
@@ -29,8 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - **Forced output style:** OMCA no longer replaces your `outputStyle`. To keep the OMCA style, choose
-  **OMCA Default** in `/config`. The rule about denied permissions now comes with the session guidance,
-  so it applies under every style. The `disableForceOrchestrationStyle` option is gone.
+  **OMCA Default** in `/config`. The rule about denied permissions now comes with the MCP server's
+  instructions, so it applies under every style. The `disableForceOrchestrationStyle` option is gone.
 - **README injection:** reading a file no longer adds the `README.md` of its directories to the
   conversation. Their `AGENTS.md` files still are.
 - **Advisor guidance:** Claude Code deprecates its advisor tool and turns it off from January 5,
@@ -46,10 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after three unrelated failures, and agents working side by side no longer share one count. Advice about OMCA's MCP server no longer follows other servers' errors.
   The note that a check was not logged appears only while a run is open.
 - **Slow git at the final task:** when git takes too long to read the working tree, the run's final task
-  completes with a message that the code could not be checked against the verdict. Before, it was
+  completes, and the session shows that the code could not be checked against the verdict. Before, it was
   refused as if no verdict existed, or, when git was slow while the verdict was logged, completed with
   no message. Code that changed after the verdict still holds the task. Claude Code, OpenCode and Codex
-  behave the same way.
+  behave the same way. On Codex, a check that git could read only before or only after keeps that reading.
 
 ## [4.10.2] - 2026-12-21
 

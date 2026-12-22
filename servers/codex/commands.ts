@@ -91,7 +91,9 @@ export async function command(o: Owner, [action, arg, ...rest]: string[]): Promi
       entry.code = code;
       entry.elapsedMs = elapsedMs;
       const isCurrent = code !== "unavailable" && latest.revision === run.revision + 1;
-      entry.tree = isCurrent && typeof before === "string" && before === after ? before : "";
+      // One reading still shows an edit made after it when git was too slow for the other.
+      const [first, second] = before === UNFINISHED ? [after, after] : after === UNFINISHED ? [before, before] : [before, after];
+      entry.tree = isCurrent && typeof first === "string" && first === second ? first : "";
       if (isCurrent && (before === UNFINISHED || after === UNFINISHED)) entry.treeUnfinished = true;
       latest.revision++;
     });

@@ -518,6 +518,11 @@ describe("tool declaration contract", () => {
     expect(instructions).toContain(`select:${TOOL_PREFIX}ast_search`);
   });
 
+  test("the instructions carry the rule for a refused call, which no hook has to deliver", async () => {
+    const { instructions } = (await startServer().request("initialize", { protocolVersion: "2025-11-25" })).result as { instructions: string };
+    expect(instructions).toContain("When a permission check denies a call or the user declines it, that decides the outcome the call was after. Do not get there through another tool, command, path, host or child agent.");
+  });
+
   test("the server instructions fit the client cap and name every tool the model is meant to call", async () => {
     const result = (await startServer().request("initialize", { protocolVersion: "2025-11-25" })).result as { instructions: string };
     expect(result.instructions.length).toBeLessThanOrEqual(CLIENT_TEXT_CAP_CHARS);

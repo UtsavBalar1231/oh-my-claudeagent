@@ -110,11 +110,10 @@ to `cli.json`.
 `options.models` maps OMCA's `opus`, `sonnet` and `haiku` tiers to OpenCode model ids, in
 `provider/model` form with an optional `#variant`. Without it, every `omca-*` subagent runs on
 the parent session's model. A model named without a `#variant` runs each agent at the effort its
-definition declares, used as the variant: `medium` for `omca-architect`, `omca-build-fixer`,
-`omca-explorer` and `omca-viewer`, `high` for the rest. Without a `haiku` model, `omca-explorer`
-uses the `sonnet` one. A `#variant` sets one effort for the
-whole tier. To override one agent, set `agents.omca-<name>.model` in your own
-config. The `ast_*` tools need ast-grep on `PATH`.
+definition declares, used as the variant: `medium` for `omca-build-fixer`, `omca-explorer` and
+`omca-viewer`, `high` for the rest. Without a `haiku` model, `omca-explorer` uses the `sonnet`
+one. A `#variant` sets one effort for the whole tier. To override one agent, set
+`agents.omca-<name>.model` in your own config. The `ast_*` tools need ast-grep on `PATH`.
 
 Choose `omca` from the primary-agent selector for coordination. Build and Plan
 remain available. Specialists run as child sessions: `omca-explorer`,
@@ -678,9 +677,8 @@ them; `o` shows their OK rows and hides them again, and each run folds them. Pre
 checks again. When the status
 line has no `refreshInterval`, press `i` to add `refreshInterval: 5`; the doctor shows the diff it
 wrote and keeps a backup. A check with a known remedy offers a key that fills the prompt with it,
-without sending: `m` for `/mcp`, `y` for `/config`, `g` on the main
-agent row and `s` on the status line row for `/oh-my-claudeagent:omca-setup`, and `p` for
-`/plugin`.
+without sending: `m` for `/mcp`, `g` on the main agent row and `s` on the status line row for
+`/oh-my-claudeagent:omca-setup`, and `p` for `/plugin`.
 
 ## The status line
 

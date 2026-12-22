@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { readFileSync } from "node:fs";
 import { markServerStart } from "./hooks/status-file.ts";
+import { MAIN_REFUSAL_RULE } from "../src/core/refusal.ts";
 import { OMCA_TOOLS } from "./hooks/subagent-context.ts";
 import { ensureStateDir, projectRoot } from "./io.ts";
 import { isRecord } from "../src/core/tool-input.ts";
@@ -46,6 +47,9 @@ const INSTRUCTIONS = [
   "- A file outside the project root: `file_read`. An earlier session: `session_search`.",
   "- Choosing a delegation target: `agents_list`, `categories_list`. The plugin looks broken: `health_check`.",
   "",
+  // Here and not in the first-prompt guidance: the client sends these with every request, so a rewind,
+  // a blocked first prompt or disabled hooks cannot remove the rule.
+  MAIN_REFUSAL_RULE,
 ].join("\n");
 
 

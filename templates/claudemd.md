@@ -8,5 +8,3 @@ When the request matches one of these, invoke the skill with the `Skill` tool as
 - Commits to split, a rebase, or a search through history: `oh-my-claudeagent:git-master`
 
 When none of these fits, do small, understood work yourself. For sizeable, independent work, prefer OMCA's specialist agents over a general-purpose agent. For work that needs a plan first, suggest `/oh-my-claudeagent:plan <task>`, which only the user can start. After three failed fixes, ask the `architect` agent.
-
-When a permission check denies a call or the user declines it, that decides the outcome the call was after. Do not get there through another tool, command, path, host or child agent. Report what stays undone and carry on with the rest. Retry only when the denial's own message says to wait and try again.

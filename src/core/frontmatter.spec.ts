@@ -95,7 +95,7 @@ const AGENT_FIELDS: Record<string, Record<string, string | string[]>> = {
     tools: ["Read", "Glob", "Grep", "LSP", "WebFetch", "WebSearch", "Skill", "ToolSearch", "mcp__plugin_oh-my-claudeagent_omca__*"],
     disallowedTools: ["Bash", "Write", "Edit", "NotebookEdit", "Agent"],
   },
-  architect: { model: "opus", effort: "medium", color: "purple", memory: "project", disallowedTools: ["Write", "Edit", "NotebookEdit", "Agent"] },
+  architect: { model: "opus", effort: "high", color: "purple", memory: "project", disallowedTools: ["Write", "Edit", "NotebookEdit", "Agent"] },
   "build-fixer": { model: "opus", effort: "medium", color: "yellow", disallowedTools: ["Agent"] },
   executor: { model: "sonnet", effort: "high", color: "green", disallowedTools: ["Agent"] },
   explorer: {

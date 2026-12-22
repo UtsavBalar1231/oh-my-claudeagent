@@ -2,7 +2,7 @@
 name: architect
 description: Read-only strategic advisor for architecture decisions, debugging hard problems, and code reviews. Use after 3 failed fix attempts, for multi-system tradeoffs, unfamiliar patterns, or when completing significant work that needs verification.
 model: opus
-effort: medium
+effort: high
 color: purple
 disallowedTools:
   - Write

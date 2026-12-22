@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { withSlowGit } from "../../tests/fixtures/slow-git.ts";
@@ -159,9 +159,12 @@ describe("a run's final task", () => {
   });
 
   describe("against the working tree its verdict covers", () => {
-    const UNCHECKED: Output = {
-      systemMessage: "Task #3 can complete. The current code could not be checked against the code that passed, because git did not finish reading the working tree.",
-    };
+    const MESSAGE = "Task #3 completed. The current code could not be checked against the code that passed, because git did not finish reading the working tree.";
+    const UNCHECKED: Output = { systemMessage: MESSAGE, hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: MESSAGE } };
+
+    // The client drops a message from a TaskCompleted hook, so it has to come with the TaskUpdate result.
+    const updated = (root: string, sessionId: string, taskId = "3", { status = "completed", success = true } = {}) =>
+      dispatch({ event: "PostToolUse", session_id: sessionId, tool_name: "TaskUpdate", tool_input: { taskId, status }, tool_response: { success } }, root, NOW);
 
     async function verified(): Promise<{ root: string; sessionId: string }> {
       const listing = listed();
@@ -186,13 +189,45 @@ describe("a run's final task", () => {
 
     test("a git too slow at completion closes it and says the code was not checked", async () => {
       const { root, sessionId } = await verified();
-      expect(await withSlowGit(() => closing(root, sessionId))).toEqual(UNCHECKED);
+      expect(await withSlowGit(() => closing(root, sessionId))).toEqual({});
+      expect(await updated(root, sessionId, "2")).toEqual({});
+      expect(await updated(root, sessionId)).toEqual(UNCHECKED);
+      expect(await updated(root, sessionId)).toEqual({});
     });
 
     test("a verdict git was too slow to stamp closes it and says the code was not checked", async () => {
       const { root, sessionId } = await verified();
       withEntries(root, verdict(sessionId, { tree_unfinished: true }));
-      expect(await closing(root, sessionId)).toEqual(UNCHECKED);
+      expect(await closing(root, sessionId)).toEqual({});
+      expect(await updated(root, sessionId)).toEqual(UNCHECKED);
+    });
+
+    test("a completion that did not go through leaves no message for a later one git could check", async () => {
+      const { root, sessionId } = await verified();
+      await withSlowGit(() => closing(root, sessionId));
+      expect(await closing(root, sessionId)).toEqual({});
+      expect(await updated(root, sessionId)).toEqual({});
+    });
+
+    test.each([
+      ["another hook refused", { success: false }],
+      ["a different update follows", { status: "in_progress" }],
+    ])("a completion that %s is not reported, then or later", async (_, outcome) => {
+      const { root, sessionId } = await verified();
+      await withSlowGit(() => closing(root, sessionId));
+      expect(await updated(root, sessionId, "3", outcome)).toEqual({});
+      expect(await updated(root, sessionId)).toEqual({});
+    });
+
+    test("two final tasks closed in one reply are each reported", async () => {
+      const { root, sessionId } = await verified();
+      const at = join(config, "tasks", sessionId);
+      writeFileSync(join(at, "4.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(at, "3.json"), "utf8")), id: "4" }));
+      withEntries(root, verdict(sessionId, { tree_unfinished: true }), verdict(sessionId, { task_id: "4", tree_unfinished: true }));
+      await closing(root, sessionId);
+      await closing(root, sessionId, "4");
+      expect(await updated(root, sessionId)).toEqual(UNCHECKED);
+      expect((await updated(root, sessionId, "4")).systemMessage).toStartWith("Task #4 completed.");
     });
 
     test("an older verdict with neither field closes it silently", async () => {

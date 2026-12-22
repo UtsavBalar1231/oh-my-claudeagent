@@ -346,3 +346,24 @@ test("a git too slow to stamp leaves a passing check usable and says the code wa
   await expect(run("finish", "changed")).rejects.toThrow("passing check");
   expect(await withSlowGit(() => run("finish", "reviewed"))).toContain(unchecked);
 });
+
+test.each(["before", "after"])("a git too slow only %s the check still refuses code edited later", async (when) => {
+  const file = join(o.root, "fixture.test.ts");
+  const flag = join(tmpdir(), `omca-slow-${crypto.randomUUID()}`);
+  const flip = when === "before" ? `rmSync(${JSON.stringify(flag)});` : `writeFileSync(${JSON.stringify(flag)}, "");`;
+  writeFileSync(file, `import { rmSync, writeFileSync } from "node:fs";\n${flip}\n${passingTest}`);
+  if (when === "before") writeFileSync(flag, "");
+  try {
+    await run("start", "one slow reading", "one");
+    await run("block", "1", "missing input");
+    await withSlowGit(() => run("check", "bun"), "add", flag);
+    expect(current()?.checks.at(-1)).toMatchObject({ code: 0, tree: expect.stringMatching(/^[0-9a-f]{40}$/), treeUnfinished: true });
+    expect(await run("status")).toMatchObject({ evidence: "unchecked, because git did not finish" });
+    writeFileSync(file, `${passingTest}\n`);
+    await expect(run("finish", "changed")).rejects.toThrow("passing check");
+    writeFileSync(file, `import { rmSync, writeFileSync } from "node:fs";\n${flip}\n${passingTest}`);
+    expect(await run("finish", "reviewed")).toContain("could not be checked against the code that passed");
+  } finally {
+    rmSync(flag, { force: true });
+  }
+});

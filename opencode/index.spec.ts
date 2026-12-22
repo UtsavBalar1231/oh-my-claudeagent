@@ -234,7 +234,7 @@ test("an effort the model does not offer leaves the request on the model's defau
   const fake = fakeContext({ models: { opus: "stub/defaults", sonnet: "stub/noreason" } })
   await plugin.setup(fake.ctx)
   fake.list([variants("stub", "defaults", ["low", "high"]), variants("stub", "noreason", [])])
-  expect(await resolved(fake, "omca-architect", { providerID: "stub", id: "defaults", variant: "default" })).toEqual({ providerID: "stub", id: "defaults", variant: "default" })
+  expect(await resolved(fake, "omca-build-fixer", { providerID: "stub", id: "defaults", variant: "default" })).toEqual({ providerID: "stub", id: "defaults", variant: "default" })
   expect(await resolved(fake, "omca-explorer", { providerID: "stub", id: "noreason" })).toEqual({ providerID: "stub", id: "noreason" })
 })
 

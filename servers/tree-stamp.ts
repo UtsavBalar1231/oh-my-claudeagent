@@ -100,11 +100,13 @@ export const UNCHECKED_TREE = "The current code could not be checked against the
 /**
  * Whether the code is still what a passing entry covered. An entry logged with no stamp to make has
  * nothing to compare, so it matches; one whose stamp is unfinished, then or now, cannot be compared.
+ * An entry with a stamp and `treeUnfinished` was read once around its check, so an equal tree does not
+ * prove what the check ran on.
  */
 export async function compareTree(root: string, passed: Pick<Evidence, "tree" | "treeUnfinished">): Promise<"matches" | "changed" | "unfinished"> {
-  if (passed.treeUnfinished) return "unfinished";
-  if (passed.tree === "") return "matches";
+  if (passed.tree === "") return passed.treeUnfinished ? "unfinished" : "matches";
   const now = await workingTreeStamp(root);
   if (now === UNFINISHED) return "unfinished";
-  return now === passed.tree ? "matches" : "changed";
+  if (now !== passed.tree) return "changed";
+  return passed.treeUnfinished ? "unfinished" : "matches";
 }
