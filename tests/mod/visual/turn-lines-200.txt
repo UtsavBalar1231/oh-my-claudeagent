@@ -42,7 +42,7 @@
 
 ● ok
 
-✻ Worked for 4s · done HH:MM · NN.Nk in N out · $X.XX
+✻ Worked for 2s · done HH:MM · NN.Nk in N out · $X.XX
                                                                                                                                                                                     ◐ medium · /effort
 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── oh-my-claudeagent:orchestrator ─
 ❯ 

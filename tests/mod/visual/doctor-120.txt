@@ -1,5 +1,5 @@
                                                                   │                                                   ✕
- ▐▛███▛█   Claude Code v2.1.354                                   │1: Agents  2: Evidence  3: Notepad  Doctor
+ ▐▛███▛█   Claude Code v2.1.355                                   │1: Agents  2: Evidence  3: Notepad  Doctor
 ▝▜██████▀  Opus 5.6 · API Usage Billing                           │──────────────────────────────────────────────────
  ▝▝   ▝▝   @oh-my-claudeagent:orchestrator · ~/…/cwd              │r: Run again    3 warn   11 ok  checked HH:MM
                                                                   │  WARN  omca server

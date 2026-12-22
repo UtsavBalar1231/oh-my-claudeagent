@@ -1,5 +1,5 @@
 
- ▐▛███▛█   Claude Code v2.1.354
+ ▐▛███▛█   Claude Code v2.1.355
 ▝▜██████▀  Sonnet 5.6 with high effort · API Usage Billing
  ▝▝   ▝▝   @oh-my-claudeagent:orchestrator · ~/…/cwd
 
@@ -31,10 +31,10 @@
 │ ↓ more · wheel to scroll                                                     │
 │ b: Back  c: Copy brief  r: Reload  v: Back to main                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
+                                                            ◐ medium · /effort
 ─────────────────────────────────────────────────────── Map the router callers ─
 ❯ Message @oh-my-claudeagent:e……
 ────────────────────────────────────────────────────────────────────────────────
-  ⏸ manual mode on · /tasks to see subagents
+  ⏸ manual mode on · /tasks to see subagents · ← for agents
 
   ◯ main
