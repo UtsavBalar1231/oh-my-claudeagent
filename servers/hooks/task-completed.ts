@@ -5,7 +5,7 @@ import { noPassingVerdictReason } from "../../src/core/refusals.ts";
 import { field, inputText } from "../../src/core/tool-input.ts";
 import { INVALID_LEDGER_REASON } from "../../src/core/verification.ts";
 import { compareTree, UNCHECKED_TREE } from "../tree-stamp.ts";
-import { readOrNull } from "../io.ts";
+import { readOrNull, runCheckout } from "../io.ts";
 import type { Context, Handler, Output, Payload } from "./registry.ts";
 import { ledgerPath, readTaskList, taskIdOf } from "./status-file.ts";
 
@@ -25,7 +25,9 @@ async function finalTaskBlock({ task_id: taskId, session_id: sessionId }: Payloa
   const ledger = readLedger(text ?? "{}");
   if (ledger.kind === "refused") return { decision: "block", reason: INVALID_LEDGER_REASON };
   const verdict = passingVerdict(ledger.entries, { list: list.id, run: task.run, id: taskId });
-  const tree = verdict === undefined ? "changed" : await compareTree(root, verdict);
+  const checkout = runCheckout(root, task.worktree);
+  if (checkout === undefined) return { decision: "block", reason: `Git does not list the run's worktree ${task.worktree} for this repository, so the code its verdict covered cannot be checked. If it was removed, set metadata.worktree of task #${taskId} to null, verify the code in this checkout, and log a new final_verification.` };
+  const tree = verdict === undefined ? "changed" : await compareTree(checkout, verdict);
   if (tree === "matches") return undefined;
   if (tree === "unfinished") {
     if (session !== undefined) (session.uncheckedTasks ??= new Set()).add(taskId);

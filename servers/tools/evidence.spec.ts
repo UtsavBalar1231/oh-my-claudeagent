@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { withSlowGit } from "../../tests/fixtures/slow-git.ts";
+import { dispatch } from "../hooks/registry.ts";
 import { appendEvidence, COMMAND_MAX_CHARS, type EvidenceEntry, KEEP_ENTRIES, rotateLedger, SNIPPET_MAX_CHARS, tools, VERIFIED_BY_MAX_CHARS } from "./evidence.ts";
 
 const SERVER = join(import.meta.dir, "..", "omca.ts");
@@ -290,6 +291,57 @@ describe("evidence_log", () => {
       await expect(log(root, { evidence_type: "final_verification", task_id: taskId })).rejects.toThrow(`task #${taskId} is not a final task on this session's task list`);
     }
     expect(existsSync(ledgerFile(root))).toBe(false);
+  });
+
+  describe("with a worktree named on the run's final task", () => {
+    const close = (root: string) => dispatch({ event: "TaskCompleted", session_id: "worktree-run", task_id: "7" }, root, Date.now());
+
+    function checkouts(): { root: string; worktree: string } {
+      const root = project();
+      const worktree = join(project(), "wt");
+      for (const args of [["-c", "user.name=a", "-c", "user.email=a@b.invalid", "commit", "-q", "--allow-empty", "-m", "init"], ["worktree", "add", "-q", worktree, "-b", "side"]]) {
+        expect(Bun.spawnSync(["git", ...args], { cwd: root, env: process.env }).exitCode).toBe(0);
+      }
+      return { root, worktree: realpathSync.native(worktree) };
+    }
+
+    test("the verdict covers the worktree: an edit there reopens it and one in the session's checkout does not", async () => {
+      const { root, worktree } = checkouts();
+      onList("7", { run: "docs", final: true, worktree });
+      writeFileSync(join(worktree, "work.txt"), "done\n");
+      await log(root, { evidence_type: "final_verification", task_id: "7" });
+      expect(entries(root)[0].worktree).toBe(worktree);
+      writeFileSync(join(root, "other.txt"), "unrelated\n");
+      await log(root);
+      expect(await close(root)).toEqual({});
+      writeFileSync(join(worktree, "work.txt"), "edited after the verdict\n");
+      expect(await close(root)).toMatchObject({ decision: "block", reason: expect.stringContaining("no passing final verification names it") });
+    });
+
+    test("a path git does not list for the repository is refused, and nothing is written", async () => {
+      const { root } = checkouts();
+      for (const worktree of [project(), join(root, "missing")]) {
+        onList("7", { run: "docs", final: true, worktree });
+        await expect(log(root, { evidence_type: "final_verification", task_id: "7" })).rejects.toThrow("git does not list it for this repository");
+      }
+      expect(existsSync(ledgerFile(root))).toBe(false);
+    });
+
+    test("a worktree removed after the verdict holds the task and says what to do", async () => {
+      const { root, worktree } = checkouts();
+      onList("7", { run: "docs", final: true, worktree });
+      await log(root, { evidence_type: "final_verification", task_id: "7" });
+      rmSync(worktree, { recursive: true });
+      expect(await close(root)).toMatchObject({ decision: "block", reason: expect.stringContaining("set metadata.worktree of task #7 to null") });
+    });
+
+    test("the session's own checkout is no separate worktree", async () => {
+      const { root } = checkouts();
+      onList("7", { run: "docs", final: true, worktree: root });
+      await log(root, { evidence_type: "final_verification", task_id: "7" });
+      expect(entries(root)[0]).not.toHaveProperty("worktree");
+      expect(await close(root)).toEqual({});
+    });
   });
 
   test("another evidence type keeps its task_id and is not stamped", async () => {

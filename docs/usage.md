@@ -254,7 +254,7 @@ list shows none of them for an open run until `/oh-my-claudeagent:start-work` ta
 Run `/oh-my-claudeagent:start-work`. The session reads the run's tasks, hands each open task to
 an executor agent (in parallel where `blockedBy` allows it), records a verification for each,
 and marks the task completed. With several open runs, add the run's name to pick one. Add
-`--worktree <path>` to have every task work in an existing git worktree.
+`--worktree <path>` to have every task work in an existing git worktree. The final verification covers the code in that worktree.
 
 To resume after an interruption, or in a session on the run's list, run `/oh-my-claudeagent:start-work` again.
 It continues from the first open task. `/loop` cannot run `start-work` for you, because only you

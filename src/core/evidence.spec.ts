@@ -260,6 +260,12 @@ describe("treeMovedSince", () => {
     expect(treeMovedSince([stamped("z"), verdict, stamped("a")], verdict)).toBe(false);
   });
 
+  test("a later entry of another checkout says nothing", () => {
+    const verdict = run({ tree: "a", worktree: "/wt" });
+    expect(treeMovedSince([verdict, stamped("b")], verdict)).toBe(false);
+    expect(treeMovedSince([verdict, run({ tree: "b", worktree: "/wt" })], verdict)).toBe(true);
+  });
+
   test("an unstamped later entry says nothing", () => {
     const verdict = stamped("a");
     expect(treeMovedSince([verdict, stamped("")], verdict)).toBe(false);
