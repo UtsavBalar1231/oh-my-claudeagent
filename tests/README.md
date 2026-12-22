@@ -14,6 +14,7 @@ tests/
     statusline/      # recorded payloads and rendered output for the status line
     spec-env.ts      # the environment a spec passes to a process it spawns
     fake-exec.ts     # a fake executable that runs on Windows too
+    slow-git.ts      # a git too slow to read the working tree
     canonical-tmp.ts # bunfig.toml preload: the long form of TEMP on Windows
     plain-output.ts  # bunfig.toml preload: drops FORCE_COLOR
   mod/               # mod tests, run by `claude plugin test .`

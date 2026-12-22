@@ -4,12 +4,12 @@
  ▝▝   ▝▝   @oh-my-claudeagent:orchestrator · ~/…/cwd              │   ▄▄▀▀▀▀▀▀▄▄     explorer        running      Ns
                                                                   │     ▀▀  ▀▀ ▀▄▄▀  Map the router callers
                                                                   │    ▀▀▀▀▀▀▀▀   ▀  ✻ Bash ls plans          3 calls
-❯ Fix the parser with the executor                                │    ▀▀▀▀▀▀▀▀      high · 22.6k · ~$0.05
+❯ Fix the parser with the executor                                │    ▀▀▀▀▀▀▀▀      medium · 22.6k · ~<$0.01
                                                                   │
 ● 3 background agents launched (↓ to manage)                      │    ▄▀▀▀▀▀▀▄ ▀    architect       running      Ns
    ├ oh-my-claudeagent:executor (Fix the heading parser)          │     ▀▀  ▀▀   ▀   Review the ledger design
    ├ oh-my-claudeagent:explorer (Map the router callers)          │    ▀▀▀▀▀▀▀▀      ✻ notepad_list            1 call
-   └ oh-my-claudeagent:architect (Review the ledger design)       │    ▀▀▀▀▀▀▀▀      xhigh · 11.6k · ~$0.09
+   └ oh-my-claudeagent:architect (Review the ledger design)       │    ▀▀▀▀▀▀▀▀      medium · 11.6k · ~$0.05
                                                                   │Finished
 ● Three agents are on it.                                         │    ▄▀ ▀▀ ▀▄ ▄▄▄  executor        done         1s
                                                                   │ ▀   ▀▀   ▀       Fix the heading parser

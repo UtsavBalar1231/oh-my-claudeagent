@@ -22,7 +22,6 @@ const BASE: Inputs = {
   env: {},
   hasTaskTools: true,
   userSettings: null,
-  isStyleForced: true,
   hasOldMemory: false,
 };
 
@@ -87,48 +86,17 @@ describe("main agent", () => {
 });
 
 describe("output style", () => {
-  const OPTED_OUT = { pluginConfigs: { "oh-my-claudeagent@omca": { options: { disableForceOrchestrationStyle: true } } } };
-
-  test("forced by the plugin is ok, whatever outputStyle holds", () => {
-    expect(run({ isStyleForced: true, settings: { ...BASE.settings, outputStyle: "Explanatory" } }, "style")).toEqual({
-      level: "ok",
-      detail: "OMCA Default is forced by the plugin",
-    });
+  test("the user's own style applies, or Claude Code's default when none is set", () => {
+    expect(run({ settings: { ...BASE.settings, outputStyle: "Explanatory" } }, "style")).toEqual({ level: "ok", detail: "Your outputStyle Explanatory applies" });
+    expect(run({ settings: BASE.settings }, "style")?.detail).toBe("Your outputStyle default applies");
   });
 
-  test("an opt-out is ok and names the style that applies instead", () => {
-    expect(run({ isStyleForced: false, settings: { ...OPTED_OUT, outputStyle: "Explanatory" } }, "style")).toEqual({
-      level: "ok",
-      detail: "disableForceOrchestrationStyle is on, so your outputStyle Explanatory applies",
-    });
-    expect(run({ isStyleForced: false, settings: OPTED_OUT }, "style")?.detail).toBe(
-      "disableForceOrchestrationStyle is on, so your outputStyle default applies",
-    );
-  });
-
-  test("not forced and not opted out warns with the active style and the way back", () => {
-    expect(run({ isStyleForced: false, settings: { ...BASE.settings, outputStyle: "Explanatory" } }, "style")).toEqual({
+  test("OMCA Default is selected only by the plugin's full name for it", () => {
+    expect(run({ settings: { outputStyle: "oh-my-claudeagent:OMCA Default" } }, "style")).toEqual({ level: "ok", detail: "OMCA Default is the selected output style" });
+    expect(run({ settings: { outputStyle: "OMCA Default" } }, "style")).toEqual({
       level: "warn",
-      detail:
-        "Explanatory is the active output style and OMCA Default is not forced; update or reinstall the plugin to restore its force-for-plugin line, or choose OMCA Default in /config",
+      detail: 'outputStyle "OMCA Default" selects nothing; pick OMCA Default in /config, which writes "oh-my-claudeagent:OMCA Default"',
       prompt: "/config",
-    });
-    expect(run({ isStyleForced: false, settings: BASE.settings }, "style")?.detail).toStartWith("default is the active output style");
-  });
-
-  test("choosing OMCA Default yourself is ok, under either spelling", () => {
-    for (const outputStyle of ["OMCA Default", "oh-my-claudeagent:OMCA Default"]) {
-      expect(run({ isStyleForced: false, settings: { outputStyle } }, "style")).toEqual({
-        level: "ok",
-        detail: "OMCA Default is the selected output style",
-      });
-    }
-  });
-
-  test("an unreadable style file warns that the answer is unknown", () => {
-    expect(run({ isStyleForced: null, settings: { outputStyle: "Explanatory" } }, "style")).toEqual({
-      level: "warn",
-      detail: "Could not read the plugin's output style file, so whether OMCA Default is forced is unknown; outputStyle is Explanatory",
     });
   });
 });
@@ -216,7 +184,8 @@ test.each<[unknown, Omit<Check, "id" | "label">]>([
   [undefined, { level: "ok", detail: "No maxEffortLevel, so agents run at the effort they declare" }],
   ["max", { level: "ok", detail: "maxEffortLevel max leaves every declared effort in place" }],
   ["xhigh", { level: "ok", detail: "maxEffortLevel xhigh leaves every declared effort in place" }],
-  ["high", { level: "warn", detail: "maxEffortLevel high holds the architect below the xhigh it declares" }],
+  ["high", { level: "ok", detail: "maxEffortLevel high leaves every declared effort in place" }],
+  ["medium", { level: "warn", detail: "maxEffortLevel medium holds the agents that declare high below it" }],
   ["low", { level: "warn", detail: "maxEffortLevel low holds every agent below the effort it declares" }],
   ["turbo", { level: "warn", detail: 'maxEffortLevel "turbo" is not a known level' }],
 ])("maxEffortLevel %p", (maxEffortLevel, expected) => {

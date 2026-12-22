@@ -115,7 +115,7 @@ const CHECKS = [
   " ✓ OK    Effort cap    No maxEffortLevel, so agents run at the effort they declare",
   " ✓ OK    Mod policy    Mods you install may load",
   " ✓ OK    Hooks         Neither disableAllHooks nor allowManagedHooksOnly is set",
-  " ✓ OK    Output style  OMCA Default is forced by the plugin",
+  " ✓ OK    Output style  Your outputStyle default applies",
   " ✓ OK    Main agent    Sessions start as oh-my-claudeagent:orchestrator",
 ];
 const STATUS_ROW = ` ! WARN  Status line   No refreshInterval, so it redraws on events only and goes stale while${PAD}agents run${PAD}i: Add refreshInterval 5`;
@@ -630,42 +630,13 @@ function styleRow(drawn: RenderElement): string | undefined {
     .replace(/\s+/g, " ");
 }
 
-test("the Output style row is ok while the plugin forces its style, and says nothing more", async ($, on) => {
+test("the Output style row names the user's own style", async ($, on) => {
   engine(on, world(on, {}, { outputStyle: "Explanatory" }));
   await $.command.run(run("doctor", 120));
   const ui = await $.ui.mount(pane("terminal", WIDE));
   await ui.press({ key: "o" });
 
-  expect(styleRow(await ui.drawn())).toBe(" ✓ OK Output style OMCA Default is forced by the plugin");
-  await ui.unmount();
-});
-
-test("the Output style row is ok when the user opted out of the forced style, and names what applies", async ($, on) => {
-  const w = world(on, {}, {
-    outputStyle: "Explanatory",
-    pluginConfigs: { "oh-my-claudeagent@omca": { options: { disableForceOrchestrationStyle: true } } },
-  });
-  w.style = w.style?.replace("force-for-plugin: true\n", "");
-  engine(on, w);
-  await $.command.run(run("doctor", 120));
-  const ui = await $.ui.mount(pane("terminal", WIDE));
-  await ui.press({ key: "o" });
-
-  expect(styleRow(await ui.drawn())).toBe(" ✓ OK Output style disableForceOrchestrationStyle is on, so your outputStyle Explanatory applies");
-  await ui.unmount();
-});
-
-test("the Output style row warns with the active style and the way back when the force is gone and nobody opted out", async ($, on) => {
-  const w = world(on, {}, { outputStyle: "Explanatory" });
-  w.style = w.style?.replace("force-for-plugin: true\n", "");
-  engine(on, w);
-  await $.command.run(run("doctor", 120));
-  const ui = await $.ui.mount(pane("terminal", WIDE));
-
-  const row = styleRow(await ui.drawn()) ?? "";
-  expect(row).toStartWith(" ! WARN Output style Explanatory is the active output style and OMCA Default is not forced;");
-  expect(row).toContain("update or reinstall the plugin to restore its force-for-plugin line");
-  expect(row).toContain("or choose OMCA Default in /config");
+  expect(styleRow(await ui.drawn())).toBe(" ✓ OK Output style Your outputStyle Explanatory applies");
   await ui.unmount();
 });
 

@@ -2,6 +2,7 @@ import { breakerNote, bumpErrorCount } from "../../src/core/error-counts.ts";
 import { isHookDisabled } from "../../src/core/kill-switch.ts";
 import { field, text } from "../../src/core/tool-input.ts";
 import type { Handler, Payload } from "./registry.ts";
+import { agentKey } from "./session-state.ts";
 
 type Recovery = { kind: string; error: string; message: (retry: number, breaker: string) => string | undefined };
 type Rule = readonly [RegExp, string];
@@ -51,6 +52,7 @@ const READ_RULES: readonly Rule[] = [
   [/directory|is a directory/i, "Path is a directory, not a file. List it with ls, or search inside it with find or rg --files."],
 ];
 
+const OMCA_TOOL = /^mcp__(?:plugin_oh-my-claudeagent_)?omca__/;
 const MCP_RULES: readonly Rule[] = [
   [/ast.grep.*not found|sg.*not found|No such file.*ast-grep/i, "ast-grep binary not found. Install via: cargo install ast-grep or brew install ast-grep."],
   [/timeout|timed out|deadline exceeded/i, "MCP tool timed out. The codebase may be too large for this operation. Try narrowing the search scope."],
@@ -119,7 +121,7 @@ function read(error: string): Recovery | undefined {
 }
 
 function otherTool(tool: string, error: string): Recovery | undefined {
-  const advice = tool.startsWith("mcp__") ? adviceFor(MCP_RULES, error) : undefined;
+  const advice = OMCA_TOOL.test(tool) ? adviceFor(MCP_RULES, error) : undefined;
   const head = advice !== undefined ? `[MCP ERROR RECOVERY] ${advice}` : MALFORMED_JSON.test(error) ? `[JSON ERROR RECOVERY] ${tool} failed on malformed JSON: ${detail(error)}` : undefined;
   if (head === undefined) return;
   return { kind: "other_error", error, message: (_retry, breaker) => withBreaker(head, breaker) };
@@ -155,7 +157,7 @@ export const handle: Handler = (payload, { session, now }) => {
     additionalContext = found;
   } else {
     const counts = session === undefined ? new Map() : (session.errorCounts ??= new Map());
-    const entry = bumpErrorCount(counts, `${tool}:${found.kind}`, found.error, now);
+    const entry = bumpErrorCount(counts, [tool, found.kind, agentKey(payload.agent_id)].filter(Boolean).join(":"), found.error, now);
     additionalContext = found.message(entry.count, breakerNote(entry));
   }
   return additionalContext === undefined ? undefined : { hookSpecificOutput: { hookEventName: "PostToolUseFailure", additionalContext } };

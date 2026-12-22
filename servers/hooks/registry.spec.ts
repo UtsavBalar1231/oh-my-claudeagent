@@ -32,7 +32,7 @@ describe("registry", () => {
     const names = Object.fromEntries(Object.entries(REGISTRY).map(([event, handlers]) => [event, handlers.map(([name]) => name)]));
     expect(names).toEqual({
       PreToolUse: ["final-task-guard", "comment-gate", "empty-task-response"],
-      PostToolUse: ["verification-recorder", "context-injector", "task-touch"],
+      PostToolUse: ["verification-recorder", "context-injector", "task-touch", "task-completed"],
       PostToolUseFailure: ["failure-recovery", "verification-recorder"],
       UserPromptSubmit: ["mod-notice", "guidance", "keyword-detector"],
       UserPromptExpansion: ["guidance", "slash-mode-detector"],

@@ -260,6 +260,12 @@ describe("treeMovedSince", () => {
     expect(treeMovedSince([stamped("z"), verdict, stamped("a")], verdict)).toBe(false);
   });
 
+  test("a later entry of another checkout says nothing", () => {
+    const verdict = run({ tree: "a", worktree: "/wt" });
+    expect(treeMovedSince([verdict, stamped("b")], verdict)).toBe(false);
+    expect(treeMovedSince([verdict, run({ tree: "b", worktree: "/wt" })], verdict)).toBe(true);
+  });
+
   test("an unstamped later entry says nothing", () => {
     const verdict = stamped("a");
     expect(treeMovedSince([verdict, stamped("")], verdict)).toBe(false);
@@ -268,6 +274,12 @@ describe("treeMovedSince", () => {
   test("an unstamped entry never reads as moved", () => {
     const verdict = stamped("");
     expect(treeMovedSince([verdict, stamped("b")], verdict)).toBe(false);
+  });
+
+  test("after an entry git was too slow to stamp, two different trees mean the code moved", () => {
+    const verdict = run({ tree: "", treeUnfinished: true });
+    expect(treeMovedSince([verdict, stamped("b"), stamped("b")], verdict)).toBe(false);
+    expect(treeMovedSince([verdict, stamped("b"), stamped("c")], verdict)).toBe(true);
   });
 });
 

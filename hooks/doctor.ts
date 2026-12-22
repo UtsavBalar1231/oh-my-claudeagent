@@ -1,6 +1,5 @@
 import { RENAMES } from "../src/core/agent-names.ts";
 import { addRefreshInterval, doctorChecks, type Fix, type HookState, unifiedDiff } from "../src/core/doctor-checks.ts";
-import { parseFrontmatter } from "../src/core/frontmatter.ts";
 import { statusPath } from "../src/core/omca-paths.ts";
 import { joinPath, type Platform, tildePath } from "../src/core/path.ts";
 import { type Host, pluginVersion, reason, sessionOf, type State, update } from "./host.ts";
@@ -67,16 +66,6 @@ async function hookState(host: Host): Promise<HookState> {
   }
 }
 
-async function isStyleForced(host: Host): Promise<boolean | null> {
-  try {
-    const text = await host.fs.read(`${host.plugin.root}/output-styles/omca-default.md`);
-    return parseFrontmatter(text)?.["force-for-plugin"] === "true";
-  } catch (error) {
-    host.log(`omca doctor cannot read the output style: ${reason(error)}`);
-    return null;
-  }
-}
-
 const MEMORY_ROOT = ".claude/agent-memory";
 const AGENT_MEMORY_PREFIX = "oh-my-claudeagent-";
 
@@ -111,7 +100,7 @@ async function questionTimeout(host: Host): Promise<unknown> {
 
 async function check(host: Host): Promise<Doctor["checks"]> {
   const paths = await where(host);
-  const [mod, engine, bun, ast, hook, now, settings, timeout, userSettings, isForced, isOld] = await Promise.all([
+  const [mod, engine, bun, ast, hook, now, settings, timeout, userSettings, isOld] = await Promise.all([
     pluginVersion(host),
     host.session.version(),
     output(host, ["bun", "--version"]),
@@ -121,7 +110,6 @@ async function check(host: Host): Promise<Doctor["checks"]> {
     host.settings.read(),
     questionTimeout(host),
     paths.settings === undefined ? null : readIfPresent(host, paths.settings),
-    isStyleForced(host),
     hasOldMemory(host),
   ]);
   const env = {
@@ -144,7 +132,6 @@ async function check(host: Host): Promise<Doctor["checks"]> {
     options: host.options,
     env,
     userSettings,
-    isStyleForced: isForced,
     hasOldMemory: isOld,
     hasTaskTools: await hasTaskTools(host),
   });

@@ -142,6 +142,17 @@ export function gitWorktreeRoots(dir: string): string[] {
   }
 }
 
+/**
+ * The checkout a run works in: `worktree`, when git lists it for the repository at `root`, `root`
+ * when the run names none, and undefined for a path that is no worktree of this repository.
+ */
+export function runCheckout(root: string, worktree: string | undefined): string | undefined {
+  if (worktree === undefined) return root;
+  if (!existsSync(worktree)) return undefined;
+  const path = realpathSync.native(worktree);
+  return gitWorktreeRoots(root).find((listed) => listed === path);
+}
+
 export const isDirectory = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
 
 export function ensureStateDir(root: string): string {

@@ -69,7 +69,7 @@ To update, run `claude plugin update oh-my-claudeagent@omca`, or open the plugin
 Installed tab of `/plugin` and choose Update now. Then run `/reload-plugins`, or restart Claude
 Code. The status line
 launcher runs the renderer from the most recently updated install, so the status line needs no
-second setup run. If you set `disableForceOrchestrationStyle`, run setup again after each update.
+second setup run.
 
 To remove OMCA, run `/oh-my-claudeagent:omca-setup --uninstall`, then
 `/plugin uninstall oh-my-claudeagent@omca` and `/plugin marketplace remove omca`. Each project
@@ -89,7 +89,7 @@ The adapter supports OpenCode 2.4.5 or later in the 2.x release line. Add the pa
         "models": {
           "opus": "openai/gpt-6.1-sol",
           "sonnet": "openai/gpt-6.1-terra",
-          "fable": "openai/gpt-6-astra"
+          "haiku": "openai/gpt-6-luna"
         }
       }
     }
@@ -107,13 +107,13 @@ For a local checkout, use its `opencode/` directory as the plugin path. Publishe
 packages load their server and `./tui` exports together; do not add a second copy
 to `cli.json`.
 
-`options.models` maps OMCA's `opus`, `sonnet` and `fable` tiers to OpenCode model ids, in
+`options.models` maps OMCA's `opus`, `sonnet` and `haiku` tiers to OpenCode model ids, in
 `provider/model` form with an optional `#variant`. Without it, every `omca-*` subagent runs on
 the parent session's model. A model named without a `#variant` runs each agent at the effort its
-definition declares, used as the variant: `xhigh` for `omca-architect`, `medium` for
-`omca-build-fixer` and `omca-viewer`, `high` for the rest. A `#variant` sets one effort for the
-whole tier. To override one agent, set `agents.omca-<name>.model` in your own
-config. The `ast_*` tools need ast-grep on `PATH`.
+definition declares, used as the variant: `medium` for `omca-build-fixer`, `omca-explorer` and
+`omca-viewer`, `high` for the rest. Without a `haiku` model, `omca-explorer` uses the `sonnet`
+one. A `#variant` sets one effort for the whole tier. To override one agent, set
+`agents.omca-<name>.model` in your own config. The `ast_*` tools need ast-grep on `PATH`.
 
 Choose `omca` from the primary-agent selector for coordination. Build and Plan
 remain available. Specialists run as child sessions: `omca-explorer`,
@@ -254,7 +254,7 @@ list shows none of them for an open run until `/oh-my-claudeagent:start-work` ta
 Run `/oh-my-claudeagent:start-work`. The session reads the run's tasks, hands each open task to
 an executor agent (in parallel where `blockedBy` allows it), records a verification for each,
 and marks the task completed. With several open runs, add the run's name to pick one. Add
-`--worktree <path>` to have every task work in an existing git worktree.
+`--worktree <path>` to have every task work in an existing git worktree. The final verification covers the code in that worktree.
 
 To resume after an interruption, or in a session on the run's list, run `/oh-my-claudeagent:start-work` again.
 It continues from the first open task. `/loop` cannot run `start-work` for you, because only you
@@ -359,7 +359,7 @@ the work happens:
   Claude gave it, and each later message Claude sends it, draws with a `❯` gutter, a dim header and
   the brief's labels (`CONTEXT`, `GOAL`, `1. TASK`) in bold, each part's text drawn as Markdown and
   shown in full. The header names the agent, its model, its effort once it has started working and
-  the brief's size: `explorer · sonnet-5-5 · high · 1,102 chars · 15 lines`. A later message reads
+  the brief's size: `explorer · haiku-5-5 · medium · 1,102 chars · 15 lines`. A later message reads
   `follow-up · <size>`. After a reload or `--resume` the header shows the size alone. `ctrl+o`
   draws the same row, and `OMCA_DISABLED_HOOKS=brief-rows` turns it off.
 - **A turn that changed a run.** Claude Code draws nothing for its task tools, so under the turn
@@ -683,9 +683,8 @@ them; `o` shows their OK rows and hides them again, and each run folds them. Pre
 checks again. When the status
 line has no `refreshInterval`, press `i` to add `refreshInterval: 5`; the doctor shows the diff it
 wrote and keeps a backup. A check with a known remedy offers a key that fills the prompt with it,
-without sending: `m` for `/mcp`, `y` for `/config`, `g` on the main
-agent row and `s` on the status line row for `/oh-my-claudeagent:omca-setup`, and `p` for
-`/plugin`.
+without sending: `m` for `/mcp`, `y` for `/config`, `g` on the main agent row and `s` on the
+status line row for `/oh-my-claudeagent:omca-setup`, and `p` for `/plugin`.
 
 ## The status line
 

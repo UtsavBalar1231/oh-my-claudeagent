@@ -183,6 +183,15 @@ async function fireContext(fake: ReturnType<typeof fakeContext>, agent: string, 
   return event
 }
 
+test("search takes the haiku model, and the sonnet one when no haiku is named", async () => {
+  for (const [models, id] of [[{ sonnet: "stub/mid", haiku: "stub/small" }, "small"], [{ sonnet: "stub/mid" }, "mid"]] as const) {
+    const fake = fakeContext({ models })
+    await plugin.setup(fake.ctx)
+    expect(fake.agents.get("omca-explorer")?.model).toEqual({ providerID: "stub", id })
+    expect(fake.agents.get("omca-executor")?.model).toEqual({ providerID: "stub", id: "mid" })
+  }
+})
+
 test("a valid sonnet model ref sets the agent model, with no variant stamped on it", async () => {
   const fake = fakeContext({ models: { sonnet: "anthropic/claude-sonnet-5-5" } })
   await plugin.setup(fake.ctx)
@@ -211,22 +220,22 @@ async function resolved(fake: ReturnType<typeof fakeContext>, agent: string, mod
 }
 
 test("each agent runs its tier's model at its own declared effort when the model offers that variant", async () => {
-  const fake = fakeContext({ models: { opus: "openai/gpt-6.1-sol", sonnet: "openai/gpt-6.1-terra", fable: "openai/gpt-6-astra" } })
+  const fake = fakeContext({ models: { opus: "openai/gpt-6.1-sol", sonnet: "openai/gpt-6.1-terra", haiku: "openai/gpt-6-luna" } })
   await plugin.setup(fake.ctx)
-  fake.list([variants("openai", "gpt-6.1-sol", ["low", "medium", "high", "xhigh"]), variants("openai", "gpt-6.1-terra", ["low", "medium", "high"]), variants("openai", "gpt-6-astra", ["high", "xhigh"])])
+  fake.list([variants("openai", "gpt-6.1-sol", ["low", "medium", "high", "xhigh"]), variants("openai", "gpt-6.1-terra", ["low", "medium", "high"]), variants("openai", "gpt-6-luna", ["low", "medium"])])
   const effective = async (id: string) => resolved(fake, id, { ...(fake.agents.get(id)?.model as Rec), variant: "default" })
-  expect(await effective("omca-architect")).toEqual({ providerID: "openai", id: "gpt-6-astra", variant: "xhigh" })
+  expect(await effective("omca-explorer")).toEqual({ providerID: "openai", id: "gpt-6-luna", variant: "medium" })
   expect(await effective("omca-build-fixer")).toEqual({ providerID: "openai", id: "gpt-6.1-sol", variant: "medium" })
   expect(await effective("omca-analyzer")).toEqual({ providerID: "openai", id: "gpt-6.1-sol", variant: "high" })
-  expect(await effective("omca-executor")).toEqual({ providerID: "openai", id: "gpt-6.1-terra", variant: "high" })
+  expect(await effective("omca-executor")).toEqual({ providerID: "openai", id: "gpt-6.1-terra", variant: "medium" })
   expect(fake.agents.get("omca")?.model).toEqual({ providerID: "openai", id: "gpt-6.1-sol" })
 })
 
 test("an effort the model does not offer leaves the request on the model's default", async () => {
-  const fake = fakeContext({ models: { fable: "stub/defaults", sonnet: "stub/noreason" } })
+  const fake = fakeContext({ models: { opus: "stub/defaults", sonnet: "stub/noreason" } })
   await plugin.setup(fake.ctx)
-  fake.list([variants("stub", "defaults", ["low", "medium", "high"]), variants("stub", "noreason", [])])
-  expect(await resolved(fake, "omca-architect", { providerID: "stub", id: "defaults", variant: "default" })).toEqual({ providerID: "stub", id: "defaults", variant: "default" })
+  fake.list([variants("stub", "defaults", ["low", "high"]), variants("stub", "noreason", [])])
+  expect(await resolved(fake, "omca-build-fixer", { providerID: "stub", id: "defaults", variant: "default" })).toEqual({ providerID: "stub", id: "defaults", variant: "default" })
   expect(await resolved(fake, "omca-explorer", { providerID: "stub", id: "noreason" })).toEqual({ providerID: "stub", id: "noreason" })
 })
 

@@ -52,7 +52,7 @@ Before the first delegation:
 - Read the run's notepad with `notepad_read(plan_name="<run>")`, loading it if needed: `ToolSearch({query: "select:mcp__plugin_oh-my-claudeagent_omca__notepad_read", max_results: 1})`. `plan_name` always holds the run's name. The `issues` section names the tasks closed as blocked, which `TaskList` prints with their last status.
 - Treat an `[in_progress]` task the notepad does not close as interrupted. Check what the working tree already holds for it, then delegate it again with that state in the prompt.
 
-If `--worktree <path>` is given, validate it with `git rev-parse --show-toplevel` inside the path. When valid, record it with `notepad_write(plan_name="<run>", section="decisions", ...)` and make every delegation prompt target that worktree's paths. When invalid, show the setup command `git worktree add <path> <branch>` and stop. A resumed session reads the path back from `decisions`.
+If `--worktree <path>` is given, run `git rev-parse --show-toplevel` inside the path, and check that `git worktree list --porcelain`, run in this checkout, lists what it printed. When it does, record it with `notepad_write(plan_name="<run>", section="decisions", ...)`, name it on the final task with `TaskUpdate({taskId: "<final task id>", metadata: {"worktree": "<the path git printed>"}})`, so the verdict covers the code in that worktree, and make every delegation prompt target that worktree's paths. When either fails, show the setup command `git worktree add <path> <branch>` and stop: a clone or another repository is no worktree, and the final verification refuses it. Log every entry with `evidence_log` without `working_directory`, since an entry written to the worktree's own ledger does not close the run. A resumed session reads the path back from `decisions`.
 
 Tell the user which run this is and how many of its tasks are complete.
 
@@ -104,14 +104,14 @@ Agent(
 )
 ```
 
-Executor runs on `sonnet` at effort `high`. The `Agent` call's `effort` input is the per-task lever, and it overrides the agent's declared effort for that run. A description with an `Effort:` line goes out with `effort` set to that level. Without one, set `effort` only for a clear mismatch: `low` for a mechanical edit or a lookup, `medium` for a scoped change that follows a named pattern, `xhigh` or `max` only for hard reasoning.
+Executor runs on `sonnet` at effort `medium`. The `Agent` call's `effort` input is the per-task lever, and it overrides the agent's declared effort for that run. A description with an `Effort:` line goes out with `effort` set to that level. Without one, set `effort` only for a clear mismatch: `low` for a mechanical edit or a lookup, `high` for a change with subtle correctness needs, such as parsing, concurrency or data migration, `xhigh` or `max` only for hard reasoning.
 
 A task whose description leaves a design choice open goes out with `model="opus"` on that one call.
 
 ## Results
 
 A subagent's deliverable arrives in the `<result>` block of its `<task-notification>`, or as the Agent tool's return value where the platform ran it in the foreground; those are the only two places a result exists, so never claim a result you have not received in one of them. While an agent is outstanding, carry on with work that does not overlap what it was asked to do.
-Do not read or tail the agent's output file: for a subagent it is the full JSONL transcript rather than a plain result, and reading it will overflow your context. The OMCA Default output style carries the full statement of this, under "Claude Code".
+Do not read or tail the agent's output file: for a subagent it is the full JSONL transcript rather than a plain result, and reading it will overflow your context.
 
 Send a parallel group as several `Agent` calls in one message. The platform refuses a spawn once the session's concurrent subagent limit is reached (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`, at least 20 and named in the refusal, not enforced in ultracode sessions), failing with `Concurrent subagent limit reached`, so split a wider group into back-to-back batches and count the agents still running. Each spawn re-establishes context and each report costs a read, so reach for `explorer` or `researcher` only when a delegation needs a fact a few reads of your own cannot supply.
 

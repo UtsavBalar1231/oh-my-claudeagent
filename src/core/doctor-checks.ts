@@ -37,7 +37,6 @@ export type Inputs = {
   options: { showBand: boolean };
   env: DoctorEnv;
   userSettings: string | null;
-  isStyleForced: boolean | null;
   hasOldMemory: boolean;
   hasTaskTools: boolean;
 };
@@ -169,11 +168,11 @@ function effortCheck(cap: unknown): Check {
   if (cap === undefined) return check("effort", "Effort cap", "ok", "No maxEffortLevel, so agents run at the effort they declare");
   const rank = typeof cap === "string" ? LEVELS.indexOf(cap) : -1;
   if (rank < 0) return check("effort", "Effort cap", "warn", `maxEffortLevel ${JSON.stringify(cap)} is not a known level`);
-  if (rank >= LEVELS.indexOf("xhigh")) {
+  if (rank >= LEVELS.indexOf("high")) {
     return check("effort", "Effort cap", "ok", `maxEffortLevel ${cap} leaves every declared effort in place`);
   }
-  return rank === LEVELS.indexOf("high")
-    ? check("effort", "Effort cap", "warn", "maxEffortLevel high holds the architect below the xhigh it declares")
+  return cap === "medium"
+    ? check("effort", "Effort cap", "warn", "maxEffortLevel medium holds the agents that declare high below it")
     : check("effort", "Effort cap", "warn", `maxEffortLevel ${cap} holds every agent below the effort it declares`);
 }
 
@@ -254,27 +253,16 @@ function hooksCheck(settings: Inputs["settings"]): Check {
   return check("hooks", "Hooks", "ok", "Neither disableAllHooks nor allowManagedHooksOnly is set");
 }
 
-const isOmcaStyle = (style: string) => style.slice(style.indexOf(":") + 1).trim() === "OMCA Default";
+const OMCA_STYLE = "oh-my-claudeagent:OMCA Default";
 
-function outputStyleCheck(settings: Inputs["settings"], isForced: boolean | null): Check {
+function outputStyleCheck(settings: Inputs["settings"]): Check {
   const configured = settings["outputStyle"];
   const active = typeof configured === "string" && configured !== "" ? configured : "default";
-  const options = pluginOptions(settings, "oh-my-claudeagent@omca");
-  if (isForced === true) return check("style", "Output style", "ok", "OMCA Default is forced by the plugin");
-  if (options?.["disableForceOrchestrationStyle"] === true) {
-    return check("style", "Output style", "ok", `disableForceOrchestrationStyle is on, so your outputStyle ${active} applies`);
+  if (active === OMCA_STYLE) return check("style", "Output style", "ok", "OMCA Default is the selected output style");
+  if (active === "OMCA Default") {
+    return check("style", "Output style", "warn", `outputStyle "OMCA Default" selects nothing; pick OMCA Default in /config, which writes "${OMCA_STYLE}"`, { prompt: "/config" });
   }
-  if (isOmcaStyle(active)) return check("style", "Output style", "ok", "OMCA Default is the selected output style");
-  if (isForced === null) {
-    return check("style", "Output style", "warn", `Could not read the plugin's output style file, so whether OMCA Default is forced is unknown; outputStyle is ${active}`);
-  }
-  return check(
-    "style",
-    "Output style",
-    "warn",
-    `${active} is the active output style and OMCA Default is not forced; update or reinstall the plugin to restore its force-for-plugin line, or choose OMCA Default in /config`,
-    { prompt: "/config" },
-  );
+  return check("style", "Output style", "ok", `Your outputStyle ${active} applies`);
 }
 
 const MAIN_AGENT = "oh-my-claudeagent:orchestrator";
@@ -348,7 +336,7 @@ export function doctorChecks(inputs: Inputs): Check[] {
     modsCheck(inputs.settings),
     hooksCheck(inputs.settings),
     ...installsCheck(inputs.settings),
-    outputStyleCheck(inputs.settings, inputs.isStyleForced),
+    outputStyleCheck(inputs.settings),
     mainAgentCheck(inputs.settings),
     ...questionsCheck(inputs.env, inputs.settings, inputs.questionTimeout),
     statusLineCheck(inputs.settings, inputs.userSettings),

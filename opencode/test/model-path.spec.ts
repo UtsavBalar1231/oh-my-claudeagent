@@ -227,7 +227,7 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     const explorer = requests().filter((request) => system(request).includes(EXPLORER))
     verify(explorer.length > 0, "models: no omca-explorer request")
     verify(explorer.every((request) => request.model === "scripted-sonnet"), `models: omca-explorer went to ${explorer.map((request) => request.model).join(",")}`)
-    verify(explorer.every((request) => request.reasoning_effort === "high"), `models: omca-explorer did not run at its declared effort: ${explorer.map((request) => request.reasoning_effort).join(",")}`)
+    verify(explorer.every((request) => request.reasoning_effort === "medium"), `models: omca-explorer did not run at its declared effort: ${explorer.map((request) => request.reasoning_effort).join(",")}`)
     verify(requests().filter((request) => !worker(request)).every((request) => request.reasoning_effort === undefined), "models: a build request carried an OMCA effort")
     verify(requests().filter((request) => !worker(request)).every((request) => request.model === "scripted"), "models: a build request left the default model")
   })

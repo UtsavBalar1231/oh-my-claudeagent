@@ -6,7 +6,7 @@ import { isOpen, type NativeTask, openBlockers, parseTask } from "../src/core/na
 import { LEDGER } from "../src/core/omca-paths.ts";
 import { isRecord } from "../src/core/tool-input.ts";
 import { INVALID_LEDGER_REASON } from "../src/core/verification.ts";
-import { workingTreeStamp } from "../servers/tree-stamp.ts";
+import { compareTree, UNCHECKED_TREE } from "../servers/tree-stamp.ts";
 import { removeFile, withLock, writeFileAtomic } from "../servers/io.ts";
 import { contained, readLocal, readTaskFiles, TASK_FILE_BYTE_LIMIT, TASK_LIMIT, TASKS_DIR } from "./state.ts";
 
@@ -108,22 +108,24 @@ function checkGraph(tasks: readonly NativeTask[]): void {
   for (const task of tasks) visit(task.id);
 }
 
-async function verdictRefusal(root: string, task: NativeTask, change: TaskChange): Promise<string | undefined> {
-  if (!task.isFinal || !holdsFinal()) return undefined;
+async function checkVerdict(root: string, task: NativeTask, change: TaskChange): Promise<{ refusal?: string; notice?: string }> {
+  if (!task.isFinal || !holdsFinal()) return {};
   const blocked = change.metadata?.blocked;
   const givesUp = change.status === "deleted" || (typeof blocked === "string" && blocked !== "");
-  if (!givesUp && change.status !== "completed") return undefined;
+  if (!givesUp && change.status !== "completed") return {};
   const ledger = readLedger(readLocal(root, join(root, LEDGER))?.toString("utf8") ?? "{}");
-  if (ledger.kind === "refused") return INVALID_LEDGER_REASON;
+  if (ledger.kind === "refused") return { refusal: INVALID_LEDGER_REASON };
   const log = `omca_evidence_log(evidence_type="final_verification", command="<what the review covered>", output_snippet="<the verdict>", task_id="${task.id}"`;
   const ref = { list: TASKS_DIR, run: task.run, id: task.id };
   if (change.status === "completed") {
     const verdict = passingVerdict(ledger.entries, ref);
-    if (verdict && (!verdict.tree || verdict.tree === await workingTreeStamp(root))) return undefined;
-    return `Task #${task.id} '${task.subject}' is the final task of run '${task.run}', and no passing final verification names it. Review the run, then record the verdict: ${log}, exit_code=0). If the review finds a gap, fix it and review again.`;
+    const tree = verdict === undefined ? "changed" : await compareTree(root, verdict);
+    if (tree === "matches") return {};
+    if (tree === "unfinished") return { notice: UNCHECKED_TREE };
+    return { refusal: `Task #${task.id} '${task.subject}' is the final task of run '${task.run}', and no passing final verification names it. Review the run, then record the verdict: ${log}, exit_code=0). If the review finds a gap, fix it and review again.` };
   }
-  if (ledger.entries.some((entry) => namesTask(entry, ref))) return undefined;
-  return `Task #${task.id} is the final task of run '${task.run}', and no final verification names it. Record the verdict first: ${log}, exit_code=<0 for COMPLETE, 1 for INCOMPLETE>).`;
+  if (ledger.entries.some((entry) => namesTask(entry, ref))) return {};
+  return { refusal: `Task #${task.id} is the final task of run '${task.run}', and no final verification names it. Record the verdict first: ${log}, exit_code=<0 for COMPLETE, 1 for INCOMPLETE>).` };
 }
 
 function merged(root: string, task: NativeTask, change: TaskChange): StoredTask {
@@ -143,7 +145,8 @@ function merged(root: string, task: NativeTask, change: TaskChange): StoredTask 
   };
 }
 
-export async function updateTask(root: string, change: TaskChange, beforeWrite: () => Promise<void>): Promise<NativeTask | null> {
+/** The changed task, or null once deleted. `notice` says what completing it could not check. */
+export async function updateTask(root: string, change: TaskChange, beforeWrite: () => Promise<void>): Promise<(NativeTask & { notice?: string }) | null> {
   contained(tasksLock(root), root);
   return withLock(tasksLock(root), async () => {
     await beforeWrite();
@@ -161,7 +164,7 @@ export async function updateTask(root: string, change: TaskChange, beforeWrite: 
       if (!task.isFinal && (!isOpen(candidate) || !isOpen(task))) throw new Error("Mark an open task final before closing it");
       if (change.status === "completed" && openBlockers(candidate, tasks).length > 0) throw new Error("Final task has open dependencies");
     }
-    const refusal = await verdictRefusal(root, candidate, change);
+    const { refusal, notice } = await checkVerdict(root, candidate, change);
     if (refusal !== undefined) throw new Error(refusal);
     const { addBlocks = [], addBlockedBy = [] } = change;
     for (const id of [...addBlocks, ...addBlockedBy]) {
@@ -190,6 +193,7 @@ export async function updateTask(root: string, change: TaskChange, beforeWrite: 
       changes.set(id, prepare({ ...other, blocks: withId(other.blocks, task.id) }).text);
     }
     for (const [id, text] of changes) writeText(root, id, text);
-    return readTaskFiles(root).tasks.find(({ id }) => id === task.id) ?? refuseUnreadable(task.id);
+    const written = readTaskFiles(root).tasks.find(({ id }) => id === task.id) ?? refuseUnreadable(task.id);
+    return { ...written, ...(notice !== undefined && { notice }) };
   });
 }

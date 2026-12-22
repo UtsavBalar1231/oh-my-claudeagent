@@ -20,6 +20,8 @@ export type NativeTask = {
   isFinal: boolean;
   /** From `metadata.blocked`: why the task was given up on, which closes it without completing it. */
   blockedReason: string;
+  /** From `metadata.worktree` on a final task: the git worktree the run works in, when that is not the session's checkout. */
+  worktree?: string;
   details: readonly { name: string; text: string }[];
 };
 
@@ -33,6 +35,7 @@ const INTERNAL = "_internal";
 const RUN = "run";
 const FINAL = "final";
 const BLOCKED = "blocked";
+const WORKTREE = "worktree";
 const OWN_KEYS: ReadonlySet<string> = new Set([RUN, FINAL, BLOCKED]);
 
 const isStatus = (value: unknown): value is TaskStatus => value === "pending" || value === "in_progress" || value === "completed";
@@ -56,6 +59,7 @@ export function parseTask(text: string): NativeTask | undefined {
   if (!isRecord(data) || typeof data.id !== "string" || typeof data.subject !== "string" || !isStatus(data.status)) return undefined;
   const metadata = isRecord(data.metadata) ? data.metadata : {};
   if (metadata[INTERNAL]) return undefined;
+  const worktree = textOf(metadata[WORKTREE]);
   return {
     id: data.id,
     subject: clean(data.subject),
@@ -68,6 +72,7 @@ export function parseTask(text: string): NativeTask | undefined {
     run: textOf(metadata[RUN]),
     isFinal: metadata[FINAL] === true,
     blockedReason: textOf(metadata[BLOCKED]),
+    ...(worktree !== "" && { worktree }),
     details: detailsOf(metadata),
   };
 }

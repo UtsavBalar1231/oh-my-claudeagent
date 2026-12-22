@@ -85,13 +85,13 @@ Size the fan-out to independent tracks, not to how hard the task feels: no agent
 Pick the agent whose declared tier and effort fit. For one task that needs a different effort, pass `effort` on that `Agent` call, by the levels below; it overrides the agent's declared `effort:` for that run, higher or lower. A fork ignores it and runs at your own effort.
 
 - `low`: mechanical edits the prompt spells out (rename, version bump, one-line fix) and fact lookups.
-- `medium`: a scoped change following a pattern the prompt names.
-- `high`: the worker default that explorer, executor and researcher declare; pass no `effort`.
+- `medium`: the executor default, for a scoped change; pass no `effort`.
+- `high`: a change with subtle correctness needs, such as parsing, concurrency or data migration, and external research.
 - `xhigh` or `max`: hard reasoning only, such as an open design choice or a bug that survived a first fix. `max` is the slowest and costliest.
 
 ### Model routing
 
-Pass no `model=` in the usual case. Pass `model="opus"` when one task needs more judgment than its agent's tier, such as an executor task with an open design choice, and `model="fable"` only for architect-class depth outside the architect. When work is lighter or heavier than an agent's default, pick a different agent instead. Emit the tier alias, never a full generation ID: an `Agent(model:opus)` permission rule matches the literal string, so cost governance can gate on it.
+Pass no `model=` in the usual case. Pass `model="opus"` when one task needs more judgment than its agent's tier, such as an executor task with an open design choice, and `model="fable"` only when `opus` has already failed at it. When work is lighter or heavier than an agent's default, pick a different agent instead. Emit the tier alias, never a full generation ID: an `Agent(model:opus)` permission rule matches the literal string, so cost governance can gate on it.
 
 ### Prompt structure
 

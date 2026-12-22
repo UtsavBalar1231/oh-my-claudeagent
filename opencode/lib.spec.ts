@@ -105,6 +105,7 @@ describe("generated prompts", () => {
       bodies.push(c.template);
     }
     expect(data.outputStyle.length).toBeLessThanOrEqual(3200);
+    expect(data.outputStyle).toContain("another tool, command, path, host or child agent.");
     bodies.push(data.outputStyle);
     expect(bodies.reduce((total, body) => total + body.length, 0)).toBeLessThanOrEqual(30000);
     for (const body of bodies) {
@@ -128,9 +129,9 @@ describe("generated prompts", () => {
     expect("steps" in explore).toBe(false);
     expect(explore.deny).toEqual(["edit", "subagent"]);
     expect(explore.color).toBe("#3b82f6");
-    expect(explore.tier).toBe("sonnet");
+    expect(explore.tier).toBe("haiku");
     expect(agent("omca-viewer").tier).toBe("opus");
-    expect(agent("omca-architect").tier).toBe("fable");
+    expect(agent("omca-architect").tier).toBe("opus");
   });
 
   test("skill fields", () => {

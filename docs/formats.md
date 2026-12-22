@@ -30,6 +30,8 @@ OMCA reads these fields of a task file: `id`, `subject`, `description`, `activeF
 | `final` | `true` | The run's last task. It cannot close until a `final_verification` entry for it is logged |
 | `blocked` | string | Why the task was given up on. It closes the task without completing it |
 
+On a run's final task, `metadata.worktree` names the git worktree the run works in, which `/oh-my-claudeagent:start-work --worktree` sets. The final verification then records that worktree's code, and completing the task compares against it. A path git does not list as a worktree of the repository is refused.
+
 Any other `metadata` key is shown as plain text on the task's page in the Tasks pane.
 
 ### Open, closed and blocked
@@ -114,7 +116,9 @@ The writer keeps any other top-level key it finds and writes `version` first.
 | `task_id` | string | only when not empty | The id of the task a `final_verification` entry closes |
 | `run` | string | on a `final_verification` with `task_id` | The run of that task. `evidence_log` reads it from the task list, and refuses a `final_verification` without a `task_id` or with one that is not a final task there |
 | `task_list` | string | on a `final_verification` with `task_id` | The list that holds that task: Claude Code's list id, or `.omca/state/tasks` for OpenCode |
-| `tree` | string | when git can produce it | The tree hash of the working directory as `git add -A` would record it, computed by the server with a scratch index, object directory and git-lfs storage. Claude Code's `.claude/worktrees` and `.claude/agent-memory` directories do not count. It is absent outside a git repository, or when git is missing, fails, or a git call takes over 3 seconds. A caller cannot supply it |
+| `tree` | string | in a git repository, when git finishes | The tree hash of the working directory as `git add -A` would record it, computed by the server with a scratch index, object directory and git-lfs storage. Claude Code's `.claude/worktrees` and `.claude/agent-memory` directories do not count. It is absent outside a git repository, and when git is not installed or fails. A caller cannot supply it |
+| `worktree` | string | when the run's final task names one | The git worktree `tree` was computed in. Absent, `tree` covers the checkout that holds the log |
+| `tree_unfinished` | boolean | in place of `tree`, when git does not finish | Always `true`. One git call took over 3 seconds, so the entry does not say which code it covers. An entry with neither field was logged where git had no stamp to give, by the recorder, or by an older version |
 
 Lengths are counted in characters, not bytes. `evidence_log` rejects an unknown `type` and a non-integer `exit_code`.
 
@@ -135,7 +139,7 @@ When the server starts, and before every append, the live ledger is checked. If 
 ### What the gates accept
 
 - **Task continuation gate.** A session that took a run on, by starting or closing one of its tasks, cannot stop while that run has an open task, the final task included.
-- **Later code changes.** No gate reads `tree`. The Evidence tab shows a passing verdict as stale once a later entry carries a different `tree`, OpenCode's panel does the same, and at Stop a completion claim over a verdict whose `tree` differs from the working directory shows the user a message.
+- **Later code changes.** Completing a run's final task compares the verdict's `tree` with the working directory, on Claude Code and OpenCode. A different tree, there or on a later entry, refuses the completion. When the verdict has `tree_unfinished`, or git does not finish at completion, the task completes with a message that the code could not be checked. A verdict with neither field completes with no message. The final task's page and OpenCode's panel show a passing verdict as stale once a later entry carries a different `tree`.
 - **TaskCompleted.** Completing a run's final task is refused until the ledger holds the passing `final_verification` entry for it. A missing ledger counts as no evidence, and a ledger the reader refuses blocks with a message. For any task, when the session ran a verification command within the last hour, the ledger must have been modified at or after the time that command finished, give or take 2 seconds, and must hold at least one well-formed entry. A malformed entry beside a good one does not block.
 
 ### Example

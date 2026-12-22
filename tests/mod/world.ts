@@ -8,7 +8,6 @@ export const ROOT = "/work";
 const HOME = "/home/u";
 export const SESSION = "s1";
 export const LEDGER = `${ROOT}/.omca/evidence/verification-evidence.json`;
-const OUTPUT_STYLE = "---\nname: OMCA Default\nkeep-coding-instructions: true\nforce-for-plugin: true\n---\n\n# oh-my-claudeagent\n";
 
 // Where the session runs: the platform's path shape and the environment that names its home.
 // `root` and `home` are spelled as the engine reports them; the other paths are normalized, the way the mod writes them.
@@ -102,7 +101,6 @@ export type World = {
   logs: string[];
   said: string[];
   clock: MockClock;
-  style: string | undefined;
   /** The engine version `session.version` answers; undefined refuses the call. */
   version: string | undefined;
 };
@@ -175,7 +173,6 @@ export function world(
     logs: [],
     said: [],
     clock: mock.clock(on, { now: Date.UTC(2026, 9, 2, 12, 0, 0) }),
-    style: OUTPUT_STYLE,
     version: "2.1.332",
   };
   mock.env(on, { OMCA_GLYPHS: "unicode", ...layout.env, ...env });
@@ -187,11 +184,6 @@ export function world(
   on("settings.read", (_$, e) => ({ value: (e.source === undefined ? undefined : w.sources[e.source]) ?? w.settings }));
   on("agent.list", () => ({ value: w.agents.map(listed) }));
   on("tool.list", () => ({ value: w.tools.map((name) => ({ name })) as never }));
-  on("fs.read", { path: /[\\/]output-styles[\\/]omca-default\.md$/ }, (_$, e) => {
-    w.reads.push(spelled(e.path));
-    w.contentReads.push(spelled(e.path));
-    return w.style === undefined ? { deny: `ENOENT: no such file, ${spelled(e.path)}` } : { value: w.style };
-  });
   on("fs.read", async (_$, e) => {
     w.reads.push(spelled(e.path));
     w.contentReads.push(spelled(e.path));

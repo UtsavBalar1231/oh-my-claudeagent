@@ -1,8 +1,8 @@
 {
   "categories": {
     "quick": {
-      "model": "sonnet",
-      "description": "Short scoped lookups and simple searches"
+      "model": "haiku",
+      "description": "Short scoped lookups and code searches"
     },
     "standard": {
       "model": "sonnet",
@@ -10,15 +10,15 @@
     },
     "deep": {
       "model": "opus",
-      "description": "Complex analysis, architecture decisions"
+      "description": "Complex analysis, architecture decisions, stuck debugging"
     },
     "hardest": {
       "model": "fable",
-      "description": "Most demanding reasoning, stuck debugging, long-horizon work"
+      "description": "Most demanding reasoning, long-horizon work"
     },
     "readonly": {
       "model": "sonnet",
-      "description": "Read-only exploration and research"
+      "description": "Read-only research outside the repository"
     }
   }
 }

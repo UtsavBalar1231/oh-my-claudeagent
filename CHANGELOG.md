@@ -15,12 +15,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Cheaper search and architecture:** `explorer` runs Haiku at medium effort instead of Sonnet at high,
+  and `architect` runs Opus at high instead of Fable at `xhigh`. In test runs Haiku found the same
+  files for about a twentieth of the price, and in a hard code review Opus found more of the real defects than
+  Fable for under a quarter of it. `categories_list` sends code search and stuck debugging to the same models. On OpenCode, `models.haiku` sets the search model, and `models.sonnet` stands in when it is unset.
+  No agent uses `models.fable` anymore. To keep the architect on that model, set
+  `agents.omca-architect.model`.
+  Add `haiku` to an `availableModels` allowlist: without it, `explorer` usually runs on the
+  session's own model, which costs more.
+- **Cheaper coding worker:** `executor` runs Sonnet at medium effort instead of high. On hard coding tasks it
+  scored 97.0% for $0.69, against 97.2% for $1.02. A run's task can still ask for more with an
+  `Effort:` line.
+- **Shorter session guidance:** the text OMCA adds to each session drops the command table, the agent
+  catalog and the workflow steps, which Claude Code's own lists and the skills already carry. In 40
+  test sessions Claude picked the same agents and commands with it.
 - **Claude starts the right skill itself:** the session guidance now names the skill for a runtime
   bug (`debugging`), a failed build (`build-fixer`), a cleanup (`refactor`) and git history work
   (`git-master`), and tells Claude to start it without being asked.
 - **Runs on Claude Code 2.1.355:** the mod builds against Claude Code 2.1.355's engine types, and
   CI and the install check test with it. OMCA still needs Claude Code 2.1.336 or later. On 2.1.355
   the `opus` and `sonnet` tiers run Opus 5.6 and Sonnet 5.6 on most plans and providers.
+
+### Removed
+
+- **Forced output style:** OMCA no longer replaces your `outputStyle`. To keep the OMCA style, choose
+  **OMCA Default** in `/config`, which writes `oh-my-claudeagent:OMCA Default`; the short name selects
+  nothing, and `/omca doctor` now says so. The rule about denied permissions now comes with the MCP server's
+  instructions, so it applies under every style. The `disableForceOrchestrationStyle` option is gone.
+- **README injection:** reading a file no longer adds the `README.md` of its directories to the
+  conversation. Their `AGENTS.md` files still are.
+- **Advisor guidance:** Claude Code deprecates its advisor tool and turns it off from January 5,
+  2027, so OMCA's prompts no longer consult it. After three failed fixes they escalate to the
+  architect, and `/oh-my-claudeagent:start-work` has the architect diagnose a relaunched task that
+  fails again with the same error. `/omca doctor` no longer has an Advisor row. To keep the advisor
+  itself, see Claude Code's [advisor page](https://code.claude.com/docs/en/advisor).
 
 ### Fixed
 
@@ -39,24 +67,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its name row like any other picture. A picture that scrolled away no longer makes OMCA draw empty
   boxes for the rest of the session, one file's picture cannot land under another's name, and a
   control character in a file name no longer removes the group's test results.
-
-### Removed
-
-- **README injection:** reading a file no longer adds the `README.md` of its directories to the
-  conversation. Their `AGENTS.md` files still are.
-- **Advisor guidance:** Claude Code deprecates its advisor tool and turns it off from January 5,
-  2027, so OMCA's prompts no longer consult it. After three failed fixes they escalate to the
-  architect, and `/oh-my-claudeagent:start-work` has the architect diagnose a relaunched task that
-  fails again with the same error. `/omca doctor` no longer has an Advisor row. To keep the advisor
-  itself, see Claude Code's [advisor page](https://code.claude.com/docs/en/advisor).
-
-### Fixed
-
 - **Delete guard:** the guard lost track of a variable or a directory in some shell commands and let a
   dangerous `rm -rf` through, for example `echo "step # 1" && cd / && rm -rf usr`. It now reads `#`
   inside quotes, redirections on `cd` and `rm`, `export NAME+=`, `>|`, arrays, a line break after `&&`
   and quoted commit message bodies the way bash does. A value it cannot know, such as one set inside a
   function or by `printf -v`, is still allowed.
+- **Runs in a worktree:** with `/oh-my-claudeagent:start-work --worktree`, the final verification
+  recorded the code in your main checkout, so a verdict stayed valid after an edit in the worktree. It
+  now covers the worktree.
+- **Advice only where it applies:** other plugins' agents and Claude Code's own are no longer told not to
+  delegate. The repeated-failure note appears only when one error comes back three times in a row, not
+  after three unrelated failures, and agents working side by side no longer share one count. Advice about OMCA's MCP server no longer follows other servers' errors.
+  The note that a check was not logged appears only while a run is open.
+- **Slow git at the final task:** when git takes too long to read the working tree, the run's final task
+  completes, and the session shows that the code could not be checked against the verdict. Before, it was
+  refused as if no verdict existed, or, when git was slow while the verdict was logged, completed with
+  no message. Code that changed after the verdict still holds the task. Claude Code, OpenCode and Codex
+  behave the same way. On Codex, a check that git could read only before or only after keeps that reading.
 
 ## [4.10.2] - 2026-12-21
 

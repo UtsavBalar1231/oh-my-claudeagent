@@ -62,7 +62,9 @@ enforce a run:
   for a session this process has not seen, so `--resume`, a plugin reload and an MCP reconnect
   keep them. `/clear` starts a new session id and so starts with none.
 - `task-completed` blocks the final task until the ledger holds a passing `final_verification`
-  whose `task_id` is that task's. `OMCA_DISABLED_HOOKS=final-verification` turns off this check alone.
+  whose `task_id` is that task's and whose tree is still the working directory's. `compareTree` in
+  `tree-stamp.ts` decides that for all three hosts; when git did not finish, the task completes with a
+  message. `OMCA_DISABLED_HOOKS=final-verification` turns off this check alone.
 
 `readLedger` in `src/core/evidence.ts` is the ledger's one reader. It refuses text that is not JSON,
 not an object, or whose `version` key is present and not `1`; a file without `version` reads as

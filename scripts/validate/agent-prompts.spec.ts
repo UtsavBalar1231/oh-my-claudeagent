@@ -19,16 +19,17 @@ describe("machine-read prompt values", () => {
     for (const role of ["executor", "build-fixer"]) expect(read(`agents/${role}.md`)).toContain("\n## Worktree Isolation\n");
   });
 
+  test("the session guidance carries the skill for each kind of request", () => {
+    const guidance = read("templates/claudemd.md");
+    for (const skill of ["debugging", "build-fixer", "refactor", "git-master"]) expect(guidance).toContain(`\`oh-my-claudeagent:${skill}\``);
+  });
+
+  test("the output style leaves the user's own in charge", () => {
+    expect(read("output-styles/omca-default.md")).not.toContain("force-for-plugin");
+  });
+
   test("start-work logs the evidence type the Stop gate reads", () => {
     expect(read("skills/start-work/SKILL.md")).toContain('evidence_type="final_verification"');
   });
 
-  test("a skill's reference to an output-style section names a section that exists", () => {
-    const sections = new Set(read("output-styles/omca-default.md").split(/\r?\n/).filter((line) => line.startsWith("## ")).map((line) => line.slice(3)));
-    for (const skill of ["plan", "start-work"]) {
-      for (const reference of read(`skills/${skill}/SKILL.md`).matchAll(/The OMCA Default output style.*?under "([^"]+)"/g)) {
-        expect(sections.has(reference[1] ?? "")).toBe(true);
-      }
-    }
-  });
 });

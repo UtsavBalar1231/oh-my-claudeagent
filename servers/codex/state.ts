@@ -6,7 +6,7 @@ import { isRecord } from "../../src/core/tool-input.ts";
 
 export type Owner = { root: string; session: string; thread: string };
 export type Task = { title: string; needs: number[]; state: "pending" | "active" | "done" | "blocked"; note: string };
-export type Check = { command: string; code: number | null | "unavailable"; tree: string; at: string; final?: boolean; elapsedMs?: number };
+export type Check = { command: string; code: number | null | "unavailable"; tree: string; treeUnfinished?: boolean; at: string; final?: boolean; elapsedMs?: number };
 export type Run = {
   id: string; title: string; tasks: Task[]; phase: "running" | "paused" | "partial" | "complete";
   revision: number; rounds: number; stalls: number; seen: number; checks: Check[]; review: string;
@@ -37,6 +37,7 @@ function validRun(r: unknown): r is Run {
       Array.isArray(t.needs) && t.needs.every((n) => Number.isInteger(n) && n > 0 && n <= i)) &&
     Array.isArray(r.checks) && r.checks.every((c) => isRecord(c) && typeof c.command === "string" &&
       typeof c.tree === "string" && typeof c.at === "string" &&
+      (c.treeUnfinished === undefined || typeof c.treeUnfinished === "boolean") &&
       (c.final === undefined || typeof c.final === "boolean") &&
       (c.elapsedMs === undefined || (typeof c.elapsedMs === "number" && Number.isSafeInteger(c.elapsedMs) && c.elapsedMs >= 0)) && (c.code === null || c.code === "unavailable" || Number.isInteger(c.code)));
 }
