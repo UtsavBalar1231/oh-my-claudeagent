@@ -28,8 +28,10 @@ const INDEXED = /^([A-Za-z_][A-Za-z0-9_]*)\[/;
 const FUNCTION_HEADER = /^(?:function[ \t]+([A-Za-z_][\w.:-]*)(?:[ \t]*\([ \t]*\))?|([A-Za-z_][\w.:-]*)[ \t]*\([ \t]*\))(?:\s*#[^\n]*(?:\n|$))*\s*$/;
 /** A path that does not depend on the directory the command runs in. */
 export const ANCHORED = /^(?:[\\/~]|\$\{?(?:HOME|USERPROFILE)\b|[A-Za-z]:)/;
-// More directories than this read as one the guard cannot resolve.
+// Beyond this many directories, those a failed `cd` leaves read as one the guard cannot resolve.
 const MAX_BASES = 8;
+// No `cd` enters a longer path; the bound keeps thousands of relative ones from building one.
+const MAX_PATH = 4096;
 
 /** The index of the `)` that closes the `(` at `open`, or the text's length when none does. */
 function closeParen(text: string, open: number): number {
@@ -211,7 +213,7 @@ function dedupe(bases: readonly Base[]): Base[] {
     if (known === undefined || (known.isFallback && !base.isFallback)) seen.set(key, base);
   }
   const kept = [...seen.values()];
-  return kept.length > MAX_BASES ? [{ dir: undefined, isFallback: true }] : kept;
+  return kept.length > MAX_BASES ? [...kept.filter((base) => !base.isFallback && (base.dir ?? "").length <= MAX_PATH), { dir: undefined, isFallback: true }] : kept;
 }
 
 type Kind = "subshell" | "brace" | "if" | "loop" | "case";
@@ -330,14 +332,17 @@ export function walkBash(
     }
     while (word !== undefined && /^(?:builtin|command|time|-p|--)$/.test(word)) word = words.next().value;
     const name = word?.replace(/["'\\]/g, "") ?? "";
+    const args = DECLARERS.has(name) || READERS.has(name) || name === "printf" ? [...words] : [];
+    // `"$@"` or `unset "$1"` in a function body can change anything once the function is called.
+    const isIndirect = name.startsWith("$") || args.some((raw, at) => /^"?\$/.test(raw) && (name !== "printf" || args[at - 1] === "-v"));
+    if ((isIndirect || RUNNERS.has(name)) && frames.some((frame) => frame.isFunction)) changes = "anything";
     if (functions.has(name)) {
       forget(start, changes);
     } else if (RUNNERS.has(name)) {
       forget(start, "anything");
-      if (frames.some((frame) => frame.isFunction)) changes = "anything";
     } else if (MOVERS.has(name)) {
-      const args = [...words];
-      const moved = bases.map((base) => enter(base, name, args, state(), home));
+      const operands = [...words];
+      const moved = bases.map((base) => enter(base, name, operands, state(), home));
       if (isPiped) changeDir([...bases, { dir: undefined, isFallback: true }], start);
       else if (condition === "||") changeDir(fallback([...moved, ...bases]), start);
       else {
@@ -345,12 +350,12 @@ export function walkBash(
         changeDir(moved, start);
       }
     } else if (DECLARERS.has(name)) {
-      for (const raw of words) {
+      for (const raw of args) {
         const isAssignment = setWord(raw.replace(QUOTED_ASSIGNMENT, "$2$1"));
         if (!isAssignment && NAME.test(raw) && name !== "export" && name !== "readonly") set(raw, undefined);
       }
     } else if (READERS.has(name) || name === "printf") {
-      for (const raw of words) {
+      for (const raw of args) {
         const target = INDEXED.exec(raw)?.[1] ?? NAME.exec(raw)?.[0];
         if (target !== undefined && target === raw.replace(/[[=+].*$/s, "")) set(target, undefined);
       }

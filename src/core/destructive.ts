@@ -185,7 +185,7 @@ function blankLine(line: string, span: OpenSubstitution): string {
   return out;
 }
 
-function blankBodies(command: string, from: number, pending: readonly Heredoc[], bodies: Body[]): string {
+function blankBodies(command: string, from: number, pending: readonly Heredoc[], bodies: Body[], isSubstituted: boolean): string {
   let out = "";
   let at = from;
   for (const { word, stripsTabs, isQuoted, at: opener } of pending) {
@@ -197,6 +197,11 @@ function blankBodies(command: string, from: number, pending: readonly Heredoc[],
       const eol = command.indexOf("\n", at);
       const line = command.slice(at, eol === -1 ? command.length : eol);
       const stripped = stripsTabs ? line.replace(/^\t+/, "") : line;
+      // Inside `$(...)` a line such as `EOF)` ends the body too, and the rest of it is commands.
+      if (isSubstituted && stripped.startsWith(word) && /^[ \t]*\)/.test(stripped.slice(word.length))) {
+        bodies.push({ at: opener, start, end: at, text: lines.join("\n") });
+        return out + line.slice(0, line.length - stripped.length + word.length);
+      }
       const isTerminator = stripped.replace(/\r$/, "") === word;
       out += (isTerminator ? line : isQuoted ? "_".repeat(line.length) : blankLine(line, span)) + (eol === -1 ? "" : "\n");
       if (isTerminator) end = at;
@@ -210,7 +215,7 @@ function blankBodies(command: string, from: number, pending: readonly Heredoc[],
 }
 
 /** `depth` counts the open parentheses of a `$(`, and is 1 for a `${` inside double quotes, where `'` is text. */
-type Frame = { kind: "'" | "$'" | '"' | "${" | "$(" | "`"; depth: number };
+type Frame = { kind: "'" | "$'" | '"' | "${" | "$(" | "`"; depth: number; isArithmetic?: boolean };
 
 /**
  * Blanks the characters that open a command position where they are text, so a mention is never
@@ -237,7 +242,7 @@ function neutralize(command: string): { scan: string; bodies: Body[] } {
     const next = command.charAt(i + 1);
     const top = frames.at(-1);
     // `$((1 << n))` opens no heredoc.
-    const readsHeredocs = top === undefined || (top.kind === "$(" && top.depth === 0);
+    const readsHeredocs = top === undefined || (top.kind === "$(" && top.isArithmetic !== true);
     if (top?.kind === "$'" && ch === "\\" && next !== "") {
       out += "\\_";
       i++;
@@ -249,7 +254,7 @@ function neutralize(command: string): { scan: string; bodies: Body[] } {
         out += ch + (next === "\\" ? next : "_");
         i++;
       } else if (ch === "$" && next === "(") {
-        frames.push({ kind: "$(", depth: 0 });
+        frames.push({ kind: "$(", depth: 0, isArithmetic: command.charAt(i + 2) === "(" });
         out += ch + next;
         i++;
       } else if (ch === "`") {
@@ -273,8 +278,8 @@ function neutralize(command: string): { scan: string; bodies: Body[] } {
     } else if (ch === "\\" && next !== "") {
       out += next === "\n" ? "  " : `\\${";&|()`'\"$<>".includes(next) ? "_" : next}`;
       i++;
-    } else if (ch === "$" && next === "{") {
-      frames.push({ kind: "${", depth: 0 });
+    } else if (ch === "$" && (next === "{" || next === "(")) {
+      frames.push({ kind: `$${next}`, depth: 0, isArithmetic: command.startsWith("((", i + 1) });
       out += ch + next;
       i++;
     } else if (ch === "#" && /(?:^|[\n`]|(?<!\\)[;&|( \t])$/.test(command.slice(Math.max(0, i - 2), i)) && (command.charAt(i - 1) !== "`" || isInBackticks || top?.kind === "`")) {
@@ -288,7 +293,7 @@ function neutralize(command: string): { scan: string; bodies: Body[] } {
       frames.push({ kind: ch === "'" && command.charAt(i - 1) === "$" ? "$'" : ch, depth: 0 });
       out += ch;
     } else if (ch === "\n" && readsHeredocs && pending.length > 0) {
-      const blanked = blankBodies(command, i + 1, pending, bodies);
+      const blanked = blankBodies(command, i + 1, pending, bodies, top !== undefined);
       pending.length = 0;
       out += ch + blanked;
       i += blanked.length;

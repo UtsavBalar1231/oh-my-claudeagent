@@ -1403,10 +1403,18 @@ describe("a function call", () => {
     "function f\n{ S=; }\nS=/srv/a\nf\nrm -rf $S/x",
     "f() { g; }; g() { S=; }; S=/srv/a; f; rm -rf $S/x",
     'f() { eval "$1"; }; S=/srv/a; f S=; rm -rf $S/x',
+    'run() { echo "+ $*"; "$@"; }; S=/srv/a; run unset S; rm -rf $S/x',
+    'run() { command "$@"; }; S=/srv/a; run unset S; rm -rf $S/x',
+    'run() { time $1; }; S=/srv/a; run f; rm -rf $S/x',
+    'f() { printf -v "$1" %s ""; }; S=/srv/a; f S; rm -rf $S/x',
+    'f() { unset "$1"; }; S=/srv/a; f S; rm -rf $S/x',
+    'f() { export "$1="; }; S=/srv/a; f S; rm -rf $S/x',
   ])("in %j leaves the variable a function sets unknown", (command) => denied(command, variableReason("$S", "$S/x", "/x", MAYBE)));
 
   test("leaves the directory unknown when a function changes it", () => {
     denied('go() { cd "$1"; }; cd /srv/x && go a && rm -rf ./*', CD_UNKNOWN("./*"));
+    denied('run() { echo "+ $*"; "$@"; }; cd web && run cd .. && rm -rf ./*', CD_UNKNOWN("./*"));
+    denied('retry() { for i in 1 2 3; do "$@" && return; done; }; cd web && retry cd .. && rm -rf ./*', CD_UNKNOWN("./*"));
     denied('cd /srv/x && for i in 1 2; do rm -rf ./*; eval "$c"; done', CD_UNKNOWN("./*"));
   });
 
@@ -1414,6 +1422,8 @@ describe("a function call", () => {
     'log()\n{\n  echo "$1"\n}\nS=/srv/a\nlog hi\nrm -rf "$S/x"',
     'log() { echo "$1"; }; S=/srv/a; log hi; rm -rf "$S/x"',
     'log() { echo "$1"; }; cd /srv/x && log hi && rm -rf ./*',
+    'log() { local m="$1"; printf "%s\\n" "$m"; }; S=/srv/a; log hi; rm -rf "$S/x"',
+    'run() { "$@"; }; cd web && rm -rf ./*',
     'log() { echo "$1"; }; cd /srv/x && for i in 1 2; do rm -rf ./*; log hi; done',
   ])("in %j changes neither, so the rm runs", (command) => runs(command, SESSION));
 });
@@ -1481,7 +1491,25 @@ describe("a commit message in a heredoc", () => {
     denied('echo "$(bash <<EOF\nrm -rf /usr\nEOF\n)"', RM_CATASTROPHIC_REASON);
   });
 
-  test("a shift in arithmetic opens no heredoc", () => denied('echo "$((x << n))"\nrm -rf /usr', RM_CATASTROPHIC_REASON));
+  test.each(['echo "$((x << n))"\nrm -rf /usr', "echo $((x << n))\nrm -rf /usr"])("a shift in arithmetic opens no heredoc: %j", (command) =>
+    denied(command, RM_CATASTROPHIC_REASON));
+
+  test.each([
+    "git commit -m \"$(cat <<'EOF'\nmsg\nEOF)\" && rm -rf /usr",
+    'git commit -m "$(cat <<EOF\nmsg\nEOF)" && rm -rf /usr',
+    'git commit -m "$(cat <<EOF\nmsg\nEOF )" && rm -rf /usr',
+    'git commit -m "$(cat <<-EOF\n\tmsg\n\tEOF)" && rm -rf /usr',
+    "git commit -m \"$(cat <<-'EOF'\n\tdon't\n\tEOF)\" && rm -rf /usr",
+    'git commit -m "$(cat <<A <<B\nx\nA\ny\nB)" && rm -rf /usr',
+    "echo $(cat <<EOF\nmsg\nEOF) && rm -rf /usr",
+    "echo $( (cat <<EOF\ndon't\nEOF\n) ) && rm -rf /usr",
+  ])("a delimiter and the closing parenthesis on one line end the body: %j", (command) => denied(command, RM_CATASTROPHIC_REASON));
+
+  test.each([
+    "git commit -m \"$(cat <<'EOF'\nsee the EOF) marker\nrm -rf /srv\nEOF\n)\"",
+    'git commit -m "$(cat <<EOF\nmsg\n\tEOF)\nrm -rf /srv\nEOF\n)"',
+    "cat <<'EOF'\nEOF)\nrm -rf /srv\nEOF",
+  ])("a body line that only holds them does not: %j", (command) => none(command));
 });
 
 describe("a redirection beside a cd or a removal", () => {
@@ -1513,6 +1541,7 @@ describe("the directory a removal runs in", () => {
     "cd / && rm -rf `pwd`/usr",
     "\\cd / && rm -rf usr",
     "time cd / && rm -rf usr",
+    'cd "$PWD/web"\nnpm ci\ncd ..\ncd "$PWD/api"\nnpm ci\ncd /\nrm -rf usr',
   ])("%s is denied", (command) => denied(command, RM_CATASTROPHIC_REASON));
 
   test.each([
