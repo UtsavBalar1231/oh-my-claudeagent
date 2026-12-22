@@ -4,12 +4,12 @@
  ▝▝   ▝▝   @oh-my-claudeagent:orchestrator · ~/.cache/tmp/omca-visual-200x50-XXXXXX/cwd                       │   ▄▄▀▀▀▀▀▀▄▄     explorer                                            running      Ns
                                                                                                               │     ▀▀  ▀▀ ▀▄▄▀  Map the router callers
                                                                                                               │    ▀▀▀▀▀▀▀▀   ▀  ✻ Bash ls plans                                              3 calls
-❯ Fix the parser with the executor                                                                            │    ▀▀▀▀▀▀▀▀      sonnet-5-6 · high · NN.Nk tokens · ~$0.05
+❯ Fix the parser with the executor                                                                            │    ▀▀▀▀▀▀▀▀      haiku-5-5 · medium · NN.Nk tokens · ~<$0.01
                                                                                                               │
 ● 3 background agents launched (↓ to manage)                                                                  │    ▄▀▀▀▀▀▀▄ ▀    architect                                           running      Ns
    ├ oh-my-claudeagent:executor (Fix the heading parser)                                                      │     ▀▀  ▀▀   ▀   Review the ledger design
    ├ oh-my-claudeagent:explorer (Map the router callers)                                                      │    ▀▀▀▀▀▀▀▀      ✻ notepad_list                                                1 call
-   └ oh-my-claudeagent:architect (Review the ledger design)                                                   │    ▀▀▀▀▀▀▀▀      fable-5-2 · xhigh · NN.Nk tokens · ~$0.09
+   └ oh-my-claudeagent:architect (Review the ledger design)                                                   │    ▀▀▀▀▀▀▀▀      opus-5-6 · medium · NN.Nk tokens · ~$0.05
                                                                                                               │Finished
 ● Three agents are on it.                                                                                     │    ▄▀ ▀▀ ▀▄ ▄▄▄  executor                                            done         1s
                                                                                                               │ ▀   ▀▀   ▀       Fix the heading parser

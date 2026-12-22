@@ -114,8 +114,8 @@ The writer keeps any other top-level key it finds and writes `version` first.
 | `task_id` | string | only when not empty | The id of the task a `final_verification` entry closes |
 | `run` | string | on a `final_verification` with `task_id` | The run of that task. `evidence_log` reads it from the task list, and refuses a `final_verification` without a `task_id` or with one that is not a final task there |
 | `task_list` | string | on a `final_verification` with `task_id` | The list that holds that task: Claude Code's list id, or `.omca/state/tasks` for OpenCode |
-| `tree` | string | in a git repository, when git finishes | The tree hash of the working directory as `git add -A` would record it, computed by the server with a scratch index, object directory and git-lfs storage. Claude Code's `.claude/worktrees` directory does not count. It is absent outside a git repository and when git is not installed. A caller cannot supply it |
-| `tree_unfinished` | boolean | in place of `tree`, when git does not finish | Always `true`. In a git repository, git failed or one git call took over 3 seconds, so the entry does not say which code it covers. An entry with neither field was logged with no repository or no git, by the recorder, or by an older version |
+| `tree` | string | in a git repository, when git finishes | The tree hash of the working directory as `git add -A` would record it, computed by the server with a scratch index, object directory and git-lfs storage. Claude Code's `.claude/worktrees` directory does not count. It is absent outside a git repository, and when git is not installed or fails. A caller cannot supply it |
+| `tree_unfinished` | boolean | in place of `tree`, when git does not finish | Always `true`. One git call took over 3 seconds, so the entry does not say which code it covers. An entry with neither field was logged where git had no stamp to give, by the recorder, or by an older version |
 
 Lengths are counted in characters, not bytes. `evidence_log` rejects an unknown `type` and a non-integer `exit_code`.
 

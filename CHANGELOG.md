@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of it. On OpenCode, `models.haiku` sets the search model, and `models.sonnet` stands in when it is unset.
   No agent uses `models.fable` anymore. To keep the architect on that model, set
   `agents.omca-architect.model`.
+  An `availableModels` allowlist needs `haiku` for `explorer` to run.
 - **Shorter session guidance:** the text OMCA adds to each session drops the command table, the agent
   catalog and the workflow steps, which Claude Code's own lists and the skills already carry. In 40
   test sessions Claude picked the same agents and commands with it.

@@ -83,7 +83,7 @@ function bestEffort(what: string, cleanup: () => void): void {
 
 export const removeFile = (path: string): void => retryBusy(() => rmSync(path, { force: true }));
 
-export const NOT_A_REPOSITORY = /not a git repository/i;
+const NOT_A_REPOSITORY = /not a git repository/i;
 
 // A directory's top level holds for the server's life, and a git spawn blocks the thread (about
 // 110 ms on Windows), so each directory resolves, and reports a failure, once.

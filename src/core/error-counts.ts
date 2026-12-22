@@ -3,16 +3,19 @@ export type ErrorCount = { count: number; lastFailureAt: number; error: string }
 export const DECAY_MS = 300_000;
 const BREAKER_AT = 3;
 const SUMMARY_CHARS = 160;
-const COMPARED_CHARS = 4000;
+const KEPT_CHARS = 4000;
 
-// Line numbers, timings and process ids differ between two runs of one failure, so digits compare equal.
-const comparable = (error: string): string => error.slice(0, COMPARED_CHARS).replace(/\d+(?:\.\d+)?/g, "#");
+// Two runs of one failure differ in their timings and in the lines they name, never in a path or a count.
+const comparable = (error: string): string => error.replace(/\b\d+(?:\.\d+)?\s?m?s\b|(?<=[:(,])\d+(?=[:),]|$)/gm, "#");
+/** Both ends of the error, since a runner prints its failures after the tests that passed. */
+const kept = (error: string): string => (error.length <= KEPT_CHARS ? error : error.slice(0, KEPT_CHARS / 2) + error.slice(-KEPT_CHARS / 2));
 
 /** Counts one failure under `key`. A different error, or a gap longer than the decay window, starts over. */
 export function bumpErrorCount(counts: Map<string, ErrorCount>, key: string, error: string, now: number): ErrorCount {
   const previous = counts.get(key);
-  const isRepeat = previous !== undefined && now - previous.lastFailureAt <= DECAY_MS && comparable(previous.error) === comparable(error);
-  const entry = { count: (isRepeat ? previous.count : 0) + 1, lastFailureAt: now, error: error.slice(0, COMPARED_CHARS) };
+  const text = kept(error);
+  const isRepeat = previous !== undefined && now - previous.lastFailureAt <= DECAY_MS && comparable(previous.error) === comparable(text);
+  const entry = { count: (isRepeat ? previous.count : 0) + 1, lastFailureAt: now, error: text };
   counts.set(key, entry);
   return entry;
 }

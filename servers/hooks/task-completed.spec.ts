@@ -177,6 +177,13 @@ describe("a run's final task", () => {
       expect(await closing(root, sessionId)).toEqual(FINAL_BLOCK);
     });
 
+    test("changed code git fails on does not close it", async () => {
+      const { root, sessionId } = await verified();
+      expect(Bun.spawnSync(["git", "init", "-q", join(root, "nested")], { env: process.env }).exitCode).toBe(0);
+      writeFileSync(join(root, "nested", "f"), "");
+      expect(await closing(root, sessionId)).toEqual(FINAL_BLOCK);
+    });
+
     test("a git too slow at completion closes it and says the code was not checked", async () => {
       const { root, sessionId } = await verified();
       expect(await withSlowGit(() => closing(root, sessionId))).toEqual(UNCHECKED);

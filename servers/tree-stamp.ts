@@ -2,7 +2,6 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, uti
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Evidence } from "../src/core/evidence.ts";
-import { NOT_A_REPOSITORY } from "./io.ts";
 
 // The stamp runs on every evidence_log, so a repository that hashes slowly costs a bounded wait and no stamp.
 export const gitLimit = { ms: 3000 };
@@ -10,50 +9,40 @@ export const gitLimit = { ms: 3000 };
 // A wildcard in the first component avoids git add rejecting an explicitly ignored state directory.
 const NOT_THE_PROJECT = [".claude/worktrees", "[.]omca/state/**", "[.]omca/evidence/**"].map((path) => ":(top,exclude)" + path);
 
-async function git(cwd: string, args: readonly string[], env: Record<string, string> = {}): Promise<string | null> {
+/** The stamp of a repository git took too long to read. */
+export const UNFINISHED = Symbol("unfinished");
+type TreeStamp = string | null | typeof UNFINISHED;
+
+/** What git printed, null when it failed, and `UNFINISHED` when it ran out of time. */
+async function git(cwd: string, args: readonly string[], env: Record<string, string> = {}): Promise<TreeStamp> {
   const proc = Bun.spawn(["git", ...args], {
     cwd,
     env: { ...process.env, ...env },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "ignore",
-    timeout: gitLimit.ms,
     windowsHide: true,
   });
-  const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-  return code === 0 ? stdout.trim() : null;
-}
-
-/** The stamp of a repository git could not finish reading, kept apart from having no repository. */
-export const UNFINISHED = Symbol("unfinished");
-type TreeStamp = string | null | typeof UNFINISHED;
-
-// Git decides, because it passes over a stray `.git` directory. LC_ALL keeps its answer in English.
-async function hasNoRepository(root: string): Promise<boolean> {
+  let timer: Timer | undefined;
+  const timeout = new Promise<typeof UNFINISHED>((resolve) => {
+    timer = setTimeout(() => resolve(UNFINISHED), gitLimit.ms);
+  });
+  // A wrapper script's child can hold the pipe open after the wrapper is killed, so a timeout waits for neither.
+  const finished = Promise.all([new Response(proc.stdout).text(), proc.exited]).then(([stdout, code]) => (code === 0 ? stdout.trim() : null));
   try {
-    const proc = Bun.spawn(["git", "rev-parse"], {
-      cwd: root,
-      env: { ...process.env, LC_ALL: "C" },
-      stdin: "ignore",
-      stdout: "ignore",
-      stderr: "pipe",
-      timeout: gitLimit.ms,
-      windowsHide: true,
-    });
-    return NOT_A_REPOSITORY.test(await new Response(proc.stderr).text());
-  } catch {
-    return true;
+    const result = await Promise.race([finished, timeout]);
+    if (result === UNFINISHED) proc.kill();
+    return result;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-/** Null with no repository to stamp, and `UNFINISHED` when git gave no answer about one. */
-const withoutPaths = async (root: string): Promise<TreeStamp> => ((await hasNoRepository(root)) ? null : UNFINISHED);
-
 async function stampWith(root: string, scratch: string): Promise<TreeStamp> {
   const paths = await git(root, ["rev-parse", "--git-path", "index", "--git-path", "objects"]);
-  if (paths === null) return withoutPaths(root);
+  if (typeof paths !== "string") return paths;
   const [index, objects] = paths.split(/\r?\n/);
-  if (index === undefined || objects === undefined) return UNFINISHED;
+  if (index === undefined || objects === undefined) return null;
   mkdirSync(join(scratch, "objects"));
   const realIndex = resolve(root, index);
   if (existsSync(realIndex)) {
@@ -72,16 +61,16 @@ async function stampWith(root: string, scratch: string): Promise<TreeStamp> {
   // git-lfs keeps a copy of every version it cleans, and one the timeout kills leaves its partial
   // file. write-tree needs this too, because writing an index cleans a racily clean entry again.
   const lfs = ["-c", `lfs.storage=${join(scratch, "lfs")}`];
-  if ((await git(root, [...lfs, "add", "-A", "--", ":/", ...NOT_THE_PROJECT], env)) === null) return UNFINISHED;
-  return (await git(root, [...lfs, "write-tree"], env)) ?? UNFINISHED;
+  const added = await git(root, [...lfs, "add", "-A", "--", ":/", ...NOT_THE_PROJECT], env);
+  return typeof added === "string" ? git(root, [...lfs, "write-tree"], env) : added;
 }
 
 /**
  * The tree hash of `root` as `git add -A` would record it, so uncommitted and untracked work counts
  * and ignored files and OMCA runtime state do not. A scratch index, object directory and LFS storage leave the user's
- * staging area and both object stores untouched. Null outside a repository or when git is missing,
- * and `UNFINISHED` when git fails or runs out of time in one. It never throws, because evidence must
- * log whether or not a stamp can be made.
+ * staging area and both object stores untouched. Null outside a repository, or when git is missing
+ * or fails, and `UNFINISHED` when it runs out of time. It never throws, because evidence must log
+ * whether or not a stamp can be made.
  */
 export async function workingTreeStamp(root: string): Promise<TreeStamp> {
   try {
@@ -92,7 +81,7 @@ export async function workingTreeStamp(root: string): Promise<TreeStamp> {
       rmSync(scratch, { recursive: true, force: true });
     }
   } catch {
-    return withoutPaths(root);
+    return null;
   }
 }
 

@@ -4,8 +4,8 @@
  ▝▝   ▝▝   @oh-my-claudeagent:orchestrator · ~/.cache/tmp/omca-visual-200x50-XXXXXX/cwd                       │r: Run again    3 warn   11 ok  checked HH:MM
                                                                                                               │  WARN  omca server   No hook has reached the server in this session yet
                                                                                                               │                       m: Use /mcp
-                                                                                                              │  WARN  Effort cap    maxEffortLevel high holds the architect below the xhigh it
-                                                                                                              │                       declares
+                                                                                                              │  WARN  Effort cap    maxEffortLevel medium holds the agents that declare high below
+                                                                                                              │                       it
                                                                                                               │  WARN  Status line   No refreshInterval, so it redraws on events only and goes stale
                                                                                                               │                       while agents run
                                                                                                               │                       s: Use /oh-my-claudeagent:omca-setup

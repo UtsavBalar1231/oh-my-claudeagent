@@ -7,8 +7,8 @@
                                                                   │  yet
                                                                   │  m: Use /mcp
                                                                   │  WARN  Effort cap
-                                                                  │  maxEffortLevel high holds the architect below
-                                                                  │  the xhigh it declares
+                                                                  │  maxEffortLevel medium holds the agents that
+                                                                  │  declare high below it
                                                                   │  WARN  Status line
                                                                   │  No refreshInterval, so it redraws on events only
                                                                   │  and goes stale while agents run

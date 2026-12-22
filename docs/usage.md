@@ -360,7 +360,7 @@ the work happens:
   Claude gave it, and each later message Claude sends it, draws with a `❯` gutter, a dim header and
   the brief's labels (`CONTEXT`, `GOAL`, `1. TASK`) in bold, each part's text drawn as Markdown and
   shown in full. The header names the agent, its model, its effort once it has started working and
-  the brief's size: `explorer · sonnet-5-5 · high · 1,102 chars · 15 lines`. A later message reads
+  the brief's size: `explorer · haiku-5-5 · medium · 1,102 chars · 15 lines`. A later message reads
   `follow-up · <size>`. After a reload or `--resume` the header shows the size alone. `ctrl+o`
   draws the same row, and `OMCA_DISABLED_HOOKS=brief-rows` turns it off.
 - **A turn that changed a run.** Claude Code draws nothing for its task tools, so under the turn

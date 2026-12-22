@@ -1,5 +1,5 @@
 {
   "plansDirectory": "{{cwd}}/plans",
-  "maxEffortLevel": "high",
+  "maxEffortLevel": "medium",
   "statusLine": { "type": "command", "command": "printf omca", "padding": 0 }
 }

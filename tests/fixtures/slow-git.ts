@@ -6,18 +6,18 @@ import { fakeExec, removeExecDir } from "./fake-exec.ts";
 import { setPath } from "./spec-env.ts";
 
 /**
- * Runs `body` with a `git` first on PATH that never answers `git add`, the call that reads the
- * working tree, and passes every other call to the real git. The stamp's limit is short meanwhile,
- * so nothing waits out the product's.
+ * Runs `body` with a `git` first on PATH that never answers `hangsOn`, by default `git add`, the call
+ * that reads the working tree, and passes every other call to the real git. The stamp's limit is
+ * short meanwhile, so nothing waits out the product's.
  */
-export async function withSlowGit<T>(body: () => Promise<T>): Promise<T> {
+export async function withSlowGit<T>(body: () => Promise<T>, hangsOn = "add"): Promise<T> {
   const path = process.env.PATH ?? "";
   const { ms } = gitLimit;
   const dir = mkdtempSync(join(tmpdir(), "omca-slow-git-"));
   try {
     fakeExec(dir, "git", `
       const args = process.argv.slice(2);
-      if (args.includes("add")) setInterval(() => {}, 60_000);
+      if (args.includes(${JSON.stringify(hangsOn)})) setInterval(() => {}, 60_000);
       else process.exit(Bun.spawnSync([${JSON.stringify(Bun.which("git"))}, ...args], { stdio: ["inherit", "inherit", "inherit"] }).exitCode);
     `);
     setPath(`${dir}${delimiter}${path}`);

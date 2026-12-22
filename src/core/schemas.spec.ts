@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tools as evidenceTools } from "../../servers/tools/evidence.ts";
 import { EVIDENCE_TYPES } from "./evidence.ts";
 import { STATE_VERSION } from "./state-version.ts";
+import { withSlowGit } from "../../tests/fixtures/slow-git.ts";
 
 type Schema = {
   type?: string;
@@ -90,8 +91,7 @@ async function writtenLedger(): Promise<Json> {
   const base = { evidence_type: "test", command: "just test", exit_code: 0, output_snippet: "5 passed", working_directory: root };
   await callTool(evidenceTools, "evidence_log", base);
   await callTool(evidenceTools, "evidence_log", { ...base, evidence_type: "final_verification", verified_by: "executor", task_id: "3" });
-  writeFileSync(join(root, ".git", "index"), "not an index");
-  await callTool(evidenceTools, "evidence_log", base);
+  await withSlowGit(() => callTool(evidenceTools, "evidence_log", base));
   return JSON.parse(readFileSync(join(root, ".omca", "evidence", "verification-evidence.json"), "utf8"));
 }
 

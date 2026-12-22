@@ -139,13 +139,14 @@ describe("workingTreeStamp", () => {
     expect(await workingTreeStamp(scratchDir())).toBeNull();
   });
 
-  test("a repository git is too slow for, or fails on, is unfinished rather than no repository", async () => {
+  test("a repository git is too slow for is unfinished, whichever call it hangs on, and one git fails on has no stamp", async () => {
     const dir = repo();
-    mkdirSync(join(dir, "sub"));
-    await withSlowGit(async () => expect(await workingTreeStamp(join(dir, "sub"))).toBe(UNFINISHED));
+    expect(await withSlowGit(() => workingTreeStamp(dir))).toBe(UNFINISHED);
+    expect(await withSlowGit(() => workingTreeStamp(dir), "rev-parse")).toBe(UNFINISHED);
     writeFileSync(join(dir, ".git", "index"), "not an index");
-    expect(await workingTreeStamp(dir)).toBe(UNFINISHED);
+    expect(await workingTreeStamp(dir)).toBeNull();
   });
+
 
   describe("when the environment cannot make a stamp", () => {
     function expectStamp(dir: string, env: Record<string, string>, stamp: string): void {
@@ -165,10 +166,10 @@ describe("workingTreeStamp", () => {
       expectStamp(dir, { PATH: missing, Path: missing }, "null");
     });
 
-    test("a missing temp directory leaves the stamp unfinished instead of throwing", () => {
+    test("a missing temp directory gives no stamp instead of throwing", () => {
       const dir = repo();
       const missing = join(dir, "no-such-dir");
-      expectStamp(dir, { TMPDIR: missing, TEMP: missing, TMP: missing }, "Symbol(unfinished)");
+      expectStamp(dir, { TMPDIR: missing, TEMP: missing, TMP: missing }, "null");
     });
   });
 });

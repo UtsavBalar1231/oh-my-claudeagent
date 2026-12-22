@@ -24,13 +24,18 @@ test("a different error starts over", () => {
   expect(streak(["a", "b", "a"]).count).toBe(1);
 });
 
-test("errors that differ only in their numbers are the same error", () => {
+test("errors that differ only in the line they name or their timing are the same error", () => {
   expect(streak(["src/a.ts(3,9): error TS2322 [12.4ms]", "src/a.ts(14,2): error TS2322 [9ms]"]).count).toBe(2);
 });
 
+test("a different file or count is a different error", () => {
+  expect(streak(["not found: /app/migrations/001.sql", "not found: /app/migrations/002.sql"]).count).toBe(1);
+  expect(streak(["12 tests failed", "3 tests failed"]).count).toBe(1);
+});
+
 test("a difference after a long shared start still tells two errors apart", () => {
-  const banner = "x".repeat(500);
-  expect(streak([`${banner} first`, `${banner} second`]).count).toBe(1);
+  const banner = "PASSED a test\n".repeat(1_000);
+  expect(streak([`${banner}FAIL first`, `${banner}FAIL second`]).count).toBe(1);
 });
 
 test("a gap of exactly five minutes keeps the streak and a longer one starts it over", () => {
