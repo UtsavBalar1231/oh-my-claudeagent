@@ -24,7 +24,7 @@ import {
 import { hostname } from "os";
 import { dirname, join, resolve } from "path";
 var LOCK_STALE_MS = 30000;
-var LOCK_TIMEOUT_MS = 1e4;
+var limits = { lockMs: 1e4, gitMs: 5000 };
 var BUSY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
 var BUSY_TRIES = 10;
 var BUSY_BACKOFF_MIN_MS = 5;
@@ -84,7 +84,7 @@ function findRoot(dir) {
       cwd: dir,
       env: process.env,
       stderr: "pipe",
-      timeout: 5000,
+      timeout: limits.gitMs,
       windowsHide: true
     });
     const top = git.stdout.toString().trim();
@@ -245,7 +245,7 @@ function release(lockPath, held) {
       console.error(`omca: ${lockPath} no longer holds this holder's token; left in place`);
   });
 }
-async function withLock(lockPath, fn, timeoutMs = LOCK_TIMEOUT_MS) {
+async function withLock(lockPath, fn, timeoutMs = limits.lockMs) {
   mkdirSync(dirname(lockPath), { recursive: true });
   const nonce = crypto.randomUUID();
   const deadline = Date.now() + timeoutMs;
@@ -478,7 +478,7 @@ function file2(o) {
   return join5(o.root, ".omca/state/codex", identity(o.session) + ".json");
 }
 function validRun(r) {
-  return isRecord(r) && typeof r.id === "string" && typeof r.title === "string" && typeof r.review === "string" && ["running", "paused", "partial", "complete"].includes(String(r.phase)) && [r.revision, r.rounds, r.stalls, r.seen].every(Number.isSafeInteger) && Array.isArray(r.tasks) && r.tasks.length > 0 && r.tasks.length <= 100 && r.tasks.every((t, i) => isRecord(t) && typeof t.title === "string" && typeof t.note === "string" && ["pending", "active", "done", "blocked"].includes(String(t.state)) && Array.isArray(t.needs) && t.needs.every((n) => Number.isInteger(n) && n > 0 && n <= i)) && Array.isArray(r.checks) && r.checks.every((c) => isRecord(c) && typeof c.command === "string" && typeof c.tree === "string" && typeof c.at === "string" && (c.final === undefined || typeof c.final === "boolean") && (c.elapsedMs === undefined || typeof c.elapsedMs === "number" && Number.isSafeInteger(c.elapsedMs) && c.elapsedMs >= 0) && (c.code === null || c.code === "unavailable" || Number.isInteger(c.code)));
+  return isRecord(r) && typeof r.id === "string" && typeof r.title === "string" && typeof r.review === "string" && ["running", "paused", "partial", "complete"].includes(String(r.phase)) && [r.revision, r.rounds, r.stalls, r.seen].every(Number.isSafeInteger) && Array.isArray(r.tasks) && r.tasks.length > 0 && r.tasks.length <= 100 && r.tasks.every((t, i) => isRecord(t) && typeof t.title === "string" && typeof t.note === "string" && ["pending", "active", "done", "blocked"].includes(String(t.state)) && Array.isArray(t.needs) && t.needs.every((n) => Number.isInteger(n) && n > 0 && n <= i)) && Array.isArray(r.checks) && r.checks.every((c) => isRecord(c) && typeof c.command === "string" && typeof c.tree === "string" && typeof c.at === "string" && (c.treeUnfinished === undefined || typeof c.treeUnfinished === "boolean") && (c.final === undefined || typeof c.final === "boolean") && (c.elapsedMs === undefined || typeof c.elapsedMs === "number" && Number.isSafeInteger(c.elapsedMs) && c.elapsedMs >= 0) && (c.code === null || c.code === "unavailable" || Number.isInteger(c.code)));
 }
 function read(o) {
   const bytes = readLocal(o.root, file2(o));
@@ -1133,6 +1133,7 @@ function pullRequest(root, summary) {
     } catch {}
   });
 }
+var statusLimit = { ms: 300 };
 function gitSummary(root, items) {
   const now = performance.now();
   if (cached?.root !== root || now - cached.at >= 5000) {
@@ -1150,7 +1151,7 @@ function gitSummary(root, items) {
         "--ignore-submodules=all"
       ], {
         cwd: root,
-        timeout: 300,
+        timeout: statusLimit.ms,
         maxBuffer: 512 * 1024,
         stdin: "ignore",
         stderr: "ignore",
@@ -1418,7 +1419,7 @@ function footer(meta) {
   }
 }
 // package.json
-var version = "4.10.2";
+var version = "5.0.0";
 
 // servers/codex/server.ts
 function status(meta, root) {

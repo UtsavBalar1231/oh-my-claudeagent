@@ -24,7 +24,7 @@ import {
 import { hostname } from "os";
 import { dirname, join, resolve } from "path";
 var LOCK_STALE_MS = 30000;
-var LOCK_TIMEOUT_MS = 1e4;
+var limits = { lockMs: 1e4, gitMs: 5000 };
 var BUSY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
 var BUSY_TRIES = 10;
 var BUSY_BACKOFF_MIN_MS = 5;
@@ -84,7 +84,7 @@ function findRoot(dir) {
       cwd: dir,
       env: process.env,
       stderr: "pipe",
-      timeout: 5000,
+      timeout: limits.gitMs,
       windowsHide: true
     });
     const top = git.stdout.toString().trim();
@@ -245,7 +245,7 @@ function release(lockPath, held) {
       console.error(`omca: ${lockPath} no longer holds this holder's token; left in place`);
   });
 }
-async function withLock(lockPath, fn, timeoutMs = LOCK_TIMEOUT_MS) {
+async function withLock(lockPath, fn, timeoutMs = limits.lockMs) {
   mkdirSync(dirname(lockPath), { recursive: true });
   const nonce = crypto.randomUUID();
   const deadline = Date.now() + timeoutMs;
@@ -478,7 +478,7 @@ function file2(o) {
   return join5(o.root, ".omca/state/codex", identity(o.session) + ".json");
 }
 function validRun(r) {
-  return isRecord(r) && typeof r.id === "string" && typeof r.title === "string" && typeof r.review === "string" && ["running", "paused", "partial", "complete"].includes(String(r.phase)) && [r.revision, r.rounds, r.stalls, r.seen].every(Number.isSafeInteger) && Array.isArray(r.tasks) && r.tasks.length > 0 && r.tasks.length <= 100 && r.tasks.every((t, i) => isRecord(t) && typeof t.title === "string" && typeof t.note === "string" && ["pending", "active", "done", "blocked"].includes(String(t.state)) && Array.isArray(t.needs) && t.needs.every((n) => Number.isInteger(n) && n > 0 && n <= i)) && Array.isArray(r.checks) && r.checks.every((c) => isRecord(c) && typeof c.command === "string" && typeof c.tree === "string" && typeof c.at === "string" && (c.final === undefined || typeof c.final === "boolean") && (c.elapsedMs === undefined || typeof c.elapsedMs === "number" && Number.isSafeInteger(c.elapsedMs) && c.elapsedMs >= 0) && (c.code === null || c.code === "unavailable" || Number.isInteger(c.code)));
+  return isRecord(r) && typeof r.id === "string" && typeof r.title === "string" && typeof r.review === "string" && ["running", "paused", "partial", "complete"].includes(String(r.phase)) && [r.revision, r.rounds, r.stalls, r.seen].every(Number.isSafeInteger) && Array.isArray(r.tasks) && r.tasks.length > 0 && r.tasks.length <= 100 && r.tasks.every((t, i) => isRecord(t) && typeof t.title === "string" && typeof t.note === "string" && ["pending", "active", "done", "blocked"].includes(String(t.state)) && Array.isArray(t.needs) && t.needs.every((n) => Number.isInteger(n) && n > 0 && n <= i)) && Array.isArray(r.checks) && r.checks.every((c) => isRecord(c) && typeof c.command === "string" && typeof c.tree === "string" && typeof c.at === "string" && (c.treeUnfinished === undefined || typeof c.treeUnfinished === "boolean") && (c.final === undefined || typeof c.final === "boolean") && (c.elapsedMs === undefined || typeof c.elapsedMs === "number" && Number.isSafeInteger(c.elapsedMs) && c.elapsedMs >= 0) && (c.code === null || c.code === "unavailable" || Number.isInteger(c.code)));
 }
 function read(o) {
   const bytes = readLocal(o.root, file2(o));
@@ -800,11 +800,13 @@ var MKTEMP_SUBSTITUTION = /\$\([ \t]*mktemp(?:[ \t]+[^()$`;&|<>'"\n]*)?\)/g;
 var MKTEMP_COMMAND = /^[ \t]*mktemp(?:[ \t]+[^()$`;&|<>'"\n]*)?$/;
 var PWD_COMMAND = /^[ \t]*pwd(?:[ \t]+-[LP])?[ \t]*$/;
 var NAME = /^[A-Za-z_][A-Za-z0-9_]*/;
-var ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)(\+?)=/;
+var ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)(\[[^\]]*\])?(\+?)=/;
+var QUOTED_ASSIGNMENT = /^(["'])([A-Za-z_][A-Za-z0-9_]*\+?=)/;
 var INDEXED = /^([A-Za-z_][A-Za-z0-9_]*)\[/;
-var FUNCTION_HEADER = /^(?:function[ \t]+([A-Za-z_][\w.:-]*)(?:[ \t]*\([ \t]*\))?|([A-Za-z_][\w.:-]*)[ \t]*\([ \t]*\))[ \t]*$/;
+var FUNCTION_HEADER = /^(?:function[ \t]+([A-Za-z_][\w.:-]*)(?:[ \t]*\([ \t]*\))?|([A-Za-z_][\w.:-]*)[ \t]*\([ \t]*\))(?:\s*#[^\n]*(?:\n|$))*\s*$/;
 var ANCHORED = /^(?:[\\/~]|\$\{?(?:HOME|USERPROFILE)\b|[A-Za-z]:)/;
 var MAX_BASES = 8;
+var MAX_PATH = 4096;
 function closeParen(text, open) {
   let depth = 0;
   let quote = "";
@@ -826,10 +828,24 @@ function closeParen(text, open) {
   }
   return text.length;
 }
+function closeBrace(text, open) {
+  let depth = 0;
+  for (let i = open;i < text.length; i++) {
+    const ch = text.charAt(i);
+    if (ch === "\\")
+      i++;
+    else if (ch === "$" && text.charAt(i + 1) === "{")
+      depth++;
+    else if (ch === "}" && --depth === 0)
+      return i;
+  }
+  return text.length;
+}
 var closeBacktick = (text, open) => {
   const close = text.indexOf("`", open + 1);
   return close === -1 ? text.length : close;
 };
+var REDIRECTION_START = /^(?:[0-9]*|&|\{\w+\})[<>&|]*$/;
 function wordEnd(text, from, limit) {
   let quote = "";
   for (let i = from;i < limit; i++) {
@@ -842,14 +858,18 @@ function wordEnd(text, from, limit) {
       i++;
     else if (ch === "$" && next === "(")
       i = closeParen(text, i + 1);
-    else if (ch === "$" && next === "{" && quote === "")
-      i = Math.max(i, text.indexOf("}", i));
+    else if (ch === "$" && next === "{")
+      i = closeBrace(text, i);
     else if (ch === "`")
       i = closeBacktick(text, i);
     else if (quote === '"') {
       if (ch === '"')
         quote = "";
     } else if (/[ \t\n\v\f\r]/.test(ch))
+      return i;
+    else if ((ch === "<" || ch === ">") && !REDIRECTION_START.test(text.slice(from, i)))
+      return i;
+    else if (ch === "&" && next === ">" && i > from)
       return i;
     else if (ch === "'" || ch === '"')
       quote = ch;
@@ -867,26 +887,23 @@ function wordAt(text, from, limit = text.length) {
   if (i >= limit)
     return;
   const end = wordEnd(text, i, limit);
-  return { raw: text.slice(i, end), start: i, end };
+  return { raw: text.slice(i, end), end };
 }
 function rawWords(text, from = 0, limit = text.length) {
   const words = [];
   for (let word = wordAt(text, from, limit);word !== undefined; word = wordAt(text, word.end, limit))
-    words.push({ raw: word.raw, start: word.start });
+    words.push(word.raw);
   return words;
 }
-var REDIRECTION = /^(?:[0-9]*(?:<<<|<<-?|<>|>>|>\||[<>]&?)|&>>?)/;
-function withoutRedirections(words) {
-  const kept = [];
-  for (let i = 0;i < words.length; i++) {
-    const raw = words[i]?.raw ?? "";
-    const operator = REDIRECTION.exec(raw)?.[0];
-    if (operator === undefined)
-      kept.push(words[i]);
-    else if (operator === raw && !operator.endsWith("&"))
-      i++;
+var REDIRECTION = /^(?:(?:[0-9]*|\{\w+\})(?:<<<|<<-?|<>|>>|>\||[<>]&?)|&>>?)/;
+function* commandWords(text, from = 0, limit = text.length) {
+  let isTarget = false;
+  for (let word = wordAt(text, from, limit);word !== undefined; word = wordAt(text, word.end, limit)) {
+    const operator = REDIRECTION.exec(word.raw)?.[0];
+    if (operator === undefined && !isTarget)
+      yield word.raw;
+    isTarget = operator === word.raw;
   }
-  return kept;
 }
 function pwdOf(state) {
   const [only, ...rest] = state.bases;
@@ -916,68 +933,62 @@ function expandWord(raw, state) {
       i = close;
     } else if (ch === '"')
       isQuoted = !isQuoted;
+    else if (ch === "$" && !isQuoted && (next === "'" || next === '"'))
+      continue;
     else if (ch === "\\" && (isQuoted ? '$`"\\\n' : `$\`"' 	
 `).includes(next) && next !== "") {
       out += next === `
 ` ? "" : next;
       i++;
-    } else if (ch === "`")
-      return;
-    else if (ch === "$" && next === "(") {
-      const close = closeParen(raw, i + 1);
-      const inner = raw.slice(i + 2, close);
+    } else if (ch === "`" || ch === "$" && next === "(") {
+      const close = ch === "`" ? closeBacktick(raw, i) : closeParen(raw, i + 1);
+      const inner = raw.slice(i + (ch === "`" ? 1 : 2), close);
       const pwd = PWD_COMMAND.test(inner) ? pwdOf(state) : undefined;
       const value = MKTEMP_COMMAND.test(inner) ? MKTEMP_PATH : pwd;
       if (value === undefined || !insert(value, close + 1))
         return;
       i = close;
-    } else if (ch === "$" && next === "{") {
-      const close = raw.indexOf("}", i);
-      if (close === -1)
+    } else if (ch === "$" && (next === "{" || NAME.test(raw.slice(i + 1)))) {
+      const isBraced = next === "{";
+      const end = isBraced ? closeBrace(raw, i) + 1 : i + 1 + (NAME.exec(raw.slice(i + 1))?.[0].length ?? 0);
+      const [, name = "", operator, word = ""] = /^\$\{?([A-Za-z_][A-Za-z0-9_]*)(?:\[0\])?(?:(:[?-])(.*))?\}?$/s.exec(isBraced ? raw.slice(i, end - 1) : raw.slice(i, end)) ?? [];
+      let value = name === "PWD" ? pwdOf(state) : state.vars.get(name);
+      if (operator === ":-" && value === "")
+        value = expandWord(word, state);
+      if (name === "" || value === undefined && (name === "PWD" || operator === ":-"))
         return;
-      const body = /^([A-Za-z_][A-Za-z0-9_]*)(:\?[^}]*)?$/.exec(raw.slice(i + 2, close));
-      if (body === null)
+      const reference = isBraced ? `\${${name}${operator ?? ""}}` : `$${name}`;
+      if (!insert(value ?? reference, end))
         return;
-      const name = body[1] ?? "";
-      if (!insert(state.vars.get(name) ?? (body[2] === undefined ? `\${${name}}` : `\${${name}:?}`), close + 1))
-        return;
-      i = close;
-    } else if (ch === "$" && NAME.test(raw.slice(i + 1))) {
-      const name = NAME.exec(raw.slice(i + 1))?.[0] ?? "";
-      const value = name === "PWD" ? pwdOf(state) : state.vars.get(name);
-      if (name === "PWD" && value === undefined || !insert(value ?? `$${name}`, i + 1 + name.length))
-        return;
-      i += name.length;
+      i = end - 1;
     } else
       out += ch;
   }
   return out;
 }
-function cdTarget(words, state, home) {
-  let at = 1;
-  while (/^-[LPe@]+$/.test(words[at]?.raw ?? ""))
+function enter(base, name, words, state, home) {
+  const { isFallback } = base;
+  let at = 0;
+  while (/^-[LPe@]+$/.test(words[at] ?? ""))
     at++;
-  if (words[at]?.raw === "--")
+  if (words[at] === "--")
     at++;
   const word = words[at];
+  if (name === "popd" || word === "-")
+    return { dir: undefined, isFallback };
   if (word === undefined)
-    return home === undefined ? "~" : home;
-  if (word.raw === "-")
-    return;
-  const dir = expandWord(word.raw, state)?.replace(/^\$PWD(?:\/+|$)/, "");
+    return { dir: home ?? "~", isFallback };
+  const path = expandWord(word, { ...state, bases: [base] });
+  const dir = path?.replace(/^\$PWD(?:\/+|$)/, "");
   if (dir === undefined || dir.startsWith("$") && !/^\$\{?HOME\b/.test(dir))
-    return;
-  return dir === "" ? "." : dir;
-}
-function joinBase(base, dir) {
-  if (dir === undefined)
-    return { dir: undefined, isFallback: base.isFallback };
-  if (ANCHORED.test(dir) || base.dir === "")
-    return { dir, isFallback: base.isFallback };
+    return { dir: undefined, isFallback };
+  if (dir !== path || ANCHORED.test(dir))
+    return { dir, isFallback };
   if (base.dir === undefined)
     return base;
-  return { dir: `${base.dir.replace(/[\\/]+$/, "")}/${dir}`, isFallback: base.isFallback };
+  return { dir: base.dir === "" ? dir || "." : `${base.dir.replace(/[\\/]+$/, "")}/${dir}`, isFallback };
 }
+var fallback = (bases) => bases.map((base) => ({ ...base, isFallback: true }));
 function dedupe(bases) {
   const seen = new Map;
   for (const base of bases) {
@@ -987,29 +998,33 @@ function dedupe(bases) {
       seen.set(key, base);
   }
   const kept = [...seen.values()];
-  return kept.length > MAX_BASES ? [{ dir: undefined, isFallback: true }] : kept;
+  return kept.length > MAX_BASES ? [...kept.filter((base) => !base.isFallback && (base.dir ?? "").length <= MAX_PATH), { dir: undefined, isFallback: true }] : kept;
 }
 var OPENERS = { if: "if", while: "loop", until: "loop", for: "loop", select: "loop", case: "case" };
 var CLOSERS = { fi: "if", done: "loop", esac: "case", "}": "brace" };
 var READERS = new Set(["read", "mapfile", "readarray", "getopts", "unset", "let"]);
 var DECLARERS = new Set(["export", "readonly", "local", "declare", "typeset"]);
+var MOVERS = new Set(["cd", "pushd", "popd"]);
+var RUNNERS = new Set(["source", ".", "eval"]);
 function walkBash(command, scan, queries, home, initial = SESSION_STATE.bases, bodies = []) {
   const env = new Map;
   const maybe = new Set;
   const functions = new Set;
+  const written = new Set;
+  let changes = "names";
   let bases = [...initial];
   const frames = [];
   const snapshots = [];
-  let top = { kind: "subshell", start: 0, undo: [], writes: [], cds: [], entry: bases, pending: [], statement: -1, prev: "start" };
+  let top = { kind: "subshell", start: 0, undo: [], writes: [], cds: [], entry: bases, pending: [], statement: -1, prev: "start", isFunction: false };
   frames.push(top);
   const open = (kind, start) => {
-    top = { kind, start, undo: [], writes: [], cds: [], entry: bases, pending: [], statement: -1, prev: "start" };
+    top = { kind, start, undo: [], writes: [], cds: [], entry: bases, pending: [], statement: -1, prev: "start", isFunction: false };
     frames.push(top);
   };
   const state = () => ({ vars: env, maybe, bases });
   const assign = (name, value, at, isMaybe = false) => {
     const subshell = frames.findLast((frame) => frame.kind === "subshell");
-    subshell?.undo.push([name, env.has(name), env.get(name)]);
+    subshell?.undo.push({ name, had: env.has(name), value: env.get(name), isMaybe: maybe.has(name) });
     env.set(name, value);
     if (isMaybe)
       maybe.add(name);
@@ -1018,22 +1033,24 @@ function walkBash(command, scan, queries, home, initial = SESSION_STATE.bases, b
     if (top.kind !== "subshell")
       top.writes.push({ at, name });
   };
-  const forget = (at) => {
-    for (const known of env.keys())
-      assign(known, undefined, at, true);
-    bases = dedupe([...bases, { dir: undefined, isFallback: true }]);
-  };
   const changeDir = (next, at) => {
     bases = dedupe(next);
     if (top.kind !== "subshell")
       top.cds.push(at);
+  };
+  const forget = (at, what) => {
+    for (const known of env.keys())
+      if (what === "anything" || written.has(known))
+        assign(known, undefined, at, true);
+    if (what !== "names")
+      changeDir([...bases, { dir: undefined, isFallback: true }], at);
   };
   const settle = (frame) => {
     for (const pending of frame.pending) {
       if ("name" in pending)
         assign(pending.name, undefined, frame.statement, true);
       else
-        bases = dedupe([...bases, ...pending.before.map((base) => ({ ...base, isFallback: true }))]);
+        bases = dedupe([...pending.isConditional ? fallback(bases) : bases, ...fallback(pending.before)]);
     }
     frame.pending = [];
   };
@@ -1042,65 +1059,70 @@ function walkBash(command, scan, queries, home, initial = SESSION_STATE.bases, b
       return;
     const isPiped = top.prev === "|" || next === "|";
     const condition = top.prev;
-    const words = [];
-    for (let word = wordAt(command, start, end);word !== undefined; word = wordAt(command, word.end, end)) {
-      words.push(word);
-      if (!ASSIGNMENT.test(word.raw))
-        break;
-    }
+    const words = commandWords(command, start, end);
     const set = (name, value) => {
       const isMaybe = isPiped || condition === "||";
       assign(name, isMaybe ? undefined : value, start, isMaybe);
       if (condition === "&&")
         top.pending.push({ name });
     };
-    const isPrefixed = words.length > 1 && !ASSIGNMENT.test(words.at(-1)?.raw ?? "");
-    if (!isPrefixed && words.every((word) => ASSIGNMENT.test(word.raw))) {
-      for (const word of words) {
-        const [, name = "", append] = ASSIGNMENT.exec(word.raw) ?? [];
-        set(name, append === "+" ? undefined : expandWord(word.raw.slice(word.raw.indexOf("=") + 1), state()));
-      }
+    const setWord = (raw) => {
+      const [head, name = "", index, append] = ASSIGNMENT.exec(raw) ?? [];
+      if (head === undefined)
+        return false;
+      if (index !== undefined && index !== "[0]")
+        return true;
+      const isArray = raw.charAt(head.length) === "(";
+      const first = isArray ? wordAt(raw, head.length + 1, raw.length - 1)?.raw : raw.slice(head.length);
+      const isUnknown = first === undefined || isArray && (append === "+" || /[*?[{]/.test(first));
+      const value = isUnknown ? undefined : expandWord(first, state());
+      const before = append === "+" && env.has(name) ? env.get(name) : "";
+      set(name, value === undefined || before === undefined ? undefined : before + value);
+      return true;
+    };
+    const assignments = [];
+    let word = words.next().value;
+    for (;word !== undefined && ASSIGNMENT.test(word); word = words.next().value)
+      assignments.push(word);
+    if (word === undefined) {
+      for (const raw of assignments)
+        setWord(raw);
       return;
     }
-    let first = words.at(-1);
-    if (first !== undefined && /^(?:builtin|command)$/.test(first.raw))
-      first = wordAt(command, first.end, end);
-    const name = first?.raw ?? "";
+    while (word !== undefined && /^(?:builtin|command|time|-p|--)$/.test(word))
+      word = words.next().value;
+    const name = word?.replace(/["'\\]/g, "") ?? "";
+    const args = DECLARERS.has(name) || READERS.has(name) || name === "printf" ? [...words] : [];
+    const isIndirect = name.startsWith("$") || args.some((raw, at) => /^"?\$/.test(raw) && (name !== "printf" || args[at - 1] === "-v"));
+    if ((isIndirect || RUNNERS.has(name)) && frames.some((frame) => frame.isFunction))
+      changes = "anything";
     if (functions.has(name)) {
-      forget(start);
-      return;
-    }
-    if (first === undefined || !(name === "cd" || name === "pushd" || name === "popd" || DECLARERS.has(name) || READERS.has(name) || name === "printf" || name === "source" || name === "." || name === "eval")) {
-      return;
-    }
-    const args = rawWords(command, first.start, end);
-    if (name === "cd" || name === "pushd" || name === "popd") {
-      const dir = name === "popd" ? undefined : cdTarget(args, state(), home);
-      const moved = bases.map((base) => joinBase(base, dir));
+      forget(start, changes);
+    } else if (RUNNERS.has(name)) {
+      forget(start, "anything");
+    } else if (MOVERS.has(name)) {
+      const operands = [...words];
+      const moved = bases.map((base) => enter(base, name, operands, state(), home));
       if (isPiped)
         changeDir([...bases, { dir: undefined, isFallback: true }], start);
       else if (condition === "||")
-        changeDir([...moved, ...bases.map((base) => ({ ...base, isFallback: true }))], start);
+        changeDir(fallback([...moved, ...bases]), start);
       else {
-        top.pending.push({ before: bases });
+        top.pending.push({ before: bases, isConditional: condition === "&&" });
         changeDir(moved, start);
       }
     } else if (DECLARERS.has(name)) {
-      for (const arg of args.slice(1)) {
-        const assignment = ASSIGNMENT.exec(arg.raw);
-        if (assignment !== null)
-          set(assignment[1] ?? "", expandWord(arg.raw.slice(arg.raw.indexOf("=") + 1), state()));
-        else if (NAME.test(arg.raw) && name !== "export" && name !== "readonly")
-          set(arg.raw, undefined);
+      for (const raw of args) {
+        const isAssignment = setWord(raw.replace(QUOTED_ASSIGNMENT, "$2$1"));
+        if (!isAssignment && NAME.test(raw) && name !== "export" && name !== "readonly")
+          set(raw, undefined);
       }
     } else if (READERS.has(name) || name === "printf") {
-      for (const arg of args.slice(1)) {
-        const target = INDEXED.exec(arg.raw)?.[1] ?? ASSIGNMENT.exec(arg.raw)?.[1] ?? NAME.exec(arg.raw)?.[0];
-        if (target !== undefined && target === arg.raw.replace(/[[=+].*$/s, ""))
+      for (const raw of args) {
+        const target = INDEXED.exec(raw)?.[1] ?? NAME.exec(raw)?.[0];
+        if (target !== undefined && target === raw.replace(/[[=+].*$/s, ""))
           set(target, undefined);
       }
-    } else if (name === "source" || name === "." || name === "eval") {
-      forget(start);
     }
   };
   const isText = (at) => {
@@ -1135,15 +1157,25 @@ function walkBash(command, scan, queries, home, initial = SESSION_STATE.bases, b
       const closing = frames.pop();
       top = frames.at(-1);
       if (closing.kind === "subshell") {
-        for (const [name, had, value] of closing.undo.reverse()) {
+        for (const { name, had, value, isMaybe } of closing.undo.reverse()) {
           if (had)
             env.set(name, value);
           else
             env.delete(name);
+          if (isMaybe)
+            maybe.add(name);
+          else
+            maybe.delete(name);
         }
         bases = closing.entry;
       } else {
         settle(closing);
+        if (closing.isFunction) {
+          for (const write of closing.writes)
+            written.add(write.name);
+          if (closing.cds.length > 0 && changes === "names")
+            changes = "directory";
+        }
         if (closing.kind === "loop") {
           for (const snapshot of snapshots) {
             if (snapshot.at <= closing.start)
@@ -1161,8 +1193,10 @@ function walkBash(command, scan, queries, home, initial = SESSION_STATE.bases, b
         for (const name of new Set(closing.writes.map((write) => write.name)))
           assign(name, undefined, at, true);
         if (closing.cds.length > 0)
-          changeDir([...bases, ...closing.entry.map((base) => ({ ...base, isFallback: true }))], at);
+          changeDir(fallback([...bases, ...closing.entry]), at);
       }
+      if (top.statement === -1)
+        top.prev = "start";
       if (closing === frame)
         return;
     }
@@ -1174,15 +1208,18 @@ function walkBash(command, scan, queries, home, initial = SESSION_STATE.bases, b
       maybe.add(write.name);
     }
     if (top.cds.length > 0)
-      bases = dedupe([...bases, ...top.entry.map((base) => ({ ...base, isFallback: true }))]);
+      bases = dedupe(fallback([...bases, ...top.entry]));
     top.prev = "start";
   };
   let query = 0;
-  for (let i = 0;i < scan.length; i++) {
-    while (query < queries.length && (queries[query] ?? 0) <= i) {
-      snapshots.push({ at: queries[query] ?? 0, vars: new Map(env), maybe: new Set(maybe), bases: [...bases] });
-      query++;
+  const answer = (until) => {
+    for (;query < queries.length && (queries[query] ?? 0) <= until; query++) {
+      const at = queries[query] ?? 0;
+      snapshots.push({ at, vars: new Map(env), maybe: new Set(maybe), bases: [...bases] });
     }
+  };
+  for (let i = 0;i < scan.length; i++) {
+    answer(i);
     const ch = scan.charAt(i);
     const next = scan.charAt(i + 1);
     if (ch === "`") {
@@ -1196,14 +1233,10 @@ function walkBash(command, scan, queries, home, initial = SESSION_STATE.bases, b
       }
       continue;
     }
-    if (ch === "#" && (i === 0 || /[ \t\n;&|(]/.test(scan.charAt(i - 1)))) {
-      const eol = scan.indexOf(`
-`, i);
-      i = (eol === -1 ? scan.length : eol) - 1;
-      continue;
-    }
     if (ch === ";" || ch === `
 ` || ch === "\r") {
+      if (ch !== ";" && (top.statement === -1 ? top.prev !== "start" : FUNCTION_HEADER.test(command.slice(top.statement, i))))
+        continue;
       const isCaseBreak = ch === ";" && (next === ";" || next === "&");
       endStatement(i, "end");
       if (isCaseBreak) {
@@ -1224,7 +1257,7 @@ function walkBash(command, scan, queries, home, initial = SESSION_STATE.bases, b
       i++;
       continue;
     }
-    if (ch === "|") {
+    if (ch === "|" && scan.charAt(i - 1) !== ">") {
       endStatement(i, "|");
       if (next === "&")
         i++;
@@ -1258,9 +1291,10 @@ function walkBash(command, scan, queries, home, initial = SESSION_STATE.bases, b
       top.statement = -1;
       top.prev = "start";
       open("brace", i);
+      top.isFunction = true;
       continue;
     }
-    if (/[ \t\v\f]/.test(ch) || top.statement !== -1)
+    if (/[ \t\v\f#]/.test(ch) || top.statement !== -1)
       continue;
     const word = /^[^ \t\n\v\f\r;&|()<>`]+/.exec(scan.slice(i, i + 8))?.[0] ?? "";
     const isWordEnd = /^(?:$|[ \t\n\v\f\r;&|()<>`])/.test(scan.charAt(i + word.length));
@@ -1288,11 +1322,8 @@ function walkBash(command, scan, queries, home, initial = SESSION_STATE.bases, b
     }
     i += word.length - 1;
   }
-  while (query < queries.length) {
-    snapshots.push({ at: queries[query] ?? 0, vars: new Map(env), maybe: new Set(maybe), bases: [...bases] });
-    query++;
-  }
-  return new Map(snapshots.map((snapshot) => [snapshot.at, { vars: snapshot.vars, maybe: snapshot.maybe, bases: snapshot.bases }]));
+  answer(Number.POSITIVE_INFINITY);
+  return new Map(snapshots.map(({ at, ...found }) => [at, found]));
 }
 
 // src/core/targets.ts
@@ -1780,7 +1811,7 @@ var WRAPPERS = [
 ].join("|");
 var PREFIX = `${KEYWORDS}${ENV_ASSIGN}(?:(?:${WRAPPERS})${ENV_ASSIGN})*`;
 var RM = new RegExp(`(^|[;&|()\`\\n\\r])${S}*${PREFIX}${commandWord("rm")}(?=${S}|$)`);
-var RM_ARGS = new RegExp(`^((?:${CWD_SUBSTITUTION.bash.source}|${MKTEMP_SUBSTITUTION.source}|[^;&|)\`\\n\\r])*)([^]?)`);
+var RM_ARGS = new RegExp(`^((?:${CWD_SUBSTITUTION.bash.source}|${MKTEMP_SUBSTITUTION.source}|[<>]&|&>|>\\||[^;&|)\`\\n\\r])*)([^]?)`);
 var GIT_GLOBALS = `((-C${S}+${ARGUMENT}|-c${S}+${ARGUMENT}|-c${NS}+|--git-dir[= \\t\\n\\v\\f\\r]${ARGUMENT}|--work-tree[= \\t\\n\\v\\f\\r]${ARGUMENT}|--no-pager|--paginate|-p|--bare|--literal-pathspecs|--no-replace-objects)${S}+)*`;
 function gitPatterns(commandPosition, git) {
   const at = `(?<=^|${commandPosition})${S}*${PREFIX}${commandWord(git)}${S}+(?<globals>${GIT_GLOBALS})`;
@@ -1846,7 +1877,7 @@ function blankLine(line, span) {
   }
   return out;
 }
-function blankBodies(command, from, pending, bodies) {
+function blankBodies(command, from, pending, bodies, isSubstituted) {
   let out = "";
   let at = from;
   for (const { word, stripsTabs, isQuoted, at: opener } of pending) {
@@ -1859,6 +1890,11 @@ function blankBodies(command, from, pending, bodies) {
 `, at);
       const line = command.slice(at, eol === -1 ? command.length : eol);
       const stripped = stripsTabs ? line.replace(/^\t+/, "") : line;
+      if (isSubstituted && stripped.startsWith(word) && /^[ \t]*\)/.test(stripped.slice(word.length))) {
+        bodies.push({ at: opener, start, end: at, text: lines.join(`
+`) });
+        return out + line.slice(0, line.length - stripped.length + word.length);
+      }
       const isTerminator = stripped.replace(/\r$/, "") === word;
       out += (isTerminator ? line : isQuoted ? "_".repeat(line.length) : blankLine(line, span)) + (eol === -1 ? "" : `
 `);
@@ -1880,29 +1916,40 @@ function neutralize(command) {
   let out = "";
   const pending = [];
   const bodies = [];
+  let isInBackticks = false;
   for (let i = 0;i < command.length; i++) {
     const ch = command.charAt(i);
     const next = command.charAt(i + 1);
     const top = frames.at(-1);
-    if (top?.kind === "'") {
+    const readsHeredocs = top === undefined || top.kind === "$(" && top.isArithmetic !== true;
+    if (top?.kind === "$'" && ch === "\\" && next !== "") {
+      out += "\\_";
+      i++;
+    } else if (top?.kind === "'" || top?.kind === "$'") {
       out += ";&|()\n\r$`".includes(ch) ? "_" : ch;
       if (ch === "'")
         frames.pop();
-    } else if (top?.kind === '"') {
-      if (ch === "\\" && (next === "$" || next === "`" || next === "\\" || next === '"')) {
+    } else if (top?.kind === '"' || top?.kind === "${") {
+      if (ch === "\\" && next !== "" && (top.kind === "${" || "$`\\\"".includes(next))) {
         out += ch + (next === "\\" ? next : "_");
         i++;
       } else if (ch === "$" && next === "(") {
-        frames.push({ kind: "$(", depth: 0 });
+        frames.push({ kind: "$(", depth: 0, isArithmetic: command.charAt(i + 2) === "(" });
         out += ch + next;
         i++;
       } else if (ch === "`") {
         frames.push({ kind: "`", depth: 0 });
         out += ch;
+      } else if (ch === "$" && next === "{") {
+        frames.push({ kind: "${", depth: top.kind === '"' ? 1 : top.depth });
+        out += ch + next;
+        i++;
       } else {
-        if (ch === '"')
+        if (ch === (top.kind === '"' ? '"' : "}"))
           frames.pop();
-        out += ch !== '"' && `;&|()
+        else if (top.kind === "${" && (ch === '"' || ch === "'" && top.depth === 0))
+          frames.push({ kind: ch, depth: 0 });
+        out += `;&|()
 \r`.includes(ch) ? "_" : ch;
       }
     } else if (ch === "`" && top?.kind === "`") {
@@ -1915,16 +1962,29 @@ function neutralize(command) {
       out += next === `
 ` ? "  " : `\\${";&|()`'\"$<>".includes(next) ? "_" : next}`;
       i++;
+    } else if (ch === "$" && (next === "{" || next === "(")) {
+      frames.push({ kind: `$${next}`, depth: 0, isArithmetic: command.startsWith("((", i + 1) });
+      out += ch + next;
+      i++;
+    } else if (ch === "#" && /(?:^|[\n`]|(?<!\\)[;&|( \t])$/.test(command.slice(Math.max(0, i - 2), i)) && (command.charAt(i - 1) !== "`" || isInBackticks || top?.kind === "`")) {
+      const ends = isInBackticks || top?.kind === "`" ? "\n`" : `
+`;
+      out += `
+`;
+      while (i + 1 < command.length && !ends.includes(command.charAt(i + 1))) {
+        out += "#";
+        i++;
+      }
     } else if (ch === "'" || ch === '"') {
-      frames.push({ kind: ch, depth: 0 });
+      frames.push({ kind: ch === "'" && command.charAt(i - 1) === "$" ? "$'" : ch, depth: 0 });
       out += ch;
     } else if (ch === `
-` && frames.length === 0 && pending.length > 0) {
-      const blanked = blankBodies(command, i + 1, pending, bodies);
+` && readsHeredocs && pending.length > 0) {
+      const blanked = blankBodies(command, i + 1, pending, bodies, top !== undefined);
       pending.length = 0;
       out += ch + blanked;
       i += blanked.length;
-    } else if (ch === "<" && next === "<" && command.charAt(i - 1) !== "<" && frames.length === 0) {
+    } else if (ch === "<" && next === "<" && command.charAt(i - 1) !== "<" && readsHeredocs) {
       const heredoc = HEREDOC.exec(command.slice(i));
       if (heredoc === null) {
         out += ch;
@@ -1939,6 +1999,8 @@ function neutralize(command) {
         i += heredoc[0].length - 1;
       }
     } else {
+      if (ch === "`")
+        isInBackticks = !isInBackticks;
       if (top?.kind === "$(")
         top.depth += ch === "(" ? 1 : ch === ")" ? -1 : 0;
       out += ch;
@@ -1976,8 +2038,11 @@ function shellWordSpans(text) {
         start = i;
       if (ch === "'" || ch === '"')
         quote = ch;
-      else if (ch === "\\" && /[ \t]/.test(next)) {
+      else if (ch === "\\" && /[ \t'"]/.test(next)) {
         word += next;
+        i++;
+      } else if (ch === "\\" && next === "\\") {
+        word += ch + next;
         i++;
       } else
         word += ch;
@@ -2068,8 +2133,8 @@ function recursiveRemoval(command, invocation, state, ctx) {
   const options = [];
   const operands = [];
   let isEndOfOptions = false;
-  for (const word of withoutRedirections(rawWords(command, invocation.start, invocation.end))) {
-    const text = plainWord(word.raw);
+  for (const word of commandWords(command, invocation.start, invocation.end)) {
+    const text = plainWord(word);
     if (isEndOfOptions)
       operands.push(word);
     else if (text === "--")
@@ -2086,10 +2151,13 @@ function recursiveRemoval(command, invocation, state, ctx) {
     return { reason: RM_SUBSTITUTION_REASON };
   if (options.some((option) => abbreviates(option, "--no-preserve-root", 4)))
     return { reason: RM_NO_PRESERVE_ROOT_REASON };
-  for (const operand of operands) {
-    const reason = targetReason(expandWord(operand.raw, state) ?? plainWord(operand.raw), state, ctx);
-    if (reason !== undefined)
-      return { reason };
+  for (const raw of operands) {
+    for (const base of state.bases) {
+      const here = { ...state, bases: [base] };
+      const reason = targetReason(expandWord(raw, base.isFallback ? state : here) ?? plainWord(raw), here, ctx);
+      if (reason !== undefined)
+        return { reason };
+    }
   }
   return { reason: undefined };
 }
@@ -2226,15 +2294,15 @@ function repositories(globals, state, ctx, expand) {
   let isKnown = true;
   const valueOf = (raw) => raw === undefined ? undefined : resolveDir(expand(raw), ctx);
   for (let i = 0;i < words.length; i++) {
-    const word = words[i]?.raw ?? "";
+    const word = words[i] ?? "";
     const long = /^--(git-dir|work-tree)(?:=(.*))?$/s.exec(word);
     if (word === "-C") {
-      const dir = valueOf(words[++i]?.raw);
+      const dir = valueOf(words[++i]);
       dirs = dirs.map((base) => base === undefined || dir === undefined ? undefined : ANCHORED.test(dir) || base === "" ? dir : `${base}/${dir}`);
     } else if (word === "-c")
       i++;
     else if (long !== null) {
-      const value = valueOf(long[2] ?? words[++i]?.raw);
+      const value = valueOf(long[2] ?? words[++i]);
       if (value === undefined)
         isKnown = false;
       else if (long[1] === "git-dir")
@@ -2373,6 +2441,8 @@ function nestedScripts(command, scan, bodies, shell) {
     const script = innerScript(name, words, raw, heredoc);
     if (script === undefined)
       continue;
+    if (heredoc !== undefined && /^\$\(\s*cat\s*<</.test(script.text))
+      script.text = heredoc.text;
     if (script.body !== undefined)
       read.push(script.body);
     const spans = script.body === undefined ? [{ start, end: reached }] : [{ start, end: reached }, script.body];
@@ -2418,7 +2488,7 @@ function analyze(command, ctx, depth, bases) {
     if (removal.isSubstituted)
       return { catastrophic: RM_SUBSTITUTION_REASON, removes: true, git: [] };
     for (const target of removal.targets) {
-      const reason = targetReason(target, SESSION_STATE, ctx);
+      const reason = targetReason(target, { ...SESSION_STATE, bases }, ctx);
       if (reason !== undefined)
         return { catastrophic: reason, removes: true, git: [] };
     }
@@ -2437,8 +2507,8 @@ function analyze(command, ctx, depth, bases) {
   }
   return { removes, git: [...outside(git, spans), ...inner].sort((a, b) => a.index - b.index) };
 }
-function classify(command, ctx = BASH) {
-  const found = analyze(command, ctx, 0, SESSION_STATE.bases);
+function classify(command, ctx = BASH, start = "") {
+  const found = analyze(command, ctx, 0, [{ dir: start, isFallback: false }]);
   if (found.catastrophic !== undefined)
     return { kind: "catastrophic", reason: found.catastrophic };
   if (found.git.length === 0)

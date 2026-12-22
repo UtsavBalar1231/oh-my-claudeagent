@@ -24,7 +24,7 @@ import {
 import { hostname } from "os";
 import { dirname, join, resolve } from "path";
 var LOCK_STALE_MS = 30000;
-var LOCK_TIMEOUT_MS = 1e4;
+var limits = { lockMs: 1e4, gitMs: 5000 };
 var BUSY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
 var BUSY_TRIES = 10;
 var BUSY_BACKOFF_MIN_MS = 5;
@@ -84,7 +84,7 @@ function findRoot(dir) {
       cwd: dir,
       env: process.env,
       stderr: "pipe",
-      timeout: 5000,
+      timeout: limits.gitMs,
       windowsHide: true
     });
     const top = git.stdout.toString().trim();
@@ -245,7 +245,7 @@ function release(lockPath, held) {
       console.error(`omca: ${lockPath} no longer holds this holder's token; left in place`);
   });
 }
-async function withLock(lockPath, fn, timeoutMs = LOCK_TIMEOUT_MS) {
+async function withLock(lockPath, fn, timeoutMs = limits.lockMs) {
   mkdirSync(dirname(lockPath), { recursive: true });
   const nonce = crypto.randomUUID();
   const deadline = Date.now() + timeoutMs;
@@ -478,7 +478,7 @@ function file2(o) {
   return join5(o.root, ".omca/state/codex", identity(o.session) + ".json");
 }
 function validRun(r) {
-  return isRecord(r) && typeof r.id === "string" && typeof r.title === "string" && typeof r.review === "string" && ["running", "paused", "partial", "complete"].includes(String(r.phase)) && [r.revision, r.rounds, r.stalls, r.seen].every(Number.isSafeInteger) && Array.isArray(r.tasks) && r.tasks.length > 0 && r.tasks.length <= 100 && r.tasks.every((t, i) => isRecord(t) && typeof t.title === "string" && typeof t.note === "string" && ["pending", "active", "done", "blocked"].includes(String(t.state)) && Array.isArray(t.needs) && t.needs.every((n) => Number.isInteger(n) && n > 0 && n <= i)) && Array.isArray(r.checks) && r.checks.every((c) => isRecord(c) && typeof c.command === "string" && typeof c.tree === "string" && typeof c.at === "string" && (c.final === undefined || typeof c.final === "boolean") && (c.elapsedMs === undefined || typeof c.elapsedMs === "number" && Number.isSafeInteger(c.elapsedMs) && c.elapsedMs >= 0) && (c.code === null || c.code === "unavailable" || Number.isInteger(c.code)));
+  return isRecord(r) && typeof r.id === "string" && typeof r.title === "string" && typeof r.review === "string" && ["running", "paused", "partial", "complete"].includes(String(r.phase)) && [r.revision, r.rounds, r.stalls, r.seen].every(Number.isSafeInteger) && Array.isArray(r.tasks) && r.tasks.length > 0 && r.tasks.length <= 100 && r.tasks.every((t, i) => isRecord(t) && typeof t.title === "string" && typeof t.note === "string" && ["pending", "active", "done", "blocked"].includes(String(t.state)) && Array.isArray(t.needs) && t.needs.every((n) => Number.isInteger(n) && n > 0 && n <= i)) && Array.isArray(r.checks) && r.checks.every((c) => isRecord(c) && typeof c.command === "string" && typeof c.tree === "string" && typeof c.at === "string" && (c.treeUnfinished === undefined || typeof c.treeUnfinished === "boolean") && (c.final === undefined || typeof c.final === "boolean") && (c.elapsedMs === undefined || typeof c.elapsedMs === "number" && Number.isSafeInteger(c.elapsedMs) && c.elapsedMs >= 0) && (c.code === null || c.code === "unavailable" || Number.isInteger(c.code)));
 }
 function read(o) {
   const bytes = readLocal(o.root, file2(o));
@@ -649,8 +649,9 @@ async function observe(o, input) {
 import { copyFileSync, existsSync as existsSync2, mkdirSync as mkdirSync3, mkdtempSync, rmSync as rmSync2, statSync as statSync2, utimesSync } from "fs";
 import { tmpdir } from "os";
 import { join as join6, resolve as resolve4 } from "path";
-var GIT_TIMEOUT_MS = 3000;
-var NOT_THE_PROJECT = [".claude/worktrees", "[.]omca/state/**", "[.]omca/evidence/**"].map((path) => ":(top,exclude)" + path);
+var gitLimit = { ms: 3000 };
+var NOT_THE_PROJECT = ["[.]claude/worktrees/**", "[.]claude/agent-memory/**", "[.]omca/state/**", "[.]omca/evidence/**"];
+var UNFINISHED = Symbol("unfinished");
 async function git(cwd, args, env = {}) {
   const proc = Bun.spawn(["git", ...args], {
     cwd,
@@ -658,16 +659,26 @@ async function git(cwd, args, env = {}) {
     stdin: "ignore",
     stdout: "pipe",
     stderr: "ignore",
-    timeout: GIT_TIMEOUT_MS,
     windowsHide: true
   });
-  const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-  return code === 0 ? stdout.trim() : null;
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(UNFINISHED), gitLimit.ms);
+  });
+  const finished = Promise.all([new Response(proc.stdout).text(), proc.exited]).then(([stdout, code]) => code === 0 ? stdout.trim() : null);
+  try {
+    const result = await Promise.race([finished, timeout]);
+    if (result === UNFINISHED)
+      proc.kill();
+    return result;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 async function stampWith(root, scratch) {
   const paths = await git(root, ["rev-parse", "--git-path", "index", "--git-path", "objects"]);
-  if (paths === null)
-    return null;
+  if (typeof paths !== "string")
+    return paths;
   const [index, objects] = paths.split(/\r?\n/);
   if (index === undefined || objects === undefined)
     return null;
@@ -685,9 +696,11 @@ async function stampWith(root, scratch) {
     GIT_ALTERNATE_OBJECT_DIRECTORIES: resolve4(root, objects)
   };
   const lfs = ["-c", `lfs.storage=${join6(scratch, "lfs")}`];
-  if (await git(root, [...lfs, "add", "-A", "--", ":/", ...NOT_THE_PROJECT], env) === null)
-    return null;
-  return git(root, [...lfs, "write-tree"], env);
+  const added = await git(root, [...lfs, "add", "-A", "--", ":/", ...NOT_THE_PROJECT.map((path) => `:(top,exclude)${path}`)], env);
+  if (typeof added !== "string")
+    return added;
+  const dropped = await git(root, [...lfs, "rm", "-r", "-q", "-f", "--cached", "--ignore-unmatch", "--", ...NOT_THE_PROJECT.map((path) => `:(top)${path}`)], env);
+  return typeof dropped === "string" ? git(root, [...lfs, "write-tree"], env) : dropped;
 }
 async function workingTreeStamp(root) {
   try {
@@ -700,6 +713,17 @@ async function workingTreeStamp(root) {
   } catch {
     return null;
   }
+}
+var UNCHECKED_TREE = "The current code could not be checked against the code that passed, because git did not finish reading the working tree.";
+async function compareTree(root, passed) {
+  if (passed.tree === "")
+    return passed.treeUnfinished ? "unfinished" : "matches";
+  const now = await workingTreeStamp(root);
+  if (now === UNFINISHED)
+    return "unfinished";
+  if (now !== passed.tree)
+    return "changed";
+  return passed.treeUnfinished ? "unfinished" : "matches";
 }
 
 // servers/codex/commands.ts
@@ -724,9 +748,11 @@ function active(r) {
 function openTasks(run) {
   return run.tasks.some((t) => t.state === "active" || t.state === "pending");
 }
-function finalTree(run) {
+async function finalTree(o, run) {
   const check = run?.checks.at(-1);
-  return check?.final && check.code === 0 ? check.tree : undefined;
+  if (!check?.final || check.code !== 0 || !check.tree && !check.treeUnfinished)
+    return;
+  return compareTree(o.root, check);
 }
 async function command(o, [action, arg, ...rest]) {
   if (o.session !== o.thread)
@@ -758,8 +784,9 @@ async function command(o, [action, arg, ...rest]) {
     const run = arg ? runs.find((r) => r.id === arg) : current;
     if (arg && !run)
       throw new Error("Unknown run");
-    const tree = finalTree(run);
-    return { status: summary(run), evidence: tree && tree === await stamp(o) ? "matching tree" : "historical or missing", run };
+    const tree = await finalTree(o, run);
+    const evidence = tree === "matches" ? "matching tree" : tree === "unfinished" ? "unchecked, because git did not finish" : "historical or missing";
+    return { status: summary(run), evidence, run };
   }
   if (action === "compare") {
     const before = runs.find((r) => r.id === arg);
@@ -810,7 +837,11 @@ async function command(o, [action, arg, ...rest]) {
         throw new Error("Missing check reservation");
       entry.code = code;
       entry.elapsedMs = elapsedMs;
-      entry.tree = code !== "unavailable" && latest.revision === run.revision + 1 && before && before === after ? before : "";
+      const isCurrent = code !== "unavailable" && latest.revision === run.revision + 1;
+      const [first, second] = before === UNFINISHED ? [after, after] : after === UNFINISHED ? [before, before] : [before, after];
+      entry.tree = isCurrent && typeof first === "string" && first === second ? first : "";
+      if (isCurrent && (before === UNFINISHED || after === UNFINISHED))
+        entry.treeUnfinished = true;
       latest.revision++;
     });
     if (code === "unavailable")
@@ -819,7 +850,7 @@ async function command(o, [action, arg, ...rest]) {
       throw new Error("Check exited " + code);
     return summary(read(o).runs.at(-1));
   }
-  const tree = action === "finish" ? await stamp(o) : null;
+  const tree = action === "finish" ? await finalTree(o, current) : undefined;
   await mutate(o, (all) => {
     const last = all.at(-1);
     if (last?.id !== current?.id || last?.revision !== current?.revision)
@@ -866,7 +897,7 @@ async function command(o, [action, arg, ...rest]) {
         throw new Error("Open tasks remain");
       if (run.checks.some((entry) => entry.code === null))
         throw new Error("An unresolved check prevents completion");
-      if (!tree || finalTree(run) !== tree) {
+      if (tree !== "matches" && tree !== "unfinished") {
         throw new Error("Run a passing check on the current tree after completing or blocking every task");
       }
       run.review = text(arg);
@@ -898,7 +929,8 @@ async function command(o, [action, arg, ...rest]) {
     }
     run.revision++;
   });
-  return summary(read(o).runs.at(-1));
+  const result = summary(read(o).runs.at(-1));
+  return tree === "unfinished" ? `${result}. ${UNCHECKED_TREE}` : result;
 }
 
 // servers/codex/run.ts
