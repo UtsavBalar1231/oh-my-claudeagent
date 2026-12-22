@@ -91,10 +91,13 @@ describe("output style", () => {
     expect(run({ settings: BASE.settings }, "style")?.detail).toBe("Your outputStyle default applies");
   });
 
-  test("choosing OMCA Default is reported under either spelling", () => {
-    for (const outputStyle of ["OMCA Default", "oh-my-claudeagent:OMCA Default"]) {
-      expect(run({ settings: { outputStyle } }, "style")).toEqual({ level: "ok", detail: "OMCA Default is the selected output style" });
-    }
+  test("OMCA Default is selected only by the plugin's full name for it", () => {
+    expect(run({ settings: { outputStyle: "oh-my-claudeagent:OMCA Default" } }, "style")).toEqual({ level: "ok", detail: "OMCA Default is the selected output style" });
+    expect(run({ settings: { outputStyle: "OMCA Default" } }, "style")).toEqual({
+      level: "warn",
+      detail: 'outputStyle "OMCA Default" selects nothing; pick OMCA Default in /config, which writes "oh-my-claudeagent:OMCA Default"',
+      prompt: "/config",
+    });
   });
 });
 

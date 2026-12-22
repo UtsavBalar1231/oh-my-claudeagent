@@ -677,8 +677,8 @@ them; `o` shows their OK rows and hides them again, and each run folds them. Pre
 checks again. When the status
 line has no `refreshInterval`, press `i` to add `refreshInterval: 5`; the doctor shows the diff it
 wrote and keeps a backup. A check with a known remedy offers a key that fills the prompt with it,
-without sending: `m` for `/mcp`, `g` on the main agent row and `s` on the status line row for
-`/oh-my-claudeagent:omca-setup`, and `p` for `/plugin`.
+without sending: `m` for `/mcp`, `y` for `/config`, `g` on the main agent row and `s` on the
+status line row for `/oh-my-claudeagent:omca-setup`, and `p` for `/plugin`.
 
 ## The status line
 

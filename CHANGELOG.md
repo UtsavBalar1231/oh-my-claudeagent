@@ -30,7 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - **Forced output style:** OMCA no longer replaces your `outputStyle`. To keep the OMCA style, choose
-  **OMCA Default** in `/config`. The rule about denied permissions now comes with the MCP server's
+  **OMCA Default** in `/config`, which writes `oh-my-claudeagent:OMCA Default`; the short name selects
+  nothing, and `/omca doctor` now says so. The rule about denied permissions now comes with the MCP server's
   instructions, so it applies under every style. The `disableForceOrchestrationStyle` option is gone.
 - **README injection:** reading a file no longer adds the `README.md` of its directories to the
   conversation. Their `AGENTS.md` files still are.

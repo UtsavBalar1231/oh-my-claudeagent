@@ -253,12 +253,15 @@ function hooksCheck(settings: Inputs["settings"]): Check {
   return check("hooks", "Hooks", "ok", "Neither disableAllHooks nor allowManagedHooksOnly is set");
 }
 
-const isOmcaStyle = (style: string) => style.slice(style.indexOf(":") + 1).trim() === "OMCA Default";
+const OMCA_STYLE = "oh-my-claudeagent:OMCA Default";
 
 function outputStyleCheck(settings: Inputs["settings"]): Check {
   const configured = settings["outputStyle"];
   const active = typeof configured === "string" && configured !== "" ? configured : "default";
-  if (isOmcaStyle(active)) return check("style", "Output style", "ok", "OMCA Default is the selected output style");
+  if (active === OMCA_STYLE) return check("style", "Output style", "ok", "OMCA Default is the selected output style");
+  if (active === "OMCA Default") {
+    return check("style", "Output style", "warn", `outputStyle "OMCA Default" selects nothing; pick OMCA Default in /config, which writes "${OMCA_STYLE}"`, { prompt: "/config" });
+  }
   return check("style", "Output style", "ok", `Your outputStyle ${active} applies`);
 }
 
