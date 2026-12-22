@@ -52,7 +52,7 @@ Before the first delegation:
 - Read the run's notepad with `notepad_read(plan_name="<run>")`, loading it if needed: `ToolSearch({query: "select:mcp__plugin_oh-my-claudeagent_omca__notepad_read", max_results: 1})`. `plan_name` always holds the run's name. The `issues` section names the tasks closed as blocked, which `TaskList` prints with their last status.
 - Treat an `[in_progress]` task the notepad does not close as interrupted. Check what the working tree already holds for it, then delegate it again with that state in the prompt.
 
-If `--worktree <path>` is given, validate it with `git rev-parse --show-toplevel` inside the path. When valid, record it with `notepad_write(plan_name="<run>", section="decisions", ...)` and make every delegation prompt target that worktree's paths. When invalid, show the setup command `git worktree add <path> <branch>` and stop. A resumed session reads the path back from `decisions`.
+If `--worktree <path>` is given, run `git rev-parse --show-toplevel` inside the path, and check that `git worktree list --porcelain`, run in this checkout, lists what it printed. When it does, record it with `notepad_write(plan_name="<run>", section="decisions", ...)`, name it on the final task with `TaskUpdate({taskId: "<final task id>", metadata: {"worktree": "<the path git printed>"}})`, so the verdict covers the code in that worktree, and make every delegation prompt target that worktree's paths. When either fails, show the setup command `git worktree add <path> <branch>` and stop: a clone or another repository is no worktree, and the final verification refuses it. Log every entry with `evidence_log` without `working_directory`, since an entry written to the worktree's own ledger does not close the run. A resumed session reads the path back from `decisions`.
 
 Tell the user which run this is and how many of its tasks are complete.
 
@@ -104,14 +104,14 @@ Agent(
 )
 ```
 
-Executor runs on `sonnet` at effort `high`. The `Agent` call's `effort` input is the per-task lever, and it overrides the agent's declared effort for that run. A description with an `Effort:` line goes out with `effort` set to that level. Without one, set `effort` only for a clear mismatch: `low` for a mechanical edit or a lookup, `medium` for a scoped change that follows a named pattern, `xhigh` or `max` only for hard reasoning.
+Executor runs on `sonnet` at effort `medium`. The `Agent` call's `effort` input is the per-task lever, and it overrides the agent's declared effort for that run. A description with an `Effort:` line goes out with `effort` set to that level. Without one, set `effort` only for a clear mismatch: `low` for a mechanical edit or a lookup, `high` for a change with subtle correctness needs, such as parsing, concurrency or data migration, `xhigh` or `max` only for hard reasoning.
 
 A task whose description leaves a design choice open goes out with `model="opus"` on that one call.
 
 ## Results
 
 A subagent's deliverable arrives in the `<result>` block of its `<task-notification>`, or as the Agent tool's return value where the platform ran it in the foreground; those are the only two places a result exists, so never claim a result you have not received in one of them. While an agent is outstanding, carry on with work that does not overlap what it was asked to do.
-Do not read or tail the agent's output file: for a subagent it is the full JSONL transcript rather than a plain result, and reading it will overflow your context. The OMCA Default output style carries the full statement of this, under "Claude Code".
+Do not read or tail the agent's output file: for a subagent it is the full JSONL transcript rather than a plain result, and reading it will overflow your context.
 
 Send a parallel group as several `Agent` calls in one message. The platform refuses a spawn once the session's concurrent subagent limit is reached (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`, at least 20 and named in the refusal, not enforced in ultracode sessions), failing with `Concurrent subagent limit reached`, so split a wider group into back-to-back batches and count the agents still running. Each spawn re-establishes context and each report costs a read, so reach for `explorer` or `researcher` only when a delegation needs a fact a few reads of your own cannot supply.
 
@@ -186,8 +186,7 @@ Once every other task of the run is completed or closed as blocked:
    ```
 
 4. Have a fresh reviewer try to break the result. A review that checks the diff against the plan finds what the plan names; this pass looks for what it missed. Spawn the read-only `architect` with `effort="high"` and a brief that names the plan document, the run's name and the full diff, and asks it to find defects that change behavior on inputs the code accepts: empty, malformed or oversized input, boundaries, repeated or concurrent calls, and error paths that lose or corrupt data. It reports each defect with a command or input that reproduces it, and skips style. Rerun each reproduction yourself before you count it.
-5. When you have the `advisor` tool, call it once your own verdict is COMPLETE and before you log it. A gap it names that the diff confirms makes the verdict INCOMPLETE.
-6. Log the verdict, with the final task's id:
+5. Log the verdict, with the final task's id:
 
    ```
    evidence_log(
@@ -199,10 +198,10 @@ Once every other task of the run is completed or closed as blocked:
    )
    ```
 
-7. Complete the final task with `TaskUpdate`. Completing it is refused until its verdict is logged.
-8. Complete each task of the run still closed as blocked, with `TaskUpdate` and `status: "completed"`, and leave its `metadata.blocked` as it is. `task_list` still shows it `[closed as blocked: <why>]`, and it is still never done. Claude Code clears a list about 5 seconds after it sees every task completed, so a task left open here keeps the finished list on screen. A final task closed as blocked cannot be completed without a passing verdict, so a run whose final task is itself blocked clears only when its tasks are deleted.
+6. Complete the final task with `TaskUpdate`. Completing it is refused until its verdict is logged.
+7. Complete each task of the run still closed as blocked, with `TaskUpdate` and `status: "completed"`, and leave its `metadata.blocked` as it is. `task_list` still shows it `[closed as blocked: <why>]`, and it is still never done. Claude Code clears a list about 5 seconds after it sees every task completed, so a task left open here keeps the finished list on screen. A final task closed as blocked cannot be completed without a passing verdict, so a run whose final task is itself blocked clears only when its tasks are deleted.
 
-Claude Code empties the list seconds after every task is completed, so collect the task subjects your report needs before step 7.
+Claude Code empties the list seconds after every task is completed, so collect the task subjects your report needs before step 6.
 
 A blocker cites a requirement or exclusion that the evidence fails, or is a defect the break-it pass reproduced: the plan's requirements imply the code works on the inputs it accepts. A concern with neither a citation nor a reproduction is a note: it goes in the final report and leaves the verdict COMPLETE.
 
@@ -238,7 +237,7 @@ Before each retry, classify the failure and reduce it to a signature.
 - **Class.** A product failure means the code under change is wrong. A harness failure means the environment is: a tool, a network call, a missing credential, a full disk, a test runner that crashed before it ran anything. A harness failure says nothing about the task's code, so do not rewrite working code to answer it.
 - **Signature.** The check that failed and its error text, minus whatever differs from run to run: line numbers, timestamps, ports, temp paths, ids. Two attempts with one signature mean the approach is not moving.
 
-A fresh delegation after a failed attempt carries what was tried and why it failed: the exact commands or edits and the observed error. When a relaunched task fails again with the same error, call the `advisor` tool before the next relaunch, when you have it.
+A fresh delegation after a failed attempt carries what was tried and why it failed: the exact commands or edits and the observed error. When a relaunched task fails again with the same error, have the read-only `architect` diagnose it before the next relaunch.
 
 A verification failure is never dismissed as a false positive. A rerun that passes shows the failure is intermittent, not that it is harmless. A failure that fails the same way without the run's changes predates the run: name it in the report as pre-existing.
 

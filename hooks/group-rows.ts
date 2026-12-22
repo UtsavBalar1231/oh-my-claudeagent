@@ -5,7 +5,7 @@ import { type ImagePreview, imagePreview, previewBox, previewCaption, previewNam
 import { glyphTestLine, glyphTestRow, receiptRow, shellReceipt } from "../src/core/receipt.ts";
 import { type Refusal, refusalOf } from "../src/core/refusals.ts";
 import { field, inputText } from "../src/core/tool-input.ts";
-import { fitEnd, type Glyphs, glyphs } from "../src/core/ui-kit.ts";
+import { fitEnd, type Glyphs, glyphs, oneLine } from "../src/core/ui-kit.ts";
 import { fitPieces, type Piece, piecesWidth, TONE_KEYS } from "../src/core/visual.ts";
 import { blockerLines, COMPLETION_KINDS } from "./blocker-rows.ts";
 import type { Features, Input } from "./dispatch.ts";
@@ -67,9 +67,10 @@ async function openImage(host: Host, path: string): Promise<void> {
 async function sourcesOf(host: Host, previews: readonly ImagePreview[]): Promise<(ImageSource | undefined)[]> {
   let room = MAX_TREE_BYTES;
   const sources: (ImageSource | undefined)[] = [];
-  for (const { base64, path } of previews.slice(0, MAX_PREVIEWS)) {
+  let count = 0;
+  for (const { base64, path } of previews) {
     const bytes = (base64.length * 3) / 4;
-    if (base64 === "") sources.push(undefined);
+    if (base64 === "" || ++count > MAX_PREVIEWS) sources.push(undefined);
     else if (bytes <= room) {
       room -= bytes;
       sources.push({ png: base64 });
@@ -85,9 +86,12 @@ function probe(host: Host, requestId: string, key: string, source: ImageSource):
   host.clock.after(PROBE_MS, async () => {
     try {
       const { deny, fix } = await host.ui.blit({ requestId, key, source });
-      const isDrawn = deny === undefined || !/\balt\b/.test(deny);
-      pictures[kind] = isDrawn;
-      if (!isDrawn) host.ui.invalidate();
+      // Any other refusal, such as a preview scrolled out of view, says nothing about the terminal.
+      if (deny === undefined) pictures[kind] = true;
+      else if (/\balt\b/.test(deny)) {
+        pictures[kind] = false;
+        host.ui.invalidate();
+      }
       if (fix === "tmux-passthrough" && !isPassthroughNoted) {
         isPassthroughNoted = true;
         host.ui.say("OMCA's picture previews are held back by tmux. Turn on tmux's allow-passthrough and focus-events, then start a new session to see them.");
@@ -103,7 +107,7 @@ function probe(host: Host, requestId: string, key: string, source: ImageSource):
 async function previewRows(host: Host, kit: Kit, e: Input<"ui.render ToolGroup">, columns: number): Promise<RenderElement[]> {
   const previews = e.props.calls.flatMap((call) => {
     const preview = imagePreview(call);
-    return preview === null ? [] : [preview];
+    return preview === null ? [] : [{ ...preview, id: call.tool_use_id }];
   });
   if (previews.length === 0) return [];
   const g = glyphs(resolvedSession().glyphTier);
@@ -121,10 +125,11 @@ async function previewRows(host: Host, kit: Kit, e: Input<"ui.render ToolGroup">
     const caption = isLink ? kit.Button({ key: `preview-open-${index}`, plain: true, onPress: () => openImage(host, preview.path), children: [text] }) : text;
     const source = sources[index];
     if (kit.Image === undefined || source === undefined || pictures[kindOf(source)] === false) return [caption];
-    const key = `preview-${index}`;
+    // A read that finishes later can take this one's place in the group before the probe blits it.
+    const key = `preview-${preview.id ?? index}`;
     const box = previewBox(preview, columns - PREVIEW_INDENT, cell);
     probe(host, e.requestId, key, source);
-    const picture = kit.Image({ key, source, columns: box.columns, rows: box.rows, alt: preview.path || " " });
+    const picture = kit.Image({ key, source, columns: box.columns, rows: box.rows, alt: oneLine(preview.path) || " " });
     return [caption, kit.Box({ key: `preview-box-${index}`, paddingLeft: PREVIEW_INDENT, children: [picture] })];
   });
 }
@@ -159,7 +164,7 @@ function heldLines(call: ToolGroupCall, g: Glyphs, columns: number): Piece[][] {
 //
 // Below a folded tool group: one row per verification run in it, read from the run's own output,
 // the line a glyph test printed, so the user's font draws it where the folded group hides it,
-// and a preview of each PNG a Read call returned, so the row never waits on a file or a state
+// and a name row for each picture a Read call returned, over a preview of a PNG, so the row never waits on a file or a state
 // write, and a row for each completion OMCA held, which the engine draws nothing for. An unfolded
 // group draws each call itself, and a group with none of these is left as drawn.
 export const groupRows: Features = {

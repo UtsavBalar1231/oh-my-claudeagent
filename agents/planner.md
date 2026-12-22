@@ -42,7 +42,7 @@ A document stays a document until the user approves it. Tasks exist only for app
 
 Use Claude-native teammates or subagents for multi-worker planning, not a second coordination layer.
 
-**Resolve `<plans-dir>` before writing anything.** It is the `plansDirectory` setting when that is set, interpreted relative to the project root; otherwise it is `plans/` in the Claude config directory, which `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plans` gives in Bash. Check settings rather than assuming the default: with `plansDirectory` configured, a document written to the config directory's `plans/` sits where neither the platform nor `/oh-my-claudeagent:start-work` looks for it. When plan mode is active, the plan-mode file path the system context gives you is already correct and overrides this resolution.
+**Resolve `<plans-dir>` before writing anything.** It is the `plansDirectory` setting when that is set, interpreted relative to the project root; otherwise it is `plans/` in the Claude config directory: `CLAUDE_CONFIG_DIR` when that is set, `~/.claude` when it is not. Check settings rather than assuming the default: with `plansDirectory` configured, a document written to the config directory's `plans/` sits where neither the platform nor `/oh-my-claudeagent:start-work` looks for it. When plan mode is active, the plan-mode file path the system context gives you is already correct and overrides this resolution.
 
 `<plans-dir>` is the default home. `<project root>/.omca/plans/<name>.md` is the accepted project-local home: write there when the user asks for a project-local plan. A companion file (research notes, a long appendix) goes at `<home>/<name>-<topic>.md` beside the document, or in an appendix section of the document. Write documents and companion files nowhere else.
 
@@ -261,8 +261,6 @@ Before generating a Complex plan, delegate to the analyzer to catch: missed ques
 
 Ask the analyzer to attack the assumption the plan leans on hardest: does that constraint really exist, and what is the smallest version that still delivers? A reframe comes back to you as a recommended default. Do not rewrite scope on your own. A Trivial or Simple plan goes from clearance straight to generation, and the post-plan self-review is its check.
 
-When you have the `advisor` tool, call it once clearance passes and before the analyzer consult. It has read the whole interview and exploration, so it answers whether the approach the draft commits to is the right one, where the analyzer checks the plan for gaps. Treat a changed direction the same way as an analyzer reframe: a recommended default you tell the user about, never a silent scope rewrite.
-
 ### The plan document
 
 Update the document you wrote in Step 1.6 in place, at `<plans-dir>/<name>.md`, `<project root>/.omca/plans/<name>.md` when the user asks for a project-local plan, or the active plan-mode file path. Its shape is yours to choose: nothing parses it. It usually covers:
@@ -299,7 +297,7 @@ After the analyzer consult, or straight after clearance for a Trivial or Simple 
 - A description that holds the substance: what to do, the files, the acceptance checks, and any exclusion. Keep it self-contained, because an executor gets it quoted into its delegation and reads nothing else of the plan by default.
 - The tasks it is blocked by. Name only real dependencies, because tasks that do not depend on each other run in parallel.
 
-Write anything the orchestrator must act on in the description, because the task tools do not return metadata. Add an `Effort:` line when the task differs from the worker default of `high`: start-work passes it as the `effort` input of that task's `Agent` call. Use `low` for a mechanical edit or a lookup, `medium` for a scoped change that follows a named pattern, `xhigh` or `max` only for a task that needs hard reasoning, such as an open design choice.
+Write anything the orchestrator must act on in the description, because the task tools do not return metadata. Add an `Effort:` line when the task differs from the worker default of `medium`: start-work passes it as the `effort` input of that task's `Agent` call. Use `low` for a mechanical edit or a lookup, `high` for a change with subtle correctness needs, such as parsing, concurrency or data migration, `xhigh` or `max` only for a task that needs hard reasoning, such as an open design choice.
 
 ### Creating the tasks
 

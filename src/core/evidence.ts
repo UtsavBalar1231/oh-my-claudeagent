@@ -35,6 +35,10 @@ export type Evidence = {
   taskList: string;
   /** The working tree the server stamped when the entry was logged; empty when it could not. */
   tree: string;
+  /** Set when git was too slow or failed while the server stamped the entry. */
+  treeUnfinished?: boolean;
+  /** The git worktree the stamp covers, when it is not the checkout that holds the ledger. */
+  worktree?: string;
 };
 
 /** A task as a verdict names it. Ids restart on each task list, and lists share one ledger per checkout. */
@@ -50,7 +54,7 @@ export function entriesOf(data: unknown): unknown[] | undefined {
 
 function toEvidence(raw: unknown): Evidence[] {
   if (!isRecord(raw)) return [];
-  const { type, command, exit_code: exitCode, timestamp, output_snippet: snippet, verified_by: verifiedBy, task_id: taskId, run, task_list: taskList, tree } = raw;
+  const { type, command, exit_code: exitCode, timestamp, output_snippet: snippet, verified_by: verifiedBy, task_id: taskId, run, task_list: taskList, tree, tree_unfinished: treeUnfinished, worktree } = raw;
   const at = typeof timestamp === "string" ? Date.parse(timestamp) : Number.NaN;
   if (!isType(type) || typeof command !== "string" || typeof exitCode !== "number" || Number.isNaN(at)) return [];
   return [
@@ -65,6 +69,8 @@ function toEvidence(raw: unknown): Evidence[] {
       run: typeof run === "string" ? run : "",
       taskList: typeof taskList === "string" ? taskList : "",
       tree: typeof tree === "string" ? tree : "",
+      ...(treeUnfinished === true && { treeUnfinished }),
+      ...(typeof worktree === "string" && { worktree }),
     },
   ];
 }
@@ -101,10 +107,12 @@ export const namesTask = (entry: Evidence, task: TaskRef): boolean =>
 /** Whether a passing final verification was logged for this task. */
 export const provesTask = (entry: Evidence, task: TaskRef): boolean => namesTask(entry, task) && entry.exitCode === 0;
 
-/** Whether a later entry saw a different working tree, so the code moved after this entry ran. */
+/** Whether a later entry of the same checkout saw a different working tree, so the code moved after this entry ran. */
 export function treeMovedSince(entries: readonly Evidence[], entry: Evidence): boolean {
-  if (entry.tree === "") return false;
-  return entries.slice(entries.lastIndexOf(entry) + 1).some((later) => later.tree !== "" && later.tree !== entry.tree);
+  const later = entries.slice(entries.lastIndexOf(entry) + 1).flatMap(({ tree, worktree }) => (tree === "" || worktree !== entry.worktree ? [] : [tree]));
+  // A verdict git was too slow to stamp takes the first tree seen after it.
+  const covered = entry.tree || (entry.treeUnfinished ? later[0] : undefined);
+  return covered !== undefined && later.some((tree) => tree !== covered);
 }
 
 /** Ledger order breaks ties between verdicts recorded at the same instant. */

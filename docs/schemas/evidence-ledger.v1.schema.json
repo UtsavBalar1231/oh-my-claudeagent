@@ -57,8 +57,12 @@
             "type": "string"
           },
           "tree": {
-            "description": "Tree hash of the working directory when the entry was logged, written by the server. Absent outside a git repository or when git could not produce it.",
+            "description": "Tree hash of the working directory when the entry was logged, written by the server. Absent outside a git repository, when git fails, and when tree_unfinished is set.",
             "type": "string"
+          },
+          "tree_unfinished": {
+            "description": "Written, always as true, in place of tree when git ran out of time, so the entry does not say which code it covers.",
+            "type": "boolean"
           }
         },
         "required": ["type", "command", "exit_code", "output_snippet", "timestamp"],

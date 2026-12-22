@@ -1,5 +1,6 @@
 import { type MetricsRecord, outcomeOf, parseRecord, parseRecords, recordPath, reopenedRecord, sessionDir, taskIdFor } from "../src/core/metrics.ts";
 import { field } from "../src/core/tool-input.ts";
+import { inputTokens } from "./agents-tracker.ts";
 import type { Features } from "./dispatch.ts";
 import { type Host, type State, writeAtomic } from "./host.ts";
 
@@ -79,7 +80,20 @@ export const metrics: Features = {
       const earlier = parseRecord(await host.fs.read(at.path));
       if (earlier?.outcome !== "running") return undefined;
       const row = await agentRow(host, e.agentId);
-      if (row === undefined || row.teammate) return undefined;
+      if (row === undefined) {
+        // A rewind to before the launch stops the agent and takes its row, and a crowded Agents tab drops one.
+        const now = await host.clock.now();
+        await write(host, at.path, {
+          ...earlier,
+          ended_at: new Date(now).toISOString(),
+          duration_ms: now - Date.parse(earlier.started_at),
+          input_tokens: earlier.input_tokens + (e.usage === undefined ? 0 : inputTokens(e.usage)),
+          output_tokens: earlier.output_tokens + (e.usage?.output_tokens ?? 0),
+          outcome: outcomeOf(e),
+        });
+        return undefined;
+      }
+      if (row.teammate) return undefined;
       const endedAt = row.endedAt ?? (await host.clock.now());
       await write(host, at.path, {
         ...running(at.sessionId, e.agentId, row, { task_id: earlier.task_id ?? null, reopened: earlier.reopened === true }),

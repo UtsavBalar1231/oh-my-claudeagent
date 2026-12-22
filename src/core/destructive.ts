@@ -12,7 +12,7 @@ import {
   type Word,
 } from "./powershell.ts";
 import { anyCase, ARGUMENT, type Context, commandWord, NS, S } from "./shell.ts";
-import { ANCHORED, type Base, expandWord, MKTEMP_SUBSTITUTION, type RawWord, rawWords, SESSION_STATE, type ShellState, walkBash, withoutRedirections } from "./shell-state.ts";
+import { ANCHORED, type Base, commandWords, expandWord, MKTEMP_SUBSTITUTION, rawWords, SESSION_STATE, type ShellState, walkBash } from "./shell-state.ts";
 import { CWD_SUBSTITUTION, homeRest, isCatastrophicTarget, platformOf, unknownVariable } from "./targets.ts";
 
 export type { Context } from "./shell.ts";
@@ -55,8 +55,9 @@ const PREFIX = `${KEYWORDS}${ENV_ASSIGN}(?:(?:${WRAPPERS})${ENV_ASSIGN})*`;
 const RM = new RegExp(`(^|[;&|()\`\\n\\r])${S}*${PREFIX}${commandWord("rm")}(?=${S}|$)`);
 // One invocation's arguments run to the next separator; a `)` ends them too, so a removal
 // inside `$(...)` does not swallow the rest of the outer command. A substitution that reads as
-// the working directory or a new temporary path is part of its argument.
-const RM_ARGS = new RegExp(`^((?:${CWD_SUBSTITUTION.bash.source}|${MKTEMP_SUBSTITUTION.source}|[^;&|)\`\\n\\r])*)([^]?)`);
+// the working directory or a new temporary path is part of its argument, and so is the operator of
+// a redirection such as `2>&1`.
+const RM_ARGS = new RegExp(`^((?:${CWD_SUBSTITUTION.bash.source}|${MKTEMP_SUBSTITUTION.source}|[<>]&|&>|>\\||[^;&|)\`\\n\\r])*)([^]?)`);
 
 const GIT_GLOBALS = `((-C${S}+${ARGUMENT}|-c${S}+${ARGUMENT}|-c${NS}+|--git-dir[= \\t\\n\\v\\f\\r]${ARGUMENT}|--work-tree[= \\t\\n\\v\\f\\r]${ARGUMENT}|--no-pager|--paginate|-p|--bare|--literal-pathspecs|--no-replace-objects)${S}+)*`;
 
@@ -184,7 +185,7 @@ function blankLine(line: string, span: OpenSubstitution): string {
   return out;
 }
 
-function blankBodies(command: string, from: number, pending: readonly Heredoc[], bodies: Body[]): string {
+function blankBodies(command: string, from: number, pending: readonly Heredoc[], bodies: Body[], isSubstituted: boolean): string {
   let out = "";
   let at = from;
   for (const { word, stripsTabs, isQuoted, at: opener } of pending) {
@@ -196,6 +197,11 @@ function blankBodies(command: string, from: number, pending: readonly Heredoc[],
       const eol = command.indexOf("\n", at);
       const line = command.slice(at, eol === -1 ? command.length : eol);
       const stripped = stripsTabs ? line.replace(/^\t+/, "") : line;
+      // Inside `$(...)` a line such as `EOF)` ends the body too, and the rest of it is commands.
+      if (isSubstituted && stripped.startsWith(word) && /^[ \t]*\)/.test(stripped.slice(word.length))) {
+        bodies.push({ at: opener, start, end: at, text: lines.join("\n") });
+        return out + line.slice(0, line.length - stripped.length + word.length);
+      }
       const isTerminator = stripped.replace(/\r$/, "") === word;
       out += (isTerminator ? line : isQuoted ? "_".repeat(line.length) : blankLine(line, span)) + (eol === -1 ? "" : "\n");
       if (isTerminator) end = at;
@@ -208,7 +214,8 @@ function blankBodies(command: string, from: number, pending: readonly Heredoc[],
   return out;
 }
 
-type Frame = { kind: "'" | '"' | "$(" | "`"; depth: number };
+/** `depth` counts the open parentheses of a `$(`, and is 1 for a `${` inside double quotes, where `'` is text. */
+type Frame = { kind: "'" | "$'" | '"' | "${" | "$(" | "`"; depth: number; isArithmetic?: boolean };
 
 /**
  * Blanks the characters that open a command position where they are text, so a mention is never
@@ -217,8 +224,9 @@ type Frame = { kind: "'" | '"' | "$(" | "`"; depth: number };
  * backslash escapes them, and a backslash-newline reads as two spaces. A `$(...)` or backtick
  * substitution inside double quotes runs, so its text is left as the command it is, unless a
  * backslash escapes the opener. A heredoc body with a quoted delimiter becomes `_` whole; an
- * unquoted one keeps only its substitutions. Length is preserved. An unbalanced quote reads the
- * rest as quoted, which under-matches rather than over-matches.
+ * unquoted one keeps only its substitutions. The text of a `${...}` is blanked like a quoted span,
+ * and a comment becomes a line end and `#`s, so a quote in it opens nothing. Length is preserved. An
+ * unbalanced quote reads the rest as quoted, which under-matches rather than over-matches.
  */
 export const neutralizeQuotedPositions = (command: string): string => neutralize(command).scan;
 
@@ -227,27 +235,39 @@ function neutralize(command: string): { scan: string; bodies: Body[] } {
   let out = "";
   const pending: Heredoc[] = [];
   const bodies: Body[] = [];
+  // An unquoted backtick opens no frame, so a heredoc inside it is still read as one.
+  let isInBackticks = false;
   for (let i = 0; i < command.length; i++) {
     const ch = command.charAt(i);
     const next = command.charAt(i + 1);
     const top = frames.at(-1);
-    if (top?.kind === "'") {
+    // `$((1 << n))` opens no heredoc.
+    const readsHeredocs = top === undefined || (top.kind === "$(" && top.isArithmetic !== true);
+    if (top?.kind === "$'" && ch === "\\" && next !== "") {
+      out += "\\_";
+      i++;
+    } else if (top?.kind === "'" || top?.kind === "$'") {
       out += ";&|()\n\r$`".includes(ch) ? "_" : ch;
       if (ch === "'") frames.pop();
-    } else if (top?.kind === '"') {
-      if (ch === "\\" && (next === "$" || next === "`" || next === "\\" || next === '"')) {
+    } else if (top?.kind === '"' || top?.kind === "${") {
+      if (ch === "\\" && next !== "" && (top.kind === "${" || '$`\\"'.includes(next))) {
         out += ch + (next === "\\" ? next : "_");
         i++;
       } else if (ch === "$" && next === "(") {
-        frames.push({ kind: "$(", depth: 0 });
+        frames.push({ kind: "$(", depth: 0, isArithmetic: command.charAt(i + 2) === "(" });
         out += ch + next;
         i++;
       } else if (ch === "`") {
         frames.push({ kind: "`", depth: 0 });
         out += ch;
+      } else if (ch === "$" && next === "{") {
+        frames.push({ kind: "${", depth: top.kind === '"' ? 1 : top.depth });
+        out += ch + next;
+        i++;
       } else {
-        if (ch === '"') frames.pop();
-        out += ch !== '"' && ";&|()\n\r".includes(ch) ? "_" : ch;
+        if (ch === (top.kind === '"' ? '"' : "}")) frames.pop();
+        else if (top.kind === "${" && (ch === '"' || (ch === "'" && top.depth === 0))) frames.push({ kind: ch, depth: 0 });
+        out += ";&|()\n\r".includes(ch) ? "_" : ch;
       }
     } else if (ch === "`" && top?.kind === "`") {
       frames.pop();
@@ -258,15 +278,26 @@ function neutralize(command: string): { scan: string; bodies: Body[] } {
     } else if (ch === "\\" && next !== "") {
       out += next === "\n" ? "  " : `\\${";&|()`'\"$<>".includes(next) ? "_" : next}`;
       i++;
+    } else if (ch === "$" && (next === "{" || next === "(")) {
+      frames.push({ kind: `$${next}`, depth: 0, isArithmetic: command.startsWith("((", i + 1) });
+      out += ch + next;
+      i++;
+    } else if (ch === "#" && /(?:^|[\n`]|(?<!\\)[;&|( \t])$/.test(command.slice(Math.max(0, i - 2), i)) && (command.charAt(i - 1) !== "`" || isInBackticks || top?.kind === "`")) {
+      const ends = isInBackticks || top?.kind === "`" ? "\n`" : "\n";
+      out += "\n";
+      while (i + 1 < command.length && !ends.includes(command.charAt(i + 1))) {
+        out += "#";
+        i++;
+      }
     } else if (ch === "'" || ch === '"') {
-      frames.push({ kind: ch, depth: 0 });
+      frames.push({ kind: ch === "'" && command.charAt(i - 1) === "$" ? "$'" : ch, depth: 0 });
       out += ch;
-    } else if (ch === "\n" && frames.length === 0 && pending.length > 0) {
-      const blanked = blankBodies(command, i + 1, pending, bodies);
+    } else if (ch === "\n" && readsHeredocs && pending.length > 0) {
+      const blanked = blankBodies(command, i + 1, pending, bodies, top !== undefined);
       pending.length = 0;
       out += ch + blanked;
       i += blanked.length;
-    } else if (ch === "<" && next === "<" && command.charAt(i - 1) !== "<" && frames.length === 0) {
+    } else if (ch === "<" && next === "<" && command.charAt(i - 1) !== "<" && readsHeredocs) {
       const heredoc = HEREDOC.exec(command.slice(i));
       if (heredoc === null) {
         out += ch;
@@ -281,6 +312,7 @@ function neutralize(command: string): { scan: string; bodies: Body[] } {
         i += heredoc[0].length - 1;
       }
     } else {
+      if (ch === "`") isInBackticks = !isInBackticks;
       if (top?.kind === "$(") top.depth += ch === "(" ? 1 : ch === ")" ? -1 : 0;
       out += ch;
     }
@@ -319,8 +351,11 @@ function shellWordSpans(text: string): Word[] {
     } else {
       if (start === -1) start = i;
       if (ch === "'" || ch === '"') quote = ch;
-      else if (ch === "\\" && /[ \t]/.test(next)) {
+      else if (ch === "\\" && /[ \t'"]/.test(next)) {
         word += next;
+        i++;
+      } else if (ch === "\\" && next === "\\") {
+        word += ch + next;
         i++;
       } else word += ch;
     }
@@ -422,10 +457,10 @@ function targetReason(target: string, state: ShellState, ctx: Context): string |
 /** A recursive removal with its deny reason, which is undefined when it runs, or undefined when the rm is not recursive. */
 function recursiveRemoval(command: string, invocation: Invocation, state: ShellState, ctx: Context): { reason: string | undefined } | undefined {
   const options: string[] = [];
-  const operands: RawWord[] = [];
+  const operands: string[] = [];
   let isEndOfOptions = false;
-  for (const word of withoutRedirections(rawWords(command, invocation.start, invocation.end))) {
-    const text = plainWord(word.raw);
+  for (const word of commandWords(command, invocation.start, invocation.end)) {
+    const text = plainWord(word);
     if (isEndOfOptions) operands.push(word);
     else if (text === "--") isEndOfOptions = true;
     else if (text.startsWith("-")) options.push(text);
@@ -435,9 +470,13 @@ function recursiveRemoval(command: string, invocation: Invocation, state: ShellS
   const scanned = invocation.scanned.replace(CWD_SUBSTITUTION.bash, "").replace(MKTEMP_SUBSTITUTION, "");
   if (scanned.includes("$(") || invocation.opensBacktick) return { reason: RM_SUBSTITUTION_REASON };
   if (options.some((option) => abbreviates(option, "--no-preserve-root", 4))) return { reason: RM_NO_PRESERVE_ROOT_REASON };
-  for (const operand of operands) {
-    const reason = targetReason(expandWord(operand.raw, state) ?? plainWord(operand.raw), state, ctx);
-    if (reason !== undefined) return { reason };
+  for (const raw of operands) {
+    for (const base of state.bases) {
+      const here = { ...state, bases: [base] };
+      // `$PWD` is judged only where the `cd`s succeed, since a failed one is no reason to deny a path it spells out.
+      const reason = targetReason(expandWord(raw, base.isFallback ? state : here) ?? plainWord(raw), here, ctx);
+      if (reason !== undefined) return { reason };
+    }
   }
   return { reason: undefined };
 }
@@ -591,14 +630,14 @@ function repositories(globals: string, state: ShellState, ctx: Context, expand: 
   let isKnown = true;
   const valueOf = (raw: string | undefined) => (raw === undefined ? undefined : resolveDir(expand(raw), ctx));
   for (let i = 0; i < words.length; i++) {
-    const word = words[i]?.raw ?? "";
+    const word = words[i] ?? "";
     const long = /^--(git-dir|work-tree)(?:=(.*))?$/s.exec(word);
     if (word === "-C") {
-      const dir = valueOf(words[++i]?.raw);
+      const dir = valueOf(words[++i]);
       dirs = dirs.map((base) => (base === undefined || dir === undefined ? undefined : ANCHORED.test(dir) || base === "" ? dir : `${base}/${dir}`));
     } else if (word === "-c") i++;
     else if (long !== null) {
-      const value = valueOf(long[2] ?? words[++i]?.raw);
+      const value = valueOf(long[2] ?? words[++i]);
       if (value === undefined) isKnown = false;
       else if (long[1] === "git-dir") repo.gitDir = value;
       else repo.workTree = value;
@@ -743,6 +782,8 @@ function nestedScripts(command: string, scan: string, bodies: readonly Body[], s
     const words = isPowershell ? powershellWordSpans(raw) : shellWordSpans(raw);
     const script = innerScript(name, words, raw, heredoc);
     if (script === undefined) continue;
+    // `bash -c "$(cat <<'EOF' ...)"` runs the heredoc's text.
+    if (heredoc !== undefined && /^\$\(\s*cat\s*<</.test(script.text)) script.text = heredoc.text;
     if (script.body !== undefined) read.push(script.body);
     const spans = script.body === undefined ? [{ start, end: reached }] : [{ start, end: reached }, script.body];
     found.push({ index: match.index, text: script.text, shell: script.shell, spans });
@@ -789,7 +830,7 @@ function analyze(command: string, ctx: Context, depth: number, bases: readonly B
   for (const removal of isPowershell ? powershellRemovals(trimmed, scan, stateAt) : []) {
     if (removal.isSubstituted) return { catastrophic: RM_SUBSTITUTION_REASON, removes: true, git: [] };
     for (const target of removal.targets) {
-      const reason = targetReason(target, SESSION_STATE, ctx);
+      const reason = targetReason(target, { ...SESSION_STATE, bases }, ctx);
       if (reason !== undefined) return { catastrophic: reason, removes: true, git: [] };
     }
     removes = true;
@@ -818,8 +859,8 @@ function analyze(command: string, ctx: Context, depth: number, bases: readonly B
  * `Invoke-Expression` is classified as commands of its own. `ctx` names the shell and what is
  * known of the session: its home, working directory, project root and branches.
  */
-export function classify(command: string, ctx: Context = BASH): Finding | undefined {
-  const found = analyze(command, ctx, 0, SESSION_STATE.bases);
+export function classify(command: string, ctx: Context = BASH, start = ""): Finding | undefined {
+  const found = analyze(command, ctx, 0, [{ dir: start, isFallback: false }]);
   if (found.catastrophic !== undefined) return { kind: "catastrophic", reason: found.catastrophic };
   if (found.git.length === 0) return found.removes ? { kind: "removal" } : undefined;
   const reason = found.git.find((hit) => hit.reason !== undefined)?.reason;

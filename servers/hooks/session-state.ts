@@ -15,6 +15,8 @@ export type Session = {
   verifications?: Map<string, Verification>;
   isGuided?: boolean;
   isModChecked?: boolean;
+  /** The final tasks that are completing on code git was too slow to check. */
+  uncheckedTasks?: Set<string>;
   promptAt?: number;
   compactedAt?: number;
   injectedContext?: Set<string>;

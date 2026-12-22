@@ -12,10 +12,10 @@
   `just validate --check <group>`: `claims`, `formats`, `hooks`, `mod`, `tree`, `engine`, `mcp`.
   The engine group skips without `claude`; a passing validator can therefore be incomplete.
 - Bun specs are colocated `*.spec.ts`. Run one with
-  `bun test --timeout=30000 ./servers/tools/ast.spec.ts`, optionally `-t '<test name>'`.
+  `bun test --timeout=180000 ./servers/tools/ast.spec.ts`, optionally `-t '<test name>'`.
   `just test` selects explicit roots; bare `bun test` also collects mod tests that need
   `just test-mod` (`claude plugin test .`). OpenCode specs run separately with `just test-opencode`.
-- Full checks need `ast-grep` (or `sg`) and Claude Code (CI pins 2.1.351).
+- Full checks need `ast-grep` (or `sg`) and Claude Code (CI pins 2.1.355).
   OpenCode integration specs skip without `opencode` on PATH; CI installs 2.6.0.
   `just smoke` uses a mock model; `tests/plugin-evals/` calls a real model and is manual.
 
@@ -45,7 +45,7 @@
 - Query on-disk inventories rather than asserting counts. Agents are `agents/*.md`:
   `analyzer`, `architect`, `build-fixer`, `executor`, `explorer`, `orchestrator`,
   `planner`, `researcher`, `reviewer`, `viewer`. When adding one, also update
-  `templates/claudemd.md`, `docs/references.md` and this list.
+  `docs/references.md` and this list.
 - Skills are `skills/*/SKILL.md`. Keep `plan` and `start-work` user-only
   (`disable-model-invocation: true`) and inline (no `context: fork`) so orchestration
   retains the invoking session's `Agent` tool. See `skills/AGENTS.md` for prompt boundaries.

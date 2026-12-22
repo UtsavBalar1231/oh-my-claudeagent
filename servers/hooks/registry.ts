@@ -13,7 +13,7 @@ import { handle as slashModeDetector } from "./slash-mode-detector.ts";
 import { restoreRuns, stampIfDue } from "./status-file.ts";
 import { handle as stopGates } from "./stop-gates.ts";
 import { handle as subagentContext } from "./subagent-context.ts";
-import { handle as taskCompleted } from "./task-completed.ts";
+import { handle as taskCompleted, reportUnchecked } from "./task-completed.ts";
 import { handle as taskTouch } from "./task-touch.ts";
 import { handle as verificationRecorder } from "./verification-recorder.ts";
 
@@ -41,6 +41,7 @@ export const REGISTRY: Readonly<Record<string, readonly (readonly [string, Handl
     ["verification-recorder", verificationRecorder],
     ["context-injector", contextInjector],
     ["task-touch", taskTouch],
+    ["task-completed", reportUnchecked],
   ],
   PostToolUseFailure: [
     ["failure-recovery", failureRecovery],

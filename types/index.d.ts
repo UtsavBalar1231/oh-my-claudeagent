@@ -15,6 +15,7 @@ declare module "claude-code" {
           model: string;
           effort: "low" | "medium" | "high" | "xhigh" | "max" | number | null;
           startedAt: number;
+          activeAt?: number;
           endedAt: number | null;
           inputTokens: number;
           outputTokens: number;

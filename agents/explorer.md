@@ -1,8 +1,8 @@
 ---
 name: explorer
 description: Searches this codebase for files, patterns and implementations. Use for questions like "Where is X?", "What file holds Y?" or "What implements Z?". For a broad search, run several in parallel, one per area.
-model: sonnet
-effort: high
+model: haiku
+effort: medium
 omitClaudeMd: true
 color: blue
 disallowedTools:

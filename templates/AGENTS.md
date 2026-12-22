@@ -9,6 +9,7 @@ writes it into `~/.claude/CLAUDE.md`.
 Editing the template changes what every session receives on its next server start. Keep the
 text free of anything that varies per session, so the first request's prompt cache stays warm.
 
-The always-on per-turn discipline lives separately in `output-styles/omca-default.md` as a
-platform output style; the template carries the operational guidance (entrypoints, agent
-catalog, workflow, cross-cutting policy).
+The coding and reporting discipline lives separately in `output-styles/omca-default.md`, an
+output style a user can pick; the template names the skill for each kind of request and says when to
+delegate, plan and escalate. Claude Code lists the agents and skills itself, so the template
+repeats neither.

@@ -1,6 +1,6 @@
 import type { EngineInterface, EventResult, PluginOptions, ProcessRunInit, Register } from "claude-code";
 import { agentRows } from "./agent-rows.ts";
-import { agentsTracker, isKeptShape, settle } from "./agents-tracker.ts";
+import { agentsTracker, isKeptShape, keepLive, settle } from "./agents-tracker.ts";
 import { band } from "./band.ts";
 import { bashGuard } from "./bash-guard.ts";
 import { blockerRows } from "./blocker-rows.ts";
@@ -47,12 +47,6 @@ function bindHost($: EngineInterface, options: Options): Host {
       OMCA_GLYPHS: () => $.env.get("OMCA_GLYPHS"),
       OMCA_DISABLED_HOOKS: () => $.env.get("OMCA_DISABLED_HOOKS"),
       CLAUDE_CODE_SUBAGENT_MODEL_FORCE: () => $.env.get("CLAUDE_CODE_SUBAGENT_MODEL_FORCE"),
-      CLAUDE_CODE_DISABLE_ADVISOR_TOOL: () => $.env.get("CLAUDE_CODE_DISABLE_ADVISOR_TOOL"),
-      DISABLE_TELEMETRY: () => $.env.get("DISABLE_TELEMETRY"),
-      DO_NOT_TRACK: () => $.env.get("DO_NOT_TRACK"),
-      CLAUDE_CODE_DISABLE_FEATURE_FLAGS: () => $.env.get("CLAUDE_CODE_DISABLE_FEATURE_FLAGS"),
-      DISABLE_GROWTHBOOK: () => $.env.get("DISABLE_GROWTHBOOK"),
-      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: () => $.env.get("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"),
       CLAUDE_CODE_EFFORT_LEVEL: () => $.env.get("CLAUDE_CODE_EFFORT_LEVEL"),
       CLAUDE_AFK_TIMEOUT_MS: () => $.env.get("CLAUDE_AFK_TIMEOUT_MS"),
     },
@@ -246,7 +240,7 @@ export const register: Register = (on, pluginOptions) => {
   const sessionState = featuresFor("session.state", { pane });
   const focusSet = featuresFor("state.set engine.focus", { pane });
 
-  on("tool.check", { tool: /^(?:Bash|PowerShell|Monitor)$/ }, ($, e, next) =>
+  on("tool.check", { tool: /^(?:Bash$|PowerShell$|Monitor$|mcp__)/ }, ($, e, next) =>
     dispatch(bindHost($, options), "tool.check", bash, e, next, guardFailed),
   ).catch((_$, _e, next) => guardFailed(next.error.message ?? next.error.kind));
   on("tool.call", { agentId: /./ }, ($, e, next) => dispatch(bindHost($, options), "tool.call", toolCall, e, next)).catch((_$, e, next) => next(e));
@@ -316,8 +310,9 @@ export const register: Register = (on, pluginOptions) => {
     if (next.origin.plugin === $.plugin.name) return next(e);
     if (!isKeptShape(e.key, e.value)) return { deny: `OMCA dropped a kept ${e.key} value that does not have its shape` };
     const written = await next(e);
+    const host = bindHost($, options);
+    await keepLive(host, e.key, e.previous).catch((error: unknown) => host.log(`agentsTracker keepLive failed: ${reason(error)}`));
     if (e.key === "agents") {
-      const host = bindHost($, options);
       await settle(host).catch((error: unknown) => host.log(`agentsTracker settle failed: ${reason(error)}`));
     }
     return written;
