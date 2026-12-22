@@ -334,3 +334,48 @@ test("no connect is asked for an unmatched entry while nothing is pinned", async
   await followServers(fake.host, listed("plugin:other-name:omca", "failed"));
   expect(fake.connects).toEqual([]);
 });
+
+test("a failure the engine reports while the launch ask runs is said once", async () => {
+  await reset();
+  const fake = standIn(refused("exit 1"));
+  await Promise.all([
+    followServers(fake.host, listed(OMCA, "failed")),
+    serverCheck["session.start"]?.post?.(fake.host, { cwd: ROOT } as never, { cwd: ROOT } as never),
+  ]);
+  expect(fake.said).toHaveLength(1);
+  expect(fake.statuses).toEqual(["server not connected, stop gates are off. Run /mcp"]);
+});
+
+test("a server that connects while bun answers leaves no warning pinned", async () => {
+  await reset();
+  const fake = standIn(refused("exit 1"));
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  const { run } = fake.host.process;
+  const host = { ...fake.host, process: { run: async (...args: Parameters<typeof run>) => (await held, run(...args)) } } as Host;
+  const failing = followServers(host, listed(OMCA, "failed"));
+  await Promise.resolve();
+  await Promise.resolve();
+  await followServers(host, listed(OMCA, "connected"));
+  answer();
+  await failing;
+  expect(fake.said).toEqual([]);
+  expect(fake.statuses.at(-1)).toBeUndefined();
+});
+
+test("a turn asks again when a served value says failed and nothing was said, and stops once it was", async ($, on) => {
+  const seen = engine(on, { isConnected: true, server: OMCA }, "ok");
+  on("state.get", () => ({ value: { value: listed(OMCA, "failed").value, version: 1 } }));
+  await start($);
+  seen.answer = { deny: "busy" };
+  await $.turn.start({ text: "go", turnId: "t-1" });
+  await seen.world.clock.settle();
+  expect(seen.world.said).toEqual([]);
+  seen.answer = refused("Connection closed");
+  for (const turnId of ["t-2", "t-3"]) {
+    await $.turn.start({ text: "again", turnId });
+    await seen.world.clock.settle();
+  }
+  expect(seen.world.said).toHaveLength(1);
+  expect(seen.connects).toEqual(["omca", "omca", "omca"]);
+});

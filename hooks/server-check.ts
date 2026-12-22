@@ -23,8 +23,11 @@ let isAsking = false;
 let omcaName: string | undefined;
 
 async function warn(host: Host, message: string): Promise<void> {
+  if (isPinned) return;
   isPinned = true;
   const bun = await hasBun(host);
+  // The server can connect while bun answers, and that clears the pin.
+  if (!isPinned) return;
   host.ui.say(
     bun
       ? `the omca server is not connected (${message}), so ${OFF}. Run /mcp to see why.`
@@ -59,8 +62,7 @@ async function announceMissingServer(host: Host): Promise<undefined> {
   }
 }
 
-// A main turn asks the engine only where it serves no `servers` value. The answer is the session's
-// state: a failed server stays failed until /mcp reconnects it. Asked from a timer, one at a time: a
+// The answer is the session's state: a failed server stays failed until /mcp reconnects it. Asked from a timer, one at a time: a
 // server that hangs while it connects must not hold up a turn.
 function ask(host: Host): void {
   isAsking = true;
@@ -69,7 +71,7 @@ function ask(host: Host): void {
       const server = await host.mcp.connect(SERVER);
       if (server.isConnected) {
         connected(host, server.server);
-      } else if (!isPinned) {
+      } else {
         await warn(host, server.message);
       }
     } catch (error) {
@@ -81,6 +83,8 @@ function ask(host: Host): void {
 }
 
 type ServersSet = { value: EngineServers };
+
+const entryOf = (host: Host, servers: EngineServers) => servers?.find((candidate) => candidate.name === (omcaName ?? `plugin:${host.plugin.name}:omca`));
 
 // A failed launch connect carries no name, so a session that runs the server under another name
 // leaves a pinned warning with no entry to match. One `mcp.connect`, which never dials, answers with
@@ -101,7 +105,7 @@ async function learnName(host: Host): Promise<undefined> {
 // from one `mcp.connect`, which never dials it; it shares `isAsking` with the asks above, so one
 // answer warns.
 export async function followServers(host: Host, e: ServersSet): Promise<undefined> {
-  const entry = e.value?.find((candidate) => candidate.name === (omcaName ?? `plugin:${host.plugin.name}:omca`));
+  const entry = entryOf(host, e.value);
   if (entry === undefined) return learnName(host);
   if (entry.state === "pending") return undefined;
   if (entry.state === "connected") {
@@ -121,13 +125,17 @@ export async function followServers(host: Host, e: ServersSet): Promise<undefine
   return undefined;
 }
 
-// The engine's `servers` value is `undefined` where the host serves none, and only then does a turn
-// still have to ask.
-async function isServed(host: Host): Promise<boolean> {
+// A main turn asks where the host serves no `servers` value, and where the value and the pinned line
+// disagree: a connect the engine refused left a failed server unsaid, or one runs under another name.
+async function needsAsk(host: Host): Promise<boolean> {
   try {
-    return (await host.engine.servers()).value !== undefined;
+    const { value } = await host.engine.servers();
+    if (value === undefined) return true;
+    const entry = entryOf(host, value);
+    if (entry === undefined) return isPinned;
+    return entry.state !== "pending" && (entry.state === "connected") === isPinned;
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -135,7 +143,7 @@ export const serverCheck: Features = {
   "session.start": { post: announceMissingServer },
   "turn.start": {
     async pre(host, e) {
-      if (!isAsking && e.agentId === undefined && !(await isServed(host))) ask(host);
+      if (e.agentId === undefined && (await needsAsk(host)) && !isAsking) ask(host);
       return undefined;
     },
   },
