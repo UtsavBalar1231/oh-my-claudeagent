@@ -28,7 +28,7 @@ Parse `$ARGUMENTS`:
 
 - `--uninstall`: UNINSTALL MODE
 - `--migrate`: MIGRATE MODE
-- `--check` or `--doctor`: tell the user to run `/omca doctor`, which reports the mod, the client and bun versions, the hooks, ast-grep, the plugin options, effort and model overrides, the main agent, the advisor and the status line. Stop there.
+- `--check` or `--doctor`: tell the user to run `/omca doctor`, which reports the mod, the client and bun versions, the hooks, ast-grep, the plugin options, effort and model overrides, the main agent and the status line. Stop there.
 - No flag: SETUP MODE
 
 ## Setup mode

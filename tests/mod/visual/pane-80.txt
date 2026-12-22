@@ -20,7 +20,7 @@
 ✻ Waiting for explorer, architect · NN.Nk in N out · $X.XX
 ╭────────────────────────────────────────────────────────────────────────────✕─╮
 │ 1: Agents  2: Evidence  3: Notepad                                           │
-│  explorer · Map the router callers             sonnet-5-5  high       Ns    │
+│  explorer · Map the router callers             sonnet-5-6  high       Ns    │
 │   ✻ Bash ls plans                                                 3 calls    │
 │                                                                              │
 │  architect · Review the ledger design          fable-5-2   xhigh      Ns    │

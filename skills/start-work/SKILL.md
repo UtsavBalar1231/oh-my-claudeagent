@@ -186,8 +186,7 @@ Once every other task of the run is completed or closed as blocked:
    ```
 
 4. Have a fresh reviewer try to break the result. A review that checks the diff against the plan finds what the plan names; this pass looks for what it missed. Spawn the read-only `architect` with `effort="high"` and a brief that names the plan document, the run's name and the full diff, and asks it to find defects that change behavior on inputs the code accepts: empty, malformed or oversized input, boundaries, repeated or concurrent calls, and error paths that lose or corrupt data. It reports each defect with a command or input that reproduces it, and skips style. Rerun each reproduction yourself before you count it.
-5. When you have the `advisor` tool, call it once your own verdict is COMPLETE and before you log it. A gap it names that the diff confirms makes the verdict INCOMPLETE.
-6. Log the verdict, with the final task's id:
+5. Log the verdict, with the final task's id:
 
    ```
    evidence_log(
@@ -199,10 +198,10 @@ Once every other task of the run is completed or closed as blocked:
    )
    ```
 
-7. Complete the final task with `TaskUpdate`. Completing it is refused until its verdict is logged.
-8. Complete each task of the run still closed as blocked, with `TaskUpdate` and `status: "completed"`, and leave its `metadata.blocked` as it is. `task_list` still shows it `[closed as blocked: <why>]`, and it is still never done. Claude Code clears a list about 5 seconds after it sees every task completed, so a task left open here keeps the finished list on screen. A final task closed as blocked cannot be completed without a passing verdict, so a run whose final task is itself blocked clears only when its tasks are deleted.
+6. Complete the final task with `TaskUpdate`. Completing it is refused until its verdict is logged.
+7. Complete each task of the run still closed as blocked, with `TaskUpdate` and `status: "completed"`, and leave its `metadata.blocked` as it is. `task_list` still shows it `[closed as blocked: <why>]`, and it is still never done. Claude Code clears a list about 5 seconds after it sees every task completed, so a task left open here keeps the finished list on screen. A final task closed as blocked cannot be completed without a passing verdict, so a run whose final task is itself blocked clears only when its tasks are deleted.
 
-Claude Code empties the list seconds after every task is completed, so collect the task subjects your report needs before step 7.
+Claude Code empties the list seconds after every task is completed, so collect the task subjects your report needs before step 6.
 
 A blocker cites a requirement or exclusion that the evidence fails, or is a defect the break-it pass reproduced: the plan's requirements imply the code works on the inputs it accepts. A concern with neither a citation nor a reproduction is a note: it goes in the final report and leaves the verdict COMPLETE.
 
@@ -238,7 +237,7 @@ Before each retry, classify the failure and reduce it to a signature.
 - **Class.** A product failure means the code under change is wrong. A harness failure means the environment is: a tool, a network call, a missing credential, a full disk, a test runner that crashed before it ran anything. A harness failure says nothing about the task's code, so do not rewrite working code to answer it.
 - **Signature.** The check that failed and its error text, minus whatever differs from run to run: line numbers, timestamps, ports, temp paths, ids. Two attempts with one signature mean the approach is not moving.
 
-A fresh delegation after a failed attempt carries what was tried and why it failed: the exact commands or edits and the observed error. When a relaunched task fails again with the same error, call the `advisor` tool before the next relaunch, when you have it.
+A fresh delegation after a failed attempt carries what was tried and why it failed: the exact commands or edits and the observed error. When a relaunched task fails again with the same error, have the read-only `architect` diagnose it before the next relaunch.
 
 A verification failure is never dismissed as a false positive. A rerun that passes shows the failure is intermittent, not that it is harmless. A failure that fails the same way without the run's changes predates the run: name it in the report as pre-existing.
 

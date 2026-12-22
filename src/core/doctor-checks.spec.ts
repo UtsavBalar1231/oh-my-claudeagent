@@ -16,7 +16,6 @@ const BASE: Inputs = {
   questionTimeout: undefined,
   settings: {
     agent: "oh-my-claudeagent:orchestrator",
-    advisorModel: "fable",
     statusLine: { ...STATUS_LINE, refreshInterval: 5 },
   },
   options: { showBand: false },
@@ -49,7 +48,6 @@ test("the checks come in a fixed order with their labels, all ok or info on a he
     ["hooks", "Hooks", "ok"],
     ["style", "Output style", "ok"],
     ["agent", "Main agent", "ok"],
-    ["advisor", "Advisor", "ok"],
     ["statusline", "Status line", "ok"],
   ]);
 });
@@ -374,10 +372,10 @@ describe("question auto-continue", () => {
     });
   });
 
-  test("it lists after the advisor and carries no command to run", () => {
+  test("it lists after the main agent and carries no command to run", () => {
     const checks = doctorChecks({ ...BASE, env: { CLAUDE_AFK_TIMEOUT_MS: "300000" } });
     const ids = checks.map(({ id }) => id);
-    expect(ids.indexOf("questions")).toBe(ids.indexOf("advisor") + 1);
+    expect(ids.indexOf("questions")).toBe(ids.indexOf("agent") + 1);
     expect(checks.find(({ id }) => id === "questions")?.prompt).toBeUndefined();
   });
 });
@@ -400,49 +398,6 @@ test.each<[Record<string, unknown>, Omit<Check, "id" | "label">]>([
   [{ allowManagedHooksOnly: true }, { level: "fail", detail: "allowManagedHooksOnly blocks OMCA's hooks unless your organization installed it" }],
 ])("hooks %p", (settings, expected) => {
   expect(run({ settings }, "hooks")).toEqual(expected);
-});
-
-test.each<[Record<string, unknown>, Inputs["env"], Omit<Check, "id" | "label">]>([
-  [{ advisorModel: "fable" }, {}, { level: "ok", detail: "advisorModel fable, and nothing here keeps it off" }],
-  [{}, {}, { level: "info", detail: "No advisorModel; /advisor fable turns the advisor on", prompt: "/advisor fable" }],
-  [{}, { DO_NOT_TRACK: "0" }, { level: "info", detail: "No advisorModel; /advisor fable turns the advisor on", prompt: "/advisor fable" }],
-  [
-    { advisorModel: "fable" },
-    { DISABLE_TELEMETRY: "0" },
-    { level: "warn", detail: "DISABLE_TELEMETRY keeps the advisor off, so OMCA consults the architect instead" },
-  ],
-  [
-    { advisorModel: "fable" },
-    { DO_NOT_TRACK: "1" },
-    { level: "warn", detail: "DO_NOT_TRACK keeps the advisor off, so OMCA consults the architect instead" },
-  ],
-  [
-    {},
-    { CLAUDE_CODE_DISABLE_ADVISOR_TOOL: "1" },
-    { level: "warn", detail: "CLAUDE_CODE_DISABLE_ADVISOR_TOOL keeps the advisor off, so OMCA consults the architect instead" },
-  ],
-  [
-    {},
-    { CLAUDE_CODE_DISABLE_FEATURE_FLAGS: "1" },
-    { level: "warn", detail: "CLAUDE_CODE_DISABLE_FEATURE_FLAGS keeps the advisor off, so OMCA consults the architect instead" },
-  ],
-  [
-    { advisorModel: "fable" },
-    { CLAUDE_CODE_DISABLE_FEATURE_FLAGS: "0" },
-    { level: "ok", detail: "advisorModel fable, and nothing here keeps it off" },
-  ],
-  [
-    {},
-    { DISABLE_GROWTHBOOK: "1" },
-    { level: "warn", detail: "DISABLE_GROWTHBOOK keeps the advisor off, so OMCA consults the architect instead" },
-  ],
-  [
-    {},
-    { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
-    { level: "warn", detail: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC keeps the advisor off, so OMCA consults the architect instead" },
-  ],
-])("advisor %p %p", (settings, env, expected) => {
-  expect(run({ settings, env }, "advisor")).toEqual(expected);
 });
 
 describe("status line", () => {

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Runs on Claude Code 2.1.355:** the mod builds against Claude Code 2.1.355's engine types, and
+  CI and the install check test with it. OMCA still needs Claude Code 2.1.336 or later. On 2.1.355
+  the `opus` and `sonnet` tiers run Opus 5.6 and Sonnet 5.6 on most plans and providers.
+
+### Removed
+
+- **Advisor guidance:** Claude Code deprecates its advisor tool and turns it off from January 5,
+  2027, so OMCA's prompts no longer consult it. After three failed fixes they escalate to the
+  architect, and `/oh-my-claudeagent:start-work` has the architect diagnose a relaunched task that
+  fails again with the same error. `/omca doctor` no longer has an Advisor row. To keep the advisor
+  itself, see Claude Code's [advisor page](https://code.claude.com/docs/en/advisor).
+
 ## [4.10.2] - 2026-12-21
 
 ### Added

@@ -52,11 +52,10 @@ User runs `/oh-my-claudeagent:start-work`. Do not auto-start execution.
 ## Cross-cutting policy
 
 - **Delegate by size**: the main session does known changes, quick lookups, and single fixes itself, and routes sizeable, self-contained work to the specialist in the catalog above that is built for it. Each subagent re-establishes context and the main session then re-reads its report, so delegate when the payoff clearly exceeds that overhead.
-- **Advisor**: the user turns it on with `/advisor fable` or `/advisor opus`, and `/omca doctor` reports anything that keeps it off. The architect is the escalation for an investigation that needs its own tool calls.
 
 ## Escalation
 
-After 3 failed fixes, escalate to the `architect` when the advisor is off or did not unblock you.
+After 3 failed fixes, escalate to the `architect`.
 
 ## Reading outside the project root
 

@@ -1,11 +1,11 @@
 
- ▐▛███▛█   Claude Code v2.1.351
-▝▜██████▀  Sonnet 5.5 with high effort · API Usage Billing
+ ▐▛███▛█   Claude Code v2.1.355
+▝▜██████▀  Sonnet 5.6 with high effort · API Usage Billing
  ▝▝   ▝▝   @oh-my-claudeagent:orchestrator · ~/…/cwd
 
 
 › From main
-❯ explorer · sonnet-5-5 · high · 77 chars · 1 line
+❯ explorer · sonnet-5-6 · high · 77 chars · 1 line
   Find every caller of the shared router and say which ones bypass the harness.
 
   Searched for 2 patterns, listed 1 directory · 2 failed
@@ -22,7 +22,7 @@
 │ 1: Agents  2: Evidence  3: Notepad                                           │
 │   ▄▄▀▀▀▀▀▀▄▄      explorer · Map the router callers                         │
 │     ▀▀  ▀▀ ▀▄▄▀   running · Ns · NN.Nk tokens · ~$0.05                      │
-│    ▀▀▀▀▀▀▀▀   ▀  sonnet-5-5 · high                                           │
+│    ▀▀▀▀▀▀▀▀   ▀  sonnet-5-6 · high                                           │
 │    ▀▀▀▀▀▀▀▀      3 tool calls                                                │
 │ Brief                                                                        │
 │ Find every caller of the shared router and say which ones bypass the         │

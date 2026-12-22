@@ -670,7 +670,6 @@ server's whole normalized name followed by `__*`. A shorter prefix such as
 - which output style applies;
 - whether a settings file starts sessions as `oh-my-claudeagent:orchestrator` (the page cannot see
   `--agent`, so a session launched with it still warns when no file names an agent);
-- whether the advisor can run, and which setting keeps it off when it cannot;
 - the status line's `refreshInterval`.
 
 Each problem row leads with WARN, FAIL or INFO. The passing checks fold into one line that names
@@ -678,7 +677,7 @@ them; `o` shows their OK rows and hides them again, and each run folds them. Pre
 checks again. When the status
 line has no `refreshInterval`, press `i` to add `refreshInterval: 5`; the doctor shows the diff it
 wrote and keeps a backup. A check with a known remedy offers a key that fills the prompt with it,
-without sending: `m` for `/mcp`, `a` for `/advisor fable`, `y` for `/config`, `g` on the main
+without sending: `m` for `/mcp`, `y` for `/config`, `g` on the main
 agent row and `s` on the status line row for `/oh-my-claudeagent:omca-setup`, and `p` for
 `/plugin`.
 

@@ -60,8 +60,8 @@ const EXIT_TIMEOUT_MS = 10_000;
 // The input box: its top rule, then the prompt line. The trust dialog's pointer follows no rule,
 // and the engine draws a no-break space after each pointer.
 const PROMPT = /^─{3,}.*\n❯/m;
-const TRUST = "Yes, I trust this folder";
-const TRUST_SELECTED = /❯\s*Yes, I trust this folder/;
+const TRUST = /Yes, I trust this (?:folder|repository)/;
+const TRUST_SELECTED = /❯\s*Yes, I trust this (?:folder|repository)/;
 const TRUST_UNSELECTED = /❯\s*No, exit/;
 
 export type View = {
@@ -391,11 +391,11 @@ export async function teardown(...steps: Array<() => unknown>): Promise<void> {
 // Answers the folder-trust dialog when it shows, then waits for the input box and a still screen.
 export async function reachPrompt(tmux: Tmux): Promise<void> {
   const first = await tmux.waitFor(
-    (screen) => screen.includes(TRUST) || PROMPT.test(screen),
+    (screen) => TRUST.test(screen) || PROMPT.test(screen),
     START_TIMEOUT_MS,
     "the folder-trust dialog or the prompt",
   );
-  if (first.includes(TRUST)) {
+  if (TRUST.test(first)) {
     let sentAt = 0;
     await tmux.waitFor(
       (screen) => {
@@ -407,7 +407,7 @@ export async function reachPrompt(tmux: Tmux): Promise<void> {
         return false;
       },
       START_TIMEOUT_MS,
-      `"${TRUST}" to be selected`,
+      "the trust answer to be selected",
     );
     tmux.send("Enter");
   }

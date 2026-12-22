@@ -1,6 +1,6 @@
 
- ▐▛███▛█   Claude Code v2.1.351
-▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▐▛███▛█   Claude Code v2.1.355
+▝▜██████▀  Opus 5.6 · API Usage Billing
  ▝▝   ▝▝   @oh-my-claudeagent:orchestrator · ~/.cache/tmp/omca-visual-200x50-XXXXXX/cwd
 
 
@@ -39,10 +39,10 @@
   │ Rounding review │ architect │
   └─────────────────┴───────────┘
 
-✻ Waiting for 3 background agents to finish
-  NN.Nk in NN out · $X.XX ·  just lint logged
+✻ Waiting for explorer, executor, architect · NN.Nk in NN out · $X.XX ·  just lint logged
 
- explorer  Map the totals callers                                           0s · 2 ca Jump to bottom (ctrl+end) ↓
+ explorer  Map the totals callers                                           0s · 2 calls · 7.7k tok
+  ⎿  Only src/cart.ts defines total(); nothing else calls it yet.                      Jump to bottom (ctrl+end) ↓
                                                                                                                                                          OMCA: Verification failed: just lint (exit 1)
 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── oh-my-claudeagent:orchestrator ─
 ❯ 

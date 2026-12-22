@@ -11,7 +11,7 @@ on:
         type: string
 
 env:
-  CLAUDE_CODE_VERSION: 2.1.351
+  CLAUDE_CODE_VERSION: 2.1.355
 
 defaults:
   run:
