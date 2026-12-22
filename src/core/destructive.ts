@@ -351,8 +351,11 @@ function shellWordSpans(text: string): Word[] {
     } else {
       if (start === -1) start = i;
       if (ch === "'" || ch === '"') quote = ch;
-      else if (ch === "\\" && /[ \t]/.test(next)) {
+      else if (ch === "\\" && /[ \t'"]/.test(next)) {
         word += next;
+        i++;
+      } else if (ch === "\\" && next === "\\") {
+        word += ch + next;
         i++;
       } else word += ch;
     }
@@ -827,7 +830,7 @@ function analyze(command: string, ctx: Context, depth: number, bases: readonly B
   for (const removal of isPowershell ? powershellRemovals(trimmed, scan, stateAt) : []) {
     if (removal.isSubstituted) return { catastrophic: RM_SUBSTITUTION_REASON, removes: true, git: [] };
     for (const target of removal.targets) {
-      const reason = targetReason(target, SESSION_STATE, ctx);
+      const reason = targetReason(target, { ...SESSION_STATE, bases }, ctx);
       if (reason !== undefined) return { catastrophic: reason, removes: true, git: [] };
     }
     removes = true;
@@ -856,8 +859,8 @@ function analyze(command: string, ctx: Context, depth: number, bases: readonly B
  * `Invoke-Expression` is classified as commands of its own. `ctx` names the shell and what is
  * known of the session: its home, working directory, project root and branches.
  */
-export function classify(command: string, ctx: Context = BASH): Finding | undefined {
-  const found = analyze(command, ctx, 0, SESSION_STATE.bases);
+export function classify(command: string, ctx: Context = BASH, start = ""): Finding | undefined {
+  const found = analyze(command, ctx, 0, [{ dir: start, isFallback: false }]);
   if (found.catastrophic !== undefined) return { kind: "catastrophic", reason: found.catastrophic };
   if (found.git.length === 0) return found.removes ? { kind: "removal" } : undefined;
   const reason = found.git.find((hit) => hit.reason !== undefined)?.reason;

@@ -157,7 +157,7 @@ server's `omca_hook` tool, which dispatches through `servers/hooks/registry.ts`.
 
 | Event | Feature |
 | --- | --- |
-| `tool.check` for Bash, PowerShell and Monitor | The destructive-command guard, which denies or stays silent and never asks; a Monitor command is read as bash |
+| `tool.check` for Bash, PowerShell, Monitor and MCP tools | The destructive-command guard, which denies or stays silent and never asks; a Monitor command is read as bash, and an MCP call gets the removal rules alone |
 | `session.start` | Registers `/omca`, writes the session's mod marker, draws the band's first state, and writes a transcript line when the `omca` server is not connected, naming a missing bun or the server's error, with a status line under the prompt until it connects |
 | `session.load` | Writes the mod marker of the session swapped in by `/clear`, `/resume`, a branch or a rewind, reads its task list into `/tasklist`, and sets the band's Task list button for its run. On `/resume` of a saved session, moves `CLAUDE_CODE_TASK_LIST_ID` to that session's list when the mod named the current one; on any swap, moves `OMCA_TASK_LIST_OWNER` to the session swapped in |
 | `prompt.submit` | Rewrites the session's mod marker ahead of the server's prompt hook. Tracks user-origin submissions and cancels a pending refusal recovery when new user input arrives; notes which keyword modes have fired so the prompt stops underlining them |
@@ -181,7 +181,7 @@ has set them, or the list when the mod named it for another session's process, a
 
 An observed user submission cancels a follow-up before it is queued. If user input races a
 follow-up already queued, neither competing turn qualifies for another automatic recovery.
-`tool.check` runs before every Bash, PowerShell and Monitor call in every permission mode and never
+`tool.check` runs before every Bash, PowerShell, Monitor and MCP call in every permission mode and never
 returns an allow, which would skip the auto-mode classifier.
 
 Other refusal categories, such as `cyber`, `bio` and `frontier_llm`, get no follow-up. The
