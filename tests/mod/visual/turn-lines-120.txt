@@ -1,3 +1,7 @@
+● 3 background agents launched (↓ to manage)
+   ├ oh-my-claudeagent:explorer (Map the totals callers)
+   ├ oh-my-claudeagent:executor (Wire the order summary panel)
+   └ oh-my-claudeagent:architect (Review the rounding rule)
 
 ● The totals now round to cents and the tests pass.
 
@@ -26,15 +30,11 @@
 ● ok
 
 ✻ Waiting for executor · NN.Nk in N out · $X.XX
-
- executor  Wire the order summary panel                                     2s · 2 calls · 9.9k tok
-  ⎿  The summary panel reads the totals module now.
-
-● ok
-
-✻ Worked for 3s · done HH:MM · NN.Nk in N out · $X.XX
                                                                                                     ◐ medium · /effort
 ─────────────────────────────────────────────────────────────────────────────────────── oh-my-claudeagent:orchestrator ─
 ❯ 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ⏸ manual mode on · /tasks to see subagents · ← for agents
+  ⏸ manual mode on · /tasks to see subagents · ← for agents · ↓ to manage
+
+  ● main
+  ◯ oh-my-claudeagent:executor  Wire the order summary panel                                        Ns · ↓ N.Nk tokens

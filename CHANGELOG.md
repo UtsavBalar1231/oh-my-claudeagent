@@ -20,8 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Claude starts the right skill itself:** the session guidance now names the skill for a runtime
   bug (`debugging`), a failed build (`build-fixer`), a cleanup (`refactor`) and git history work
   (`git-master`), and tells Claude to start it without being asked.
-- **Runs on Claude Code 2.1.354:** the mod builds against Claude Code 2.1.354's engine types, and
-  CI and the install check test with it. OMCA still needs Claude Code 2.1.336 or later. On 2.1.354
+- **Runs on Claude Code 2.1.355:** the mod builds against Claude Code 2.1.355's engine types, and
+  CI and the install check test with it. OMCA still needs Claude Code 2.1.336 or later. On 2.1.355
   the `opus` and `sonnet` tiers run Opus 5.6 and Sonnet 5.6 on most plans and providers.
 
 ### Removed
