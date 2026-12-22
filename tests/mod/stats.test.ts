@@ -1,8 +1,9 @@
 import type { RenderElement } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
 import type { MetricsRecord } from "../../src/core/metrics.ts";
 import { RENAMES } from "../../src/core/agent-names.ts";
 import { usableColumns } from "../../src/core/ui-kit.ts";
+import { test } from "./kit.ts";
 import {
   bodyColumns,
   cellsAcross,

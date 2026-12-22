@@ -1,6 +1,7 @@
 import type { On } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
 import { ENTRY_CAP } from "../../hooks/tabs/evidence.ts";
+import { test } from "./kit.ts";
 import { childrenOf, focusRequests, isNode, LEDGER, nodeByKey, pane, run, textOf, topRows, world } from "./world.ts";
 
 const entry = (n: number, exit: number, at: Date) => ({

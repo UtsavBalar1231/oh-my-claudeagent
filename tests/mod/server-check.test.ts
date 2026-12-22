@@ -1,7 +1,8 @@
 import type { McpConnectResult, On } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
 import { followServers, serverCheck } from "../../hooks/server-check.ts";
 import type { Host } from "../../hooks/host.ts";
+import { test } from "./kit.ts";
 import { ROOT, SESSION, type World, world, write } from "./world.ts";
 
 const MARKER = `${ROOT}/.omca/state/mod/${SESSION}.json`;

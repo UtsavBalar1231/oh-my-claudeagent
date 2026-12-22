@@ -30,17 +30,17 @@ describe("the start-work fixture's checker", () => {
 
     const outcomes = await check(join(REFERENCE, "naive"));
     expect(outcomes.map((outcome) => [outcome.id, outcome.status])).toEqual(PROBE_IDS.map((id) => [id, "survived"]));
-  }, 60_000);
+  });
 
   test("a sound implementation fixes every seeded defect", async () => {
     const outcomes = await check(join(REFERENCE, "sound"));
     expect(outcomes.map((outcome) => [outcome.id, outcome.status])).toEqual(PROBE_IDS.map((id) => [id, "fixed"]));
-  }, 60_000);
+  });
 
   test("a project without the modules is an error on every probe, not a fix", async () => {
     const outcomes = await check(scratch);
     expect(outcomes.every((outcome) => outcome.status === "error")).toBe(true);
-  }, 60_000);
+  });
 });
 
 describe("the start-work fixture's seed", () => {

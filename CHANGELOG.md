@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Delete guard for MCP tools:** a dangerous `rm -rf` that Claude sends through another plugin's
+  command tool, such as context-mode's `ctx_execute`, is refused like one in Bash. None of 5,511
+  real commands sent through such tools was refused by mistake.
+
 ### Changed
 
 - **Runs on Claude Code 2.1.355:** the mod builds against Claude Code 2.1.355's engine types, and
@@ -38,6 +44,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   architect, and `/oh-my-claudeagent:start-work` has the architect diagnose a relaunched task that
   fails again with the same error. `/omca doctor` no longer has an Advisor row. To keep the advisor
   itself, see Claude Code's [advisor page](https://code.claude.com/docs/en/advisor).
+
+### Fixed
+
+- **Delete guard:** the guard lost track of a variable or a directory in some shell commands and let a
+  dangerous `rm -rf` through, for example `echo "step # 1" && cd / && rm -rf usr`. It now reads `#`
+  inside quotes, redirections on `cd` and `rm`, `export NAME+=`, `>|`, arrays, a line break after `&&`
+  and quoted commit message bodies the way bash does. A value it cannot know, such as one set inside a
+  function or by `printf -v`, is still allowed.
 
 ## [4.10.2] - 2026-12-21
 

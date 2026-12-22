@@ -606,6 +606,12 @@ root or home is always denied. The guard reads the command the way the shell run
   them with `&&`.
 - A redirection such as `2>/dev/null` or `< file` is not a target.
 
+The removal rules also cover a shell command Claude sends through an MCP tool, such as context-mode's
+`ctx_execute`: the guard reads `command`, `cmd` and `commands` (with `args`), `script`, and `code` when
+`language` names a shell, from the directory the call names. A call that names a container or a host
+is left alone. The guard cannot see a removal in another language's code or inside a script file. The
+git rules below do not cover MCP tools.
+
 In PowerShell, a variable assigned earlier with `$name = '...'` is read the same way. Any other
 recursive removal runs.
 

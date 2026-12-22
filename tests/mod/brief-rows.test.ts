@@ -1,5 +1,6 @@
 import type { On, RenderSurface } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
+import { test } from "./kit.ts";
 import { drain, PLUGIN, usage, world } from "./world.ts";
 
 const ENGINE_ROW = "engine row";

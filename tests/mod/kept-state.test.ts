@@ -1,7 +1,8 @@
 import type { On, PluginState, SessionMessage } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
 import { KEPT_NOTICES } from "../../hooks/agent-rows.ts";
 import { costOf, isKeptShape, keepLive } from "../../hooks/agents-tracker.ts";
+import { test } from "./kit.ts";
 import { drain, pane, PLUGIN, POSIX, run, SESSION, type Size, usage, world, write, type World } from "./world.ts";
 
 type State = PluginState["oh-my-claudeagent"];
@@ -97,7 +98,6 @@ test("every write of the five kept atoms lasts with the transcript, and no other
 
 test(
   "200 agents with full pages, lanes and notices keep each kept value under 100,000 characters and the four under 350,000",
-  { timeoutMs: 300_000 },
   async ($, on) => {
     const w = world(on, {});
     engine(on, "size");
@@ -127,7 +127,7 @@ test(
   },
 );
 
-test("past their budgets agents and lanes drop the oldest finished rows, the same in both, and keep every running row", { timeoutMs: 120_000 }, async ($, on) => {
+test("past their budgets agents and lanes drop the oldest finished rows, the same in both, and keep every running row", async ($, on) => {
   const w = world(on, {});
   engine(on, "cap");
   const state = watch(on);

@@ -7,6 +7,7 @@ import { LEDGER } from "../src/core/omca-paths.ts";
 import { readTaskFiles, TASK_FILE_BYTE_LIMIT, TASK_LIMIT, TASKS_DIR } from "./state.ts";
 import { withLock } from "../servers/io.ts";
 import { createTask, tasksLock, updateTask, type TaskChange } from "./tasks.ts";
+import { graceForNothing } from "../tests/fixtures/until.ts";
 
 let root: string;
 const savedSwitch = process.env.OMCA_DISABLED_HOOKS;
@@ -60,7 +61,7 @@ describe("creating a task", () => {
     const held = withLock(tasksLock(root), () => new Promise<void>((resolve) => { release = resolve; }));
     let reached = false;
     const pending = write(async () => { reached = true; });
-    await Bun.sleep(30);
+    await graceForNothing();
     expect(reached).toBe(false);
     expect(list()).toHaveLength(1);
     release();

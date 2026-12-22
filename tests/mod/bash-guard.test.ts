@@ -1,5 +1,6 @@
 import type { On, ProcessRunResult } from "claude-code";
-import { expect, test, type Engine } from "claude-code/testing";
+import { expect, type Engine } from "claude-code/testing";
+import { test } from "./kit.ts";
 import { type Layout, WINDOWS, world as sessionWorld } from "./world.ts";
 
 const ENGINE = { decision: "ask", reason: "Bash(rm:*) asks", rule: "Bash(rm:*)" } as const;
@@ -386,4 +387,72 @@ test("on Windows the home from USERPROFILE and the working directory are denied 
   expect(await check($, "rm -rf /c/work")).toEqual(deny(RM_CATASTROPHIC));
   expect(await powershell($, "ri -r C:\\work\\other.txt, ~\\sub\\old.txt, $env:TEMP\\x, missing.txt")).toEqual(ENGINE);
   expect(checked).toHaveLength(1);
+});
+
+const SHELL_TOOL = "mcp__plugin_context-mode_context-mode__ctx_execute";
+const send = ($: Engine, input: Record<string, unknown>, tool = SHELL_TOOL) => $.tool.check({ tool, input } as never);
+
+test("a catastrophic removal sent through an MCP tool is denied, however the tool names its command", async ($, on) => {
+  const { checked } = world(on);
+  for (const input of [
+    { language: "shell", code: "ls\nrm -rf ~" },
+    { language: "Bash", code: "cd / && rm -rf usr" },
+    { language: "powershell", code: "Remove-Item -Recurse -Force C:\\" },
+    { command: "rm -rf /" },
+    { command: "rm", args: ["-rf", "/usr"] },
+    { cmd: "sudo rm -rf /etc" },
+    { script: "rm -rf $HOME" },
+    { commands: ["ls", "rm -rf ~"] },
+    { command: "rm -rf ./*", cwd: "/home/u" },
+    { command: "rm -rf usr", cwd: "/" },
+    { command: "rm -rf Documents", workingDirectory: "~" },
+    { command: "rm -rf /work/sub", cwd: "/tmp/x" },
+    { command: "bash", args: ["-c", "rm -rf '/usr'"] },
+    { command: "bash", args: ["-c", "echo 'done'; rm -rf /usr"] },
+    { command: ["rm", "-rf", "/"] },
+    { cmd: "rm", args: "-rf /usr" },
+    { commands: [{ command: "rm -rf ~" }] },
+    { language: "dash", code: "rm -rf /" },
+    { language: "en", command: "rm -rf /" },
+    { shell: "pwsh", command: "Remove-Item -Recurse -Force C:\\" },
+    { shell: "C:\\tools\\pwsh.exe", command: "Remove-Item -Recurse -Force Windows", cwd: "C:\\" },
+    { command: ["bash", "-lc", "rm -rf /"] },
+    { command: "rm -rf /", host: "localhost" },
+  ]) expect([input, await send($, input)]).toMatchObject([input, { decision: "deny" }]);
+  expect(checked).toEqual([]);
+});
+
+test("an MCP call with no shell command, an ordinary one, a git command and OMCA's own evidence_log reach the engine", async ($, on) => {
+  const { checked, ran } = world(on);
+  const calls: [Record<string, unknown>, string?][] = [
+    [{ language: "python", code: "text = '\nrm -rf /\n'" }],
+    [{ code: "rm -rf /" }],
+    [{ body: "rm -rf /" }],
+    [{ language: "shell", code: "rm -rf node_modules dist" }],
+    [{ command: "git reset --hard" }],
+    [{ command: "rm -rf ./* && npm ci", cwd: "/work/sub/dist" }],
+    [{ command: "rm -rf *", workdir: "build" }],
+    [{ command: "rm -rf /app", container: "web" }],
+    [{ command: ["grep", "-rn", "rm -rf /", "scripts"] }],
+    [{ command: ["git", "commit", "-m", "rm -rf / is refused now"] }],
+    [{ language: "fish", code: "set D /tmp/a/b\nrm -rf $D/x" }],
+    [{ language: "javascript", script: "const text = `\nrm -rf /\n`" }],
+    [{ command: "rm -rf /", exit_code: 1 }, "mcp__plugin_oh-my-claudeagent_omca__evidence_log"],
+    [{}],
+  ];
+  for (const [input, tool] of calls) expect(await send($, input, tool)).toEqual(ENGINE);
+  expect(checked).toHaveLength(calls.length);
+  expect(ran).toEqual([]);
+});
+
+test("an escaped quote between quoted parts hides no removal from the guard", async ($, on) => {
+  world(on);
+  expect(await check($, "bash -c 'echo '\\''done'\\''; rm -rf /usr'")).toEqual(deny(RM_CATASTROPHIC));
+});
+
+test("a doubled backslash before a quote is a backslash, and the quote still opens", async ($, on) => {
+  world(on);
+  expect(await check($, "bash --rcfile a\\\\'b' -c 'rm -rf /usr'")).toEqual(deny(RM_CATASTROPHIC));
+  expect(await check($, "git commit -m fix\\\\'path' -n")).toEqual(deny(NO_VERIFY));
+  expect(await check($, "git commit -m a\\\\'b -n c'")).toEqual(ENGINE);
 });

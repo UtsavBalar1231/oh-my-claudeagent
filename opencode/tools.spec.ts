@@ -9,6 +9,7 @@ import { LEDGER } from "../src/core/omca-paths.ts";
 import { withLock } from "../servers/io.ts";
 import { recordCheck } from "./checks.ts";
 import { registerTools } from "./tools.ts";
+import { graceForNothing, until } from "../tests/fixtures/until.ts";
 
 const dirs: string[] = [];
 const restores: Array<() => void> = [];
@@ -141,7 +142,7 @@ test("queued native notepad writes recheck the session location after obtaining 
   await acquiredPromise;
   const write = f.call("notepad_write", note);
   const verdict = write.then(() => null, (error: unknown) => error);
-  while (!f.assertions.some((input) => input.action === "edit")) await Bun.sleep(1);
+  await until("the edit to be authorized", () => f.assertions.some((input) => input.action === "edit"));
   f.locations.set("ses_a", f.b);
   unlock();
   await held;
@@ -162,7 +163,7 @@ test.each(["notepad_write", "evidence_log"])("queued %s refuses a switch to Plan
   await acquiredPromise;
   const write = f.call(name, name === "notepad_write" ? note : evidence);
   const verdict = write.then(() => null, (error: unknown) => error);
-  while (!f.assertions.some((input) => input.action === "edit")) await Bun.sleep(1);
+  await until("the edit to be authorized", () => f.assertions.some((input) => input.action === "edit"));
   f.agents.set("ses_a", "plan");
   unlock();
   await held;
@@ -312,7 +313,7 @@ test("a task write refuses a switch to Plan while waiting for the list's lock", 
   let release!: () => void;
   const held = withLock(join(f.a, ".omca", "state", "tasks.lock"), () => new Promise<void>((resolve) => { release = resolve; }));
   const pending = coordinate(f, "task_update", { taskId: "1", status: "completed" }).then(() => null, (error: unknown) => error);
-  await Bun.sleep(20);
+  await graceForNothing();
   f.agents.set("ses_a", "plan");
   release();
   await held;

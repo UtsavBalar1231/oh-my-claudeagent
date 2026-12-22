@@ -2,7 +2,9 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { workingTreeStamp } from "./tree-stamp.ts";
+import { gitLimit, workingTreeStamp } from "./tree-stamp.ts";
+
+gitLimit.ms = 60_000;
 
 const made: string[] = [];
 afterAll(() => {
@@ -157,7 +159,9 @@ describe("workingTreeStamp", () => {
   describe("when the environment cannot make a stamp", () => {
     function expectNoStamp(dir: string, env: Record<string, string>): void {
       const script = `
-        import { workingTreeStamp } from "./tree-stamp.ts";
+        import { gitLimit, workingTreeStamp } from "./tree-stamp.ts";
+
+gitLimit.ms = 60_000;
         Object.assign(process.env, ${JSON.stringify(env)});
         console.log(JSON.stringify(await workingTreeStamp(${JSON.stringify(dir)})));
       `;

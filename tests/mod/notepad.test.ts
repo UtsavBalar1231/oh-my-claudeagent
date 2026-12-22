@@ -1,7 +1,8 @@
 import type { RenderElement } from "claude-code";
-import { type Engine, expect, type Mounted, test } from "claude-code/testing";
+import { type Engine, expect, type Mounted } from "claude-code/testing";
 import { formatWhen, glyphs, usableColumns } from "../../src/core/ui-kit.ts";
 import { type Piece, rule } from "../../src/core/visual.ts";
+import { test } from "./kit.ts";
 import {
   bodyColumns,
   cellsAcross,

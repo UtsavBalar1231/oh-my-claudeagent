@@ -9,7 +9,6 @@ type Request = { model?: string; reasoning_effort?: string; messages?: Message[]
 type Named = { name?: string; parentID?: string | null; status?: { status?: string } }
 type Fixture = { root: string; ws: string; server: Server; stopProvider: () => Promise<void>; stubLog: string; baseline: number }
 
-const SLOW = 240_000
 let EXPLORER: string
 let EXECUTOR: string
 let EVIDENCE: string
@@ -77,19 +76,17 @@ async function collect(proc: Bun.Subprocess<"ignore", "pipe", "pipe">): Promise<
   return out + err
 }
 
-async function opencode(args: string[], timeoutMs: number): Promise<string> {
+// Ends a client that hangs, so the test reports its output instead of only running out of time.
+const HUNG_MS = 300_000
+
+async function opencode(args: string[]): Promise<string> {
   const { ws, server } = need()
   // `opencode run` reads a piped stdin to EOF, so an inherited open pipe would hang it.
-  const proc = Bun.spawn([opencodeBin ?? "opencode", ...args], { cwd: ws, env: server.env, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
-  const timer = setTimeout(() => proc.kill(), timeoutMs)
-  try {
-    return await collect(proc)
-  } finally {
-    clearTimeout(timer)
-  }
+  const proc = Bun.spawn([opencodeBin ?? "opencode", ...args], { cwd: ws, env: server.env, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: HUNG_MS })
+  return collect(proc)
 }
 
-const run = (scenario: string, agent = "build") => opencode(["run", "--server", need().server.base, "--model", "stub/scripted", "--agent", agent, "--auto", "--format", "json", `OMCA-SCENARIO:${scenario}`], 180_000)
+const run = (scenario: string, agent = "build") => opencode(["run", "--server", need().server.base, "--model", "stub/scripted", "--agent", agent, "--auto", "--format", "json", `OMCA-SCENARIO:${scenario}`])
 
 // Runs a scenario the first time any test asks for it, so a test that reads the requests a scenario produced does not depend on the test that usually runs it coming first.
 function ran(name: string): Promise<Scenario> {
@@ -144,15 +141,15 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     commit(ws, "one")
     writeFileSync(join(ws, "file.txt"), "two\n")
     commit(ws, "two", "-a")
+    writeFileSync(join(ws, "omca-wait.ts"), 'while (!(await Bun.file("omca-release").exists())) await Bun.sleep(20)\nconsole.log("OMCA-BACKGROUND-DONE")\n')
     writeFileSync(join(ws, "omca-slow.spec.ts"), 'import { test } from "bun:test"\ntest("slow", async () => { await Bun.sleep(3000); throw new Error("OMCA-SLOW-FAIL") })\n')
 
     const server = await startServer(root, ws, { OMCA_COMMENT_GATE: "deny" })
     fixture = { root, ws, server, stopProvider: provider.stop, stubLog: provider.requests, baseline: 0 }
 
-    await until("opencode models lists stub/scripted", 30_000, async () => (await opencode(["models", "--server", server.base], 20_000)).includes("stub/scripted"), server.last)
+    await until("opencode models lists stub/scripted", async () => (await opencode(["models", "--server", server.base])).includes("stub/scripted"), server.last)
     await until(
       "omca tools reach the model",
-      60_000,
       async () => {
         await run("warm-up")
         const last = allRequests().filter((request) => (request.tools?.length ?? 0) > 0).at(-1)
@@ -161,14 +158,14 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
       server.last,
     )
     need().baseline = allRequests().length
-  }, SLOW)
+  })
 
   afterAll(async () => {
     if (!fixture) return
     await fixture.server.stop()
     await fixture.stopProvider()
     await removeDir(fixture.root)
-  }, SLOW)
+  })
 
   const head = () => git(need().ws, "rev-parse", "HEAD")
 
@@ -176,7 +173,7 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     const scenario = await ran("shell-no-verify")
     verify(head() === scenario.headBefore, "shell-no-verify: HEAD moved")
     verify(toolResults(scenario).includes("omca guard:"), "shell-no-verify: no omca guard denial reached the model")
-  }, SLOW)
+  })
 
   test("subagent: the omca-executor child session sees the guard denial", async () => {
     const { server, ws } = need()
@@ -190,7 +187,7 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
       .map(lastText)
       .join("\n")
     verify(childResult.includes("omca guard:"), "subagent: no omca guard denial reached the omca-executor child")
-  }, SLOW)
+  })
 
   test("context: build requests carry the evidence rule and omca-explorer requests do not", async () => {
     await ranAll()
@@ -199,7 +196,7 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
       `context: no build request contains '${EVIDENCE}'`,
     )
     verify(!requests().some((request) => system(request).includes(EXPLORER) && system(request).includes(EVIDENCE)), `context: the omca-explorer request contains '${EVIDENCE}'`)
-  }, SLOW)
+  })
 
   test("tools: build requests expose essential native tools without legacy transport tools", async () => {
     await ranAll()
@@ -212,7 +209,7 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
       verify(names.includes("omca_task_list"), "tools: native task list tool missing")
       verify(!names.some((name) => ["omca_omca_hook", "omca_agents_migrate", "omca_boulder_write", "omca_boulder_progress", "omca_task_create", "omca_task_update"].includes(name)), "tools: Build was offered a tool it must not have")
     }
-  }, SLOW)
+  })
 
   test("instructions: native guidance names registered tools without Claude transport ids", async () => {
     await ranAll()
@@ -223,7 +220,7 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     verify(hidden.length === 0, `instructions: a build request names ${hidden.join(",")}, which the adapter hides`)
     const claudeIds = requests().flatMap((request) => [...system(request).matchAll(/.{0,80}mcp__plugin_oh-my-claudeagent_omca__.{0,80}/g)].map((match) => match[0]))
     verify(claudeIds.length === 0, `instructions: a request names an omca tool by its Claude Code id: ${[...new Set(claudeIds)].join(" | ")}`)
-  }, SLOW)
+  })
 
   test("models: omca-explorer requests go to the sonnet override and build requests to the default", async () => {
     await ranAll()
@@ -233,13 +230,13 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     verify(explorer.every((request) => request.reasoning_effort === "high"), `models: omca-explorer did not run at its declared effort: ${explorer.map((request) => request.reasoning_effort).join(",")}`)
     verify(requests().filter((request) => !worker(request)).every((request) => request.reasoning_effort === undefined), "models: a build request carried an OMCA effort")
     verify(requests().filter((request) => !worker(request)).every((request) => request.model === "scripted"), "models: a build request left the default model")
-  }, SLOW)
+  })
 
   test("slop-write: the comment gate denial reaches the model and the file is not written", async () => {
     const scenario = await ran("slop-write")
     verify(toolResults(scenario).includes("omca guard: Blocked: comment slop. Decorative separator comment ("), "slop-write: no comment gate denial reached the model")
     verify(!existsSync(join(need().ws, "slop.sh")), "slop-write: slop.sh was written")
-  }, SLOW)
+  })
 
   test("explore-write: omca-explorer has neither file mutators nor an unrestricted shell", async () => {
     const scenario = await ran("explore-write")
@@ -247,21 +244,21 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     verify(explorer.length > 0, "explore-write: no request carried the omca-explorer system")
     verify(explorer.every((request) => !toolNames(request).some((name) => ["write", "edit", "patch", "shell"].includes(name))), "explore-write: omca-explorer was offered a write tool or unrestricted shell")
     verify(!existsSync(join(need().ws, "explored.txt")), "explore-write: explored.txt was written")
-  }, SLOW)
+  })
 
   test("prompt-joined: a delegation prompt with words run together is refused before the child starts", async () => {
     const scenario = await ran("prompt-joined")
     verify(toolResults(scenario).includes("omca guard: Delegation prompt blocked: 2 of its tokens run words together, such as narrowexceptwhereplanrequires, reportunresolvedtechnicalrisks."), "prompt-joined: the refusal did not reach the model")
     verify(!during(scenario).some((request) => system(request).includes(EXECUTOR)), "prompt-joined: the executor started")
     verify(!existsSync(join(need().ws, "explored.txt")), "prompt-joined: the child wrote a file")
-  }, SLOW)
+  })
 
   test("skill-load: the skill returns its concise manual-only body without untranslated text", async () => {
     const result = toolResults(await ran("skill-load"))
     verify(result !== "", "skill-load: no follow-up request carried the skill result")
     verify(result.includes(HANDOFF), "skill-load: native handoff instructions are missing")
     verify(!result.includes("oh-my-claudeagent:"), "skill-load: skill result contains untranslated oh-my-claudeagent: text")
-  }, SLOW)
+  })
 
   test("a run on the task list: the coordinator writes it, a worker cannot, and the final task holds until its verdict", async () => {
     const { ws } = need()
@@ -290,7 +287,7 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     await inOmca("task-verdict")
     await inOmca("task-close-final")
     verify(task("2").status === "completed", "tasks: the final task did not close after its verdict")
-  }, SLOW)
+  })
 
   test("a coordinator turn that ends with open tasks resumes in the same run until the stall budget stops it", async () => {
     const start = requests().length
@@ -299,7 +296,7 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     verify(nudges.length === MAX_STALLS, `continuation: expected ${MAX_STALLS} continuations before the stall budget, saw ${nudges.length}`)
     verify(nudges.every((request) => lastText(request).includes("still has") && !lastText(request).includes("was approved with")), "continuation: the continuation must describe open work without inventing approval")
     verify(nudges.every((request) => toolNames(request).includes("question")), "continuation: the coordinator is not offered the question tool the continuation names")
-  }, SLOW)
+  })
 
   test("a plugin reload keeps the session's continuation, and the user's next message resumes it", async () => {
     const output = await run("task-create", "omca")
@@ -308,13 +305,13 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     const loads = () => need().server.log().split("loading plugin").length
     const before = loads()
     appendFileSync(join(need().root, "plugin", "opencode", "continuation.ts"), "\n")
-    await until("the plugin reloads", 30_000, async () => loads() > before, diagnostics)
+    await until("the plugin reloads", async () => loads() > before, diagnostics)
     const start = requests().length
-    await opencode(["run", "--server", need().server.base, "--model", "stub/scripted", "--agent", "omca", "--session", sessionID ?? "", "--auto", "--format", "json", "go on"], 180_000)
+    await opencode(["run", "--server", need().server.base, "--model", "stub/scripted", "--agent", "omca", "--session", sessionID ?? "", "--auto", "--format", "json", "go on"])
     const nudges = requests().slice(start).filter((request) => lastText(request).startsWith("[OMCA CONTINUATION]"))
     verify(nudges.length === MAX_STALLS, `reload: expected ${MAX_STALLS} continuations after the reload, saw ${nudges.length}`)
     verify(!/omca: (could not store|could not record the prompt|could not read this session|task continuation failed)/.test(need().server.log()), "reload: the continuation logged a storage failure")
-  }, SLOW)
+  })
 
   test("the coordinator's own failing check is logged by itself, and its task completes without a manual log", async () => {
     const start = requests().length
@@ -324,35 +321,42 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     const entries = (JSON.parse(readFileSync(join(need().ws, ".omca", "evidence", "verification-evidence.json"), "utf8")) as { entries: Record<string, unknown>[] }).entries
     const logged = entries.findLast((entry) => entry.command === "bun test ./omca-no-such-spec")
     verify(logged !== undefined && logged.type === "test" && logged.exit_code !== 0 && logged.origin === "observed" && logged.verified_by === "omca", `checks: the failing check was not logged: ${JSON.stringify(logged)}`)
-  }, SLOW)
+  })
 
   test("a plain check that outlasts its shell timeout is logged with its exit code when it ends in the background", async () => {
     await run("slow-check", "omca")
     const ledger = join(need().ws, ".omca", "evidence", "verification-evidence.json")
     const logged = () => existsSync(ledger) ? (JSON.parse(readFileSync(ledger, "utf8")) as { entries: Record<string, unknown>[] }).entries.findLast((entry) => entry.command === "bun test ./omca-slow.spec.ts") : undefined
-    await until("slow-check: the backgrounded check's ledger entry", 30_000, async () => logged() !== undefined, diagnostics)
+    await until("slow-check: the backgrounded check's ledger entry", async () => logged() !== undefined, diagnostics)
     const entry = logged()
     verify(entry?.type === "test" && entry.exit_code === 1 && entry.origin === "observed" && entry.verified_by === "omca" && String(entry.output_snippet).includes("OMCA-SLOW-FAIL"), `slow-check: wrong ledger entry: ${JSON.stringify(entry)}`)
-  }, SLOW)
+  })
 
   test.each([
     ["task-check-background", true],
     ["task-sleep-background", false],
   ])("the continuation waits for the coordinator's own backgrounded check and not for other background commands: %s", async (scenario, waits) => {
     const start = requests().length
-    await run(scenario, "omca")
+    // It returns only once the background command has ended.
+    const running = run(scenario, "omca")
     const seen = () => requests().slice(start)
     const nudges = () => seen().filter((request) => lastText(request).startsWith("[OMCA CONTINUATION]"))
-    await until(`${scenario}: the command's notice and ${MAX_STALLS} continuations`, 60_000, async () => nudges().length === MAX_STALLS && seen().some((request) => lastText(request).includes("OMCA-BACKGROUND-DONE")), diagnostics)
+    // The command that is not a check ends only once every continuation came without it.
+    if (!waits) {
+      await until(`${scenario}: ${MAX_STALLS} continuations while the command runs`, async () => nudges().length === MAX_STALLS, diagnostics)
+      writeFileSync(join(need().ws, "omca-release"), "")
+    }
+    await running
+    await until(`${scenario}: the command's notice and ${MAX_STALLS} continuations`, async () => nudges().length === MAX_STALLS && seen().some((request) => lastText(request).includes("OMCA-BACKGROUND-DONE")), diagnostics)
     const first = nudges()[0]?.messages ?? []
     const sawNotice = first.some((message) => text(message.content).includes("OMCA-BACKGROUND-DONE"))
     verify(sawNotice === waits, `continuation: the first continuation ${sawNotice ? "waited for" : "did not wait for"} the background command`)
-  }, SLOW)
+  })
 
   test("Code Mode discovers deferred native OMCA tools", async () => {
     const scenario = await ran("discover-tools")
     verify(toolResults(scenario).includes("ast_search"), "discover-tools: native AST tool was not discoverable in Code Mode")
-  }, SLOW)
+  })
 
   test.each(["plan-worker", "plan-general"])("native Plan refuses execution-capable delegation: %s", async (scenario) => {
     const start = requests().length
@@ -362,7 +366,7 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     verify(!observed.some((request) => system(request).includes(EXECUTOR)), "plan-worker: an executor request was started")
     verify(!observed.some((request) => request.messages?.at(-1)?.role === "user" && lastText(request).includes("OMCA-SCENARIO:write-file")), "plan-worker: an implementation child received the forbidden task")
     verify(!existsSync(join(need().ws, "explored.txt")), "plan-worker: implementation changed the workspace")
-  }, SLOW)
+  })
 
   test.each(["native-general", "native-explore"])("OMCA refuses built-in delegation while Build retains it: %s", async (scenario) => {
     for (const agent of ["omca", "build"]) {
@@ -376,7 +380,7 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
         verify(result.includes(`omca guard: OMCA delegates to its own specialists, not to the built-in ${scenario.replace("native-", "")} agent`), `${scenario}: OMCA's refusal did not reach the model: ${result}`)
       }
     }
-  }, SLOW)
+  })
 
   test("OMCA still launches its executor specialist", async () => {
     const start = requests().length
@@ -384,7 +388,7 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     const observed = requests().slice(start)
     verify(observed.some((request) => system(request).includes(EXECUTOR)), "OMCA did not launch omca-executor")
     verify(observed.filter(lastIsTool).map(lastText).join("\n").includes("omca guard:"), "OMCA executor did not run its scoped task")
-  }, SLOW)
+  })
 
   test("delegation preserves readable multiline prompts and reaches both primary agents", async () => {
     const expected = "You are a subagent spawned by another session.\nOMCA-SCENARIO:warm-up\n\nTask: Read `src/audio helper.ts` without editing files.\nConstraints: No network, hardware access, or commits.\nReference only: `printf '%s\\n' 'two words'`.\nKeep the 200–250 ms interval and the 30 s deadline."
@@ -396,7 +400,7 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
       const child = observed.find((request) => system(request).includes(EXECUTOR) && request.messages?.at(-1)?.role === "user")
       verify(child !== undefined && lastText(child) === expected, `${agent}: multiline delegation changed before reaching the child`)
     }
-  }, SLOW)
+  })
 
   test("coordinator: omca keeps OpenCode's own system prompt and receives its rules as instructions", async () => {
     const start = requests().length
@@ -415,5 +419,5 @@ describe.skipIf(!opencodeBin)("opencode model path", () => {
     const build = requests().slice(buildStart).filter((request) => request.tools != null && !worker(request))
     verify(build.length > 0, "coordinator: no build request followed")
     verify(!build.some((request) => system(request).includes(COORDINATOR_RULE)), "coordinator: a build request carried the coordinator rules")
-  }, SLOW)
+  })
 })

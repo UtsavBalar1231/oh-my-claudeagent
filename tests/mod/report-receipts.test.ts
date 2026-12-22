@@ -1,6 +1,7 @@
 import type { On } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
 import { POOR_OUTPUT } from "../../src/core/report-receipt.ts";
+import { test } from "./kit.ts";
 import { world } from "./world.ts";
 
 const HEAD = "[OMCA receipt] What this agent's tool calls did, as OMCA saw them, not as the agent reports: ";

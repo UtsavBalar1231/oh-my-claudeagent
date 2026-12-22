@@ -1,8 +1,9 @@
 import type { On, RenderElement } from "claude-code";
-import { expect, test } from "claude-code/testing";
+import { expect } from "claude-code/testing";
 import { RENAMES } from "../../src/core/agent-names.ts";
 import { joinPath, normalizePath } from "../../src/core/path.ts";
 import { displayWidth, usableColumns } from "../../src/core/ui-kit.ts";
+import { test } from "./kit.ts";
 import {
   bodyColumns,
   cellsAcross,

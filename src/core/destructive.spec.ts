@@ -741,7 +741,7 @@ describe("a backslash escape", () => {
   });
 
   test("the scan keeps the length of the command", () => {
-    for (const command of ["rm -rf \\\n./a", "echo \\; rm", 'echo "\\"; rm"', "x \\\\; y"]) {
+    for (const command of ["rm -rf \\\n./a", "echo \\; rm", 'echo "\\"; rm"', "x \\\\; y", "a # it's\nb"]) {
       expect(neutralizeQuotedPositions(command)).toHaveLength(command.length);
     }
     expect(neutralizeQuotedPositions("echo \\; rm")).toBe("echo \\_ rm");
@@ -1359,6 +1359,223 @@ describe("a git clean dry run", () => {
     expect(cleanOf("git clean -fd *.o")).toEqual(["-d", "-f"]);
     expect(cleanOf("git clean -fd ~/x")).toEqual(["-d", "-f"]);
   });
+});
+
+describe("an assignment in another form", () => {
+  test.each([
+    'D=/; D+=usr; rm -rf "$D"',
+    'D=/; export D+=usr; rm -rf "$D"',
+    'D=/; declare D+=home; rm -rf "$D"',
+    'D=build; export "D=/usr"; rm -rf "$D"',
+    'D=build; D[0]=/usr; rm -rf "$D"',
+    "S=(/usr); rm -rf $S",
+    'S=(/usr /srv/a); rm -rf "${S[0]}"',
+    'X=; D=build; D="${X:-"/usr"}"; rm -rf "$D"',
+    "rm -rf $'/usr'",
+    'D=$"/usr"; rm -rf "$D"',
+    'rm -rf "${X:-"${Y:-a}"}" /usr',
+  ])("%s is denied", (command) => denied(command, RM_CATASTROPHIC_REASON));
+
+  test.each([
+    'S=/srv/a; S+=/b; rm -rf "$S/x"',
+    'S=/srv/a; export S+=/b; rm -rf "$S/x"',
+    'S=(/srv/a /srv/b); rm -rf "$S/x"',
+    'S=(*); rm -rf "$S"',
+    'S=(); rm -rf "$S"',
+    'S=/srv/a; S[1]=/; rm -rf "$S/x"',
+    'S=(build dist); rm -rf "${S[@]}"',
+    'X=; S="${X:-out}"; rm -rf "$S/x"',
+  ])("%s runs", (command) => runs(command, SESSION));
+
+  test("an append to an unknown value is unknown", () => denied('S=/srv/a; read S; S+=/b; rm -rf "$S/x"', variableReason("$S", "$S/x", "/x")));
+
+  test("a default with a blank inside nested quotes is one word", () =>
+    denied('D=/srv/a; D="${X:-"/ a"}"; rm -rf "$D/x"', variableReason("$D", "$D/x", "/x")));
+
+  test("a subshell that assigns a variable leaves the reason for the one outside it", () =>
+    denied("S=; c && S=/srv/a; (S=q); rm -rf $S/x", variableReason("$S", "$S/x", "/x", MAYBE)));
+});
+
+describe("a function call", () => {
+  test.each([
+    "S=/srv/a\nf()\n{\n  S=\n}\nS=/srv/a\nf\nrm -rf $S/x",
+    "f() # note\n{ S=; }\nS=/srv/a\nf\nrm -rf $S/x",
+    "function f\n{ S=; }\nS=/srv/a\nf\nrm -rf $S/x",
+    "f() { g; }; g() { S=; }; S=/srv/a; f; rm -rf $S/x",
+    'f() { eval "$1"; }; S=/srv/a; f S=; rm -rf $S/x',
+    'run() { echo "+ $*"; "$@"; }; S=/srv/a; run unset S; rm -rf $S/x',
+    'run() { command "$@"; }; S=/srv/a; run unset S; rm -rf $S/x',
+    'run() { time $1; }; S=/srv/a; run f; rm -rf $S/x',
+    'f() { printf -v "$1" %s ""; }; S=/srv/a; f S; rm -rf $S/x',
+    'f() { unset "$1"; }; S=/srv/a; f S; rm -rf $S/x',
+    'f() { export "$1="; }; S=/srv/a; f S; rm -rf $S/x',
+  ])("in %j leaves the variable a function sets unknown", (command) => denied(command, variableReason("$S", "$S/x", "/x", MAYBE)));
+
+  test("leaves the directory unknown when a function changes it", () => {
+    denied('go() { cd "$1"; }; cd /srv/x && go a && rm -rf ./*', CD_UNKNOWN("./*"));
+    denied('run() { echo "+ $*"; "$@"; }; cd web && run cd .. && rm -rf ./*', CD_UNKNOWN("./*"));
+    denied('retry() { for i in 1 2 3; do "$@" && return; done; }; cd web && retry cd .. && rm -rf ./*', CD_UNKNOWN("./*"));
+    denied('cd /srv/x && for i in 1 2; do rm -rf ./*; eval "$c"; done', CD_UNKNOWN("./*"));
+  });
+
+  test.each([
+    'log()\n{\n  echo "$1"\n}\nS=/srv/a\nlog hi\nrm -rf "$S/x"',
+    'log() { echo "$1"; }; S=/srv/a; log hi; rm -rf "$S/x"',
+    'log() { echo "$1"; }; cd /srv/x && log hi && rm -rf ./*',
+    'log() { local m="$1"; printf "%s\\n" "$m"; }; S=/srv/a; log hi; rm -rf "$S/x"',
+    'run() { "$@"; }; cd web && rm -rf ./*',
+    'log() { echo "$1"; }; cd /srv/x && for i in 1 2; do rm -rf ./*; log hi; done',
+  ])("in %j changes neither, so the rm runs", (command) => runs(command, SESSION));
+});
+
+describe("a # and the text after it", () => {
+  test.each([
+    'echo "step # 1"; cd /; rm -rf usr',
+    'D=build; echo "a # b"; D=/usr; rm -rf "$D"',
+    "echo 'step # 1' && cd / && rm -rf ./usr",
+    "echo a\\ #b; cd / && rm -rf usr",
+    'echo "${X:-"a # b"}"; rm -rf /usr',
+    "echo ${X/ #/}; rm -rf /usr",
+    "# don't\nrm -rf /usr",
+    "echo hi # don't\ncd / && rm -rf usr",
+    "echo `date # now`; rm -rf /usr",
+    "echo `date`#1; rm -rf /usr",
+    "echo $(date)#1; rm -rf /usr",
+    "echo $'it\\'s'; rm -rf /usr",
+  ])("in %s hides no removal", (command) => denied(command, RM_CATASTROPHIC_REASON));
+
+  test("a comment is not a command, a target or an assignment", () => {
+    none("echo hi # then; rm -rf /");
+    runs("rm -rf build # not /", SESSION);
+    denied("D=/usr # D=build\nrm -rf $D", RM_CATASTROPHIC_REASON);
+  });
+});
+
+describe("a quote inside ${...}", () => {
+  test.each([
+    "name=\"it's\"; name=${name//\\'/}; rm -rf /usr",
+    'name=${name//\\"/}; rm -rf /usr',
+    "echo \"${X:-it's}\"; rm -rf /usr",
+    "echo \"$(echo ${X:-'}'})\"; rm -rf /usr",
+    "echo \"${X//\\}/'}\"; rm -rf /usr",
+  ])("in %s hides no removal", (command) => denied(command, RM_CATASTROPHIC_REASON));
+});
+
+describe("a commit message in a heredoc", () => {
+  const MESSAGES = [
+    "fix: stop the leak (#12)",
+    "# Heading\n\ntext # more",
+    "fix: don't leak",
+    'say "hi',
+    "a) list; rm -rf /",
+    "## it's\n(unclosed",
+  ];
+  const commit = (delimiter: string, message: string) => `git commit -m "$(cat <<${delimiter}\n${message}\nEOF\n)"`;
+
+  test.each([...MESSAGES, "run `make` then don't", "a ` lone backtick"].map((message) => commit("'EOF'", message)))("%j hides no removal after it, and is none itself", (command) => {
+    denied(`${command} && rm -rf /usr`, RM_CATASTROPHIC_REASON);
+    runs(`${command} && rm -rf build`, SESSION);
+    none(command);
+  });
+
+  test.each(MESSAGES.map((message) => commit("EOF", message)))("%j with an unquoted delimiter does the same", (command) => {
+    denied(`${command} && rm -rf /usr`, RM_CATASTROPHIC_REASON);
+    runs(`${command} && rm -rf build`, SESSION);
+    none(command);
+  });
+
+  test("a substitution in an unquoted body, and a script a shell is handed, still run", () => {
+    denied(commit("EOF", "x `rm -rf /usr` y"), RM_CATASTROPHIC_REASON);
+    denied("bash -c \"$(cat <<'EOF'\nrm -rf /usr\nEOF\n)\"", RM_CATASTROPHIC_REASON);
+    denied("eval \"$(cat <<'EOF'\nrm -rf /usr\nEOF\n)\"", RM_CATASTROPHIC_REASON);
+    denied('echo "$(bash <<EOF\nrm -rf /usr\nEOF\n)"', RM_CATASTROPHIC_REASON);
+  });
+
+  test.each(['echo "$((x << n))"\nrm -rf /usr', "echo $((x << n))\nrm -rf /usr"])("a shift in arithmetic opens no heredoc: %j", (command) =>
+    denied(command, RM_CATASTROPHIC_REASON));
+
+  test.each([
+    "git commit -m \"$(cat <<'EOF'\nmsg\nEOF)\" && rm -rf /usr",
+    'git commit -m "$(cat <<EOF\nmsg\nEOF)" && rm -rf /usr',
+    'git commit -m "$(cat <<EOF\nmsg\nEOF )" && rm -rf /usr',
+    'git commit -m "$(cat <<-EOF\n\tmsg\n\tEOF)" && rm -rf /usr',
+    "git commit -m \"$(cat <<-'EOF'\n\tdon't\n\tEOF)\" && rm -rf /usr",
+    'git commit -m "$(cat <<A <<B\nx\nA\ny\nB)" && rm -rf /usr',
+    "echo $(cat <<EOF\nmsg\nEOF) && rm -rf /usr",
+    "echo $( (cat <<EOF\ndon't\nEOF\n) ) && rm -rf /usr",
+  ])("a delimiter and the closing parenthesis on one line end the body: %j", (command) => denied(command, RM_CATASTROPHIC_REASON));
+
+  test.each([
+    "git commit -m \"$(cat <<'EOF'\nsee the EOF) marker\nrm -rf /srv\nEOF\n)\"",
+    'git commit -m "$(cat <<EOF\nmsg\n\tEOF)\nrm -rf /srv\nEOF\n)"',
+    "cat <<'EOF'\nEOF)\nrm -rf /srv\nEOF",
+  ])("a body line that only holds them does not: %j", (command) => none(command));
+});
+
+describe("a redirection beside a cd or a removal", () => {
+  test.each([
+    "cd 2>/dev/null / && rm -rf usr",
+    "cd >/dev/null && rm -rf ./*",
+    "cd &>/dev/null / && rm -rf usr",
+    "cd >& /dev/null / && rm -rf usr",
+    "cd </dev/null / && rm -rf usr",
+    "cd <<<x / && rm -rf usr",
+    "cd {fd}>/dev/null / && rm -rf usr",
+    "cd />/dev/null && rm -rf usr",
+    "cd /&>/dev/null && rm -rf usr",
+    "cd / >| log && rm -rf usr",
+    "2>/dev/null cd / && rm -rf usr",
+    "rm -rf /usr>/dev/null",
+    "rm -rf 2>&1 /usr",
+    "rm -rf >| log /usr",
+  ])("%s is denied", (command) => denied(command, RM_CATASTROPHIC_REASON));
+
+  test("a >| is no pipeline", () => runs("cd /srv/x >| log && rm -rf ./*", SESSION));
+});
+
+describe("the directory a removal runs in", () => {
+  test.each([
+    'cd a/b && cd "$PWD/../../.." && rm -rf proj',
+    'cd /; rm -rf "$PWD/usr"',
+    'cd / && rm -rf "${PWD}/usr"',
+    "cd / && rm -rf `pwd`/usr",
+    "\\cd / && rm -rf usr",
+    "time cd / && rm -rf usr",
+    'cd "$PWD/web"\nnpm ci\ncd ..\ncd "$PWD/api"\nnpm ci\ncd /\nrm -rf usr',
+  ])("%s is denied", (command) => denied(command, RM_CATASTROPHIC_REASON));
+
+  test.each([
+    'for p in web api; do cd "$PWD/$p" && rm -rf dist; done',
+    'for p in web api; do cd "$(pwd)/$p" && rm -rf dist; done',
+    'R=$(pwd); for p in web api; do cd "$R/$p" && rm -rf dist; done',
+    'cd "$PWD/$p" && rm -rf dist',
+    "cd web; npm ci; cd -; rm -rf build",
+    'cd ~; cd dev/app; rm -rf "$PWD/dist"',
+    'go() { cd ~ && ls; }; rm -rf "$PWD/dist"',
+    'if c; then cd ~; fi; rm -rf "$PWD/dist"',
+    'if c; then cd ~; else rm -rf "$PWD/dist"; fi',
+    '[ -d x ] && cd ~; rm -rf "$PWD/dist"',
+    'c || cd ~; rm -rf "$PWD/dist"',
+    "cd ~ && ls && cd - && rm -rf build",
+    "pushd ~ >/dev/null && ls && popd >/dev/null && rm -rf build",
+  ])("%s runs", (command) => runs(command, SESSION));
+
+  test("a newline after && or || continues the list, and one after a group ends it", () => {
+    runs("cd /srv/x &&\nrm -rf ./*", SESSION);
+    denied("c &&\ncd /srv/x\nrm -rf ./*", CD_FAILED("./*"));
+    denied("cd /srv/x && (true)\nrm -rf ./*", CD_FAILED("./*"));
+  });
+});
+
+describe("a variable the command gives several values", () => {
+  test.each([
+    'for d in /usr /opt; do ls -d "$d"; done; for d in build dist; do rm -rf "$d"; done',
+    'DIR=""; [ -d web ] && DIR=web; rm -rf "${DIR:?}/dist"',
+    'docker run -e OUT=/out img; OUT=web/out; [ -n "$CI" ] && OUT=dist; rm -rf "$OUT"',
+    'make PREFIX=/usr install; if true; then PREFIX=web/x; fi; rm -rf "$PREFIX"',
+    'for d in "$HOME/My Project/build"; do rm -rf "$d"; done',
+    'for d in /etc /var; do rm -rf "${d##*/}"; done',
+  ])("%s runs", (command) => runs(command, SESSION));
 });
 
 describe("real commands that removed scratch and build directories", () => {

@@ -1,6 +1,7 @@
-import { expect, test } from "claude-code/testing";
+import { expect } from "claude-code/testing";
 import { split, USAGE } from "../../hooks/omca-router.ts";
 import { readOptions } from "../../hooks/register.ts";
+import { test } from "./kit.ts";
 import { PLUGIN, run } from "./world.ts";
 const ATOMS = [
   "agentPage",

@@ -240,7 +240,7 @@ export const register: Register = (on, pluginOptions) => {
   const sessionState = featuresFor("session.state", { pane });
   const focusSet = featuresFor("state.set engine.focus", { pane });
 
-  on("tool.check", { tool: /^(?:Bash|PowerShell|Monitor)$/ }, ($, e, next) =>
+  on("tool.check", { tool: /^(?:Bash$|PowerShell$|Monitor$|mcp__)/ }, ($, e, next) =>
     dispatch(bindHost($, options), "tool.check", bash, e, next, guardFailed),
   ).catch((_$, _e, next) => guardFailed(next.error.message ?? next.error.kind));
   on("tool.call", { agentId: /./ }, ($, e, next) => dispatch(bindHost($, options), "tool.call", toolCall, e, next)).catch((_$, e, next) => next(e));

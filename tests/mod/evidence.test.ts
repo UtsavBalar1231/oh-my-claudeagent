@@ -1,5 +1,6 @@
-import { type Engine, expect, type Mounted as MountedPane, test } from "claude-code/testing";
+import { type Engine, expect, type Mounted as MountedPane } from "claude-code/testing";
 import { displayWidth, padEnd, usableColumns } from "../../src/core/ui-kit.ts";
+import { test } from "./kit.ts";
 import {
   bodyColumns,
   cellsAcross,

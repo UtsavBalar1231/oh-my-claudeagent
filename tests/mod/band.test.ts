@@ -1,10 +1,11 @@
 import type { Args, Elements, On, RenderElement } from "claude-code";
-import { type Engine, type EngineCall, expect, mock, type Mounted, test } from "claude-code/testing";
+import { type Engine, type EngineCall, expect, mock, type Mounted } from "claude-code/testing";
 import { band } from "../../hooks/band.ts";
 import type { Host } from "../../hooks/host.ts";
 import { nextActions } from "../../src/core/next-actions.ts";
 import { parseTask } from "../../src/core/native-tasks.ts";
 import { displayWidth } from "../../src/core/ui-kit.ts";
+import { test } from "./kit.ts";
 import { hostSpelling } from "./world.ts";
 
 const PLUGIN = "oh-my-claudeagent";

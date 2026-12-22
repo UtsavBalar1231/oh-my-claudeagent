@@ -1,7 +1,8 @@
 import type { Args, On } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
 import type { MetricsRecord } from "../../src/core/metrics.ts";
 import { EVIDENCE_LOG_TOOL } from "../../src/core/verification.ts";
+import { test } from "./kit.ts";
 import { drain, LEDGER, pane, POSIX, ROOT, run, SESSION, spreadRows, usage, type World, world, write } from "./world.ts";
 
 const METRICS = `${ROOT}/.omca/metrics`;

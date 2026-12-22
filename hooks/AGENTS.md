@@ -355,7 +355,12 @@ overflowing region, a row, a page (`bodyRows`) or an end (`contentRows`) at a ti
   branch and `git commit --no-verify` are denied outright, and every other git command runs. The
   default branch is the one `origin/HEAD` names, or `main` and `master` when it names none, read
   from local refs. `OMCA_DISABLED_HOOKS=bash-guard` turns the git rules off and never the
-  catastrophic deny.
+  catastrophic deny. An MCP tool's call gets the removal rules alone, on the commands in its
+  `command`, `cmd` and `commands` (with `args`), in `script` unless its `language` is another one, and
+  in `code` when it is a shell, judged from the directory the call names (`sentTo`). A call that names a
+  container or a host is left alone. A server can run anywhere, so the git rules, which read the
+  session's repository, do not apply, and OMCA's own tools are left out, since `evidence_log` takes a
+  command as text.
 
   The patterns match at any command position: string start, after a separator, or inside a
   subshell or command substitution, behind wrappers such as `sudo`, `env`, `command`, `timeout`
@@ -364,7 +369,7 @@ overflowing region, a row, a page (`bodyRows`) or an end (`contentRows`) at a ti
   commands handed to another interpreter: `bash -c`, `sh -c`, `eval`, a heredoc fed to a shell,
   `pwsh -Command`, `cmd /c` and `Invoke-Expression` with a literal string. Anchoring on command position keeps a literal
   mention out of scope, since the `rm` in `grep -rn "rm -rf" scripts/` follows a quote rather than
-  a separator. `tool.check` runs before every Bash, PowerShell and Monitor call in every permission mode. The platform's critical-path check on `rm`
+  a separator. `tool.check` runs before every Bash, PowerShell, Monitor and MCP call in every permission mode. The platform's critical-path check on `rm`
   and `rmdir` asks in the terminal or denies in auto mode, and the classifier does not review
   those removals. That check covers critical paths only, while the guard also covers the
   git commands that discard work, force pushes and `--no-verify`, so it must not be deleted

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { createContext } from "./core.ts";
 import { cleanup, fixture, runNamed } from "./fixture.ts";
-import { checks, shellOrPythonScripts } from "./tree.ts";
+import { checks, shellOrPythonScripts, timingProblems } from "./tree.ts";
 
 afterEach(cleanup);
 
@@ -16,6 +16,64 @@ describe("shipped file size", () => {
   test("a file at 256 KiB passes", async () => {
     const ctx = fixture({ "docs/edge.md": "x".repeat(256 * 1024) });
     expect(await runNamed(checks, "shipped file size", ctx)).toMatchObject({ status: "pass" });
+  });
+});
+
+describe("test timing", () => {
+  test.each([
+    ["await Bun.sleep(50);", "sleeps for a fixed time"],
+    ["setTimeout(done, 100);", "sets a timer"],
+    ["const started = performance.now();", "measures time"],
+    ["const elapsed = Date.now() - started;", "measures elapsed time"],
+    ["const deadline = Date.now() + 5_000;", "polls against its own deadline"],
+    ["while (Date.now() < end) step();", "polls against its own deadline"],
+    ['test("a", async () => {}, 1_000);', "sets its own time limit"],
+    ['test("a", { timeoutMs: 1_000 }, async () => {});', "sets its own time limit"],
+    ["Atomics.wait(cell, 0, 0, 50);", "sleeps for a fixed time"],
+    ["const t = Bun.nanoseconds();", "measures time"],
+    ["setDefaultTimeout(60_000);", "sets its own time limit"],
+    ["Bun.sleepSync(20);", "sleeps for a fixed time"],
+  ])("%s is refused with its line", (line, why) => {
+    const problems = timingProblems("a.spec.ts", `const ok = 1;\n${line}\n`);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toStartWith(`a.spec.ts:2 ${why}`);
+  });
+
+  test.each([
+    ["a yield to the event loop", "await Bun.sleep(0);"],
+    ["a fake program that sleeps", 'fakeExec(dir, "x", "await Bun.sleep(5000);");'],
+    ["a comment", "// setTimeout( was here"],
+    ["a clock value used as data", "mark(id, Date.now() + 1_000);"],
+    ["a limit the product takes", "      }, 150),"],
+    ["the start value of a reduce", "}, 0);"],
+    ["a fake clock", "clock.setTimeout(done, 5);"],
+    ["a deadline used as data", "write({ deadline: Date.now() });"],
+    ["an age used as data", "write(Date.now() - 60_000);"],
+    ["the shared wait", 'await until("the reply", () => replies.length === 1);'],
+  ])("%s passes", (_name, line) => {
+    expect(timingProblems("a.spec.ts", line)).toEqual([]);
+  });
+
+  test.each(["30_000", "500", "SLOW", "30 * 1000", "{ timeout: 1_000 }"])("a limit of %s after a test's body is refused, on the closing line or its own", (limit) => {
+    expect(timingProblems("a.spec.ts", `  test("a", async () => {\n    run({\n    }, 5);\n\n    done();\n  }, ${limit});\n`)).toEqual([expect.stringMatching(/^a\.spec\.ts:6 sets its own time limit/)]);
+    expect(timingProblems("a.spec.ts", `test(\n  "a",\n  async () => {\n    done();\n  },\n  ${limit},\n);\n`)).toEqual([expect.stringMatching(/^a\.spec\.ts:6 sets its own time limit/)]);
+  });
+
+  test("a call inside a test may end with a number or a named limit, and a backtick in a regex hides nothing", () => {
+    expect(timingProblems("a.spec.ts", 'test("a", () => {\n  const sum = rows.reduce((n) => {\n    return n;\n  }, 1_000);\n  poll(() => {\n  }, POLL_MS);\n});\n')).toEqual([]);
+    expect(timingProblems("a.spec.ts", "text.split(/(`[^`]*`|```)/);\nawait Bun.sleep(50);\nconst x = `a`;\n")).toEqual([expect.stringMatching(/^a\.spec\.ts:2 sleeps/)]);
+  });
+
+  test("a mod test takes test from the shared kit", () => {
+    const line = 'import { expect, test } from "claude-code/testing";';
+    expect(timingProblems("tests/mod/a.test.ts", line)).toEqual([expect.stringContaining("take it from ./kit.ts")]);
+    expect(timingProblems("tests/mod/a.test.ts", "import * as kit from 'claude-code/testing';")).toHaveLength(1);
+    expect(timingProblems("tests/mod/a.test.ts", 'import { expect } from "claude-code/testing";\nimport { test } from "./kit.ts";')).toEqual([]);
+  });
+
+  test("the check names every offending test file and leaves other files alone", async () => {
+    const ctx = fixture({ "src/a.spec.ts": "await Bun.sleep(5);\n", "src/b.ts": "await Bun.sleep(5);\n" });
+    expect(await runNamed(checks, "test timing", ctx)).toEqual({ status: "fail", detail: expect.stringMatching(/^src\/a\.spec\.ts:1 sleeps/) });
   });
 });
 

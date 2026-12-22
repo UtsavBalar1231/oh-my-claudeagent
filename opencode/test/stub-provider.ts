@@ -30,7 +30,7 @@ const SCENARIOS: Record<string, { tool: string; args: Json }> = {
   "task-handoff": { tool: "subagent", args: { agent: "omca-executor", description: "task worker", prompt: "OMCA-SCENARIO:task-first-done" } },
   "write-file": { tool: "write", args: { path: "explored.txt", content: "explored\n" } },
   "check-background": { tool: "shell", args: { command: "sleep 5; bun test --help; echo OMCA-BACKGROUND-DONE", timeout: 1000 } },
-  "sleep-background": { tool: "shell", args: { command: "sleep 5; echo OMCA-BACKGROUND-DONE", timeout: 1000 } },
+  "sleep-background": { tool: "shell", args: { command: "bun ./omca-wait.ts", timeout: 1000 } },
   "failing-check": { tool: "shell", args: { command: "bun test ./omca-no-such-spec" } },
   "slow-check": { tool: "shell", args: { command: "bun test ./omca-slow.spec.ts", timeout: 1000 } },
   "task-complete-created": { tool: "omca_task_update", args: { taskId: "$CREATED", status: "completed" } },
