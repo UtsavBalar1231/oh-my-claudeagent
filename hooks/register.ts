@@ -1,6 +1,6 @@
 import type { EngineInterface, EventResult, PluginOptions, ProcessRunInit, Register } from "claude-code";
 import { agentRows } from "./agent-rows.ts";
-import { agentsTracker, isKeptShape, settle } from "./agents-tracker.ts";
+import { agentsTracker, isKeptShape, keepLive, settle } from "./agents-tracker.ts";
 import { band } from "./band.ts";
 import { bashGuard } from "./bash-guard.ts";
 import { blockerRows } from "./blocker-rows.ts";
@@ -310,8 +310,9 @@ export const register: Register = (on, pluginOptions) => {
     if (next.origin.plugin === $.plugin.name) return next(e);
     if (!isKeptShape(e.key, e.value)) return { deny: `OMCA dropped a kept ${e.key} value that does not have its shape` };
     const written = await next(e);
+    const host = bindHost($, options);
+    await keepLive(host, e.key, e.previous).catch((error: unknown) => host.log(`agentsTracker keepLive failed: ${reason(error)}`));
     if (e.key === "agents") {
-      const host = bindHost($, options);
       await settle(host).catch((error: unknown) => host.log(`agentsTracker settle failed: ${reason(error)}`));
     }
     return written;

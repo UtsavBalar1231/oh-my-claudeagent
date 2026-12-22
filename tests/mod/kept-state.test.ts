@@ -1,7 +1,7 @@
 import type { On, PluginState, SessionMessage } from "claude-code";
 import { type Engine, expect, test } from "claude-code/testing";
 import { KEPT_NOTICES } from "../../hooks/agent-rows.ts";
-import { isKeptShape } from "../../hooks/agents-tracker.ts";
+import { costOf, isKeptShape, keepLive } from "../../hooks/agents-tracker.ts";
 import { drain, pane, PLUGIN, POSIX, run, SESSION, type Size, usage, world, write, type World } from "./world.ts";
 
 type State = PluginState["oh-my-claudeagent"];
@@ -249,18 +249,22 @@ test("a kept notice redraws the agent's task-notification row after a session.st
   expect(drawn[1]).toBe("  ⎿  Rounding at the end is right.");
 });
 
-test("a kept running row whose agent the engine no longer lists reads gone after the session.start", async ($, on) => {
+test("a kept running row whose agent the engine no longer lists reads gone from its last step after the session.start", async ($, on) => {
   const w = world(on, {});
   engine(on, "gone");
   const state = watch(on);
   await $.agent.spawn(spawnOf(1));
   await $.agent.spawn(spawnOf(2));
+  await $.agent.spawn(spawnOf(3));
   w.agents = [{ id: "gone-2", description: "", type: "x", status: "running" }];
   await w.clock.advance(5_000);
+  await step($, "gone-1");
+  await w.clock.advance(3_600_000);
 
   await start($);
 
   expect(state.read("agents")?.["gone-1"]).toMatchObject({ status: "gone", endedAt: STARTED + 5_000 });
+  expect(state.read("agents")?.["gone-3"]).toMatchObject({ status: "gone", endedAt: STARTED });
   expect(state.read("agents")?.["gone-2"]).toMatchObject({ status: "running", endedAt: null });
 });
 
@@ -285,4 +289,106 @@ test("a finished agent's lane opens its kept page once its transcript can no lon
   expect(drawn).not.toContain("stored prompt");
   expect(state.read("pages")?.["page-1"]).toMatchObject({ brief: kept?.brief, source: "messages", calls: kept?.calls, reply: kept?.reply });
   await ui.unmount();
+});
+
+// The atoms as a new process finds them after --resume: written by an earlier one, with nothing in the module about their agents.
+function restored(on: On, seed: Partial<Record<Kept, unknown>>) {
+  const atoms = new Map<string, { value: unknown; version: number }>(Object.entries(seed).map(([key, value]) => [key, { value, version: 1 }]));
+  on("state.get", (_$, e) => ({ value: (atoms.get(e.key) ?? { value: undefined, version: 0 }) as never }));
+  on("state.set", (_$, e) => {
+    const version = (atoms.get(e.key)?.version ?? 0) + 1;
+    atoms.set(e.key, { value: e.value, version });
+    return { value: { isSet: true, version } } as never;
+  });
+  return <K extends Kept>(key: K) => atoms.get(key)?.value as State[K] | undefined;
+}
+
+const DONE = { ...ROW, status: "answer", endedAt: STARTED + 9_000, inputTokens: 9_000, costUsd: 0.2 };
+
+test("an agent continued after a resume adds to its kept tool calls and its cost", async ($, on) => {
+  const w = world(on, {});
+  engine(on, "again");
+  const read = restored(on, { agents: { "again-1": DONE }, lanes: { "again-1": LANE }, pages: { "again-1": { ...PAGE, reply: "First answer." } } });
+  await $.agent.spawn({ ...spawnOf(1), resume: { agentId: "again-1" } } as never);
+  w.agents = [{ id: "again-1", description: "", type: "x", status: "running", cost: { usd: 0.05 } }];
+  await call($, "again-1", { tool: "Read", file_path: "/work/b.ts" });
+  await step($, "again-1");
+  await finish($, "again-1", "Second answer.");
+
+  expect(read("pages")?.["again-1"]?.calls.map(({ summary }) => summary)).toEqual(["a.ts", "b.ts"]);
+  expect(read("agents")?.["again-1"]?.costUsd).toBe(0.25);
+  expect(read("pages")?.["again-1"]?.reply).toBe("Second answer.");
+});
+
+test("the page being read stays when larger pages of other agents push the oldest out", { timeoutMs: 60_000 }, async ($, on) => {
+  const w = world(on, {});
+  engine(on, "open");
+  const state = watch(on);
+  await $.command.run(run(""));
+  const ui = await $.ui.mount(pane("terminal", DOCK_120));
+  for (let n = 1; n <= 6; n++) {
+    const id = `open-${n}`;
+    await $.agent.spawn(spawnOf(n, `Agent ${n}`, words(9_000)));
+    w.conversations.set(id, [message("user", words(9_000)), message("assistant", words(5_000))]);
+    await Promise.all(Array.from({ length: 80 }, () => call($, id, { tool: "Bash", command: words(300) })));
+    await w.clock.advance(1_000);
+    await finish($, id, "Done.");
+    if (n === 1) await ui.press({ key: "open-open-1" });
+  }
+  await ui.unmount();
+
+  const pages = Object.keys(state.read("pages") ?? {});
+  expect(pages).toContain("open-1");
+  expect(pages).toContain("open-6");
+  expect(pages).not.toContain("open-2");
+});
+
+test("an agent continued after a mod reload adds only what it costs from then on", async ($, on) => {
+  const w = world(on, {});
+  engine(on, "reload");
+  const read = restored(on, { agents: { "reload-1": DONE }, lanes: { "reload-1": LANE } });
+  w.agents = [{ id: "reload-1", description: "", type: "x", status: "running", cost: { usd: 0.2 } }];
+  await $.agent.spawn({ ...spawnOf(1), resume: { agentId: "reload-1" } } as never);
+  w.agents = [{ id: "reload-1", description: "", type: "x", status: "running", cost: { usd: 0.25 } }];
+  await step($, "reload-1");
+  expect(read("agents")?.["reload-1"]?.costUsd).toBe(0.25);
+});
+
+test("the page being read stays while more than 20 other agents finish", async ($, on) => {
+  const w = world(on, {});
+  engine(on, "many");
+  const state = watch(on);
+  await $.command.run(run(""));
+  const ui = await $.ui.mount(pane("terminal", DOCK_120));
+  for (let n = 1; n <= 23; n++) {
+    await $.agent.spawn(spawnOf(n));
+    await w.clock.advance(1_000);
+    await finish($, `many-${n}`, "Done.");
+    if (n === 1) await ui.press({ key: "open-many-1" });
+  }
+  await ui.unmount();
+  expect(Object.keys(state.read("pages") ?? {}).map((id) => Number(id.slice(5))).sort((a, b) => a - b)).toEqual([1, ...Array.from({ length: 19 }, (_, n) => n + 5)]);
+});
+
+test("a rewind keeps what each agent has done since, in a value that is written again, and brings back no agent it lacks", async () => {
+  const written: unknown[] = [];
+  const atom = { get: async () => ({ value: { "x-1": ROW }, version: 3 }), set: async (value: unknown) => (written.push(value), { isSet: true }) };
+  const host = { agent: { list: async () => [] }, state: { agents: atom, notices: atom, runs: atom } } as never;
+  await keepLive(host, "agents", { "x-1": DONE, "x-2": ROW });
+  await keepLive(host, "agents", undefined);
+  await keepLive(host, "notices", { "x-1": NOTICE });
+  await keepLive(host, "runs", ["parser"]);
+  expect(written).toEqual([{ "x-1": DONE }]);
+});
+
+test("an agent that runs on through a branch keeps the cost it had reached", async () => {
+  let usd = 0;
+  const host = {
+    agent: { list: async () => [{ id: "branch-1", cost: { usd } }, { id: "branch-2", cost: { usd } }] },
+    state: { agents: { get: async () => ({ value: { "branch-1": { ...ROW, costUsd: 0.25 }, "branch-2": DONE }, version: 1 }) } },
+  } as never;
+  await keepLive(host, "agents", undefined);
+  usd = 0.125;
+  expect(await costOf(host, "branch-1")).toBe(0.375);
+  expect(await costOf(host, "branch-2")).toBe(0.125);
 });

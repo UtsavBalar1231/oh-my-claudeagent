@@ -13,6 +13,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CI and the install check test with it. OMCA still needs Claude Code 2.1.336 or later. On 2.1.355
   the `opus` and `sonnet` tiers run Opus 5.6 and Sonnet 5.6 on most plans and providers.
 
+### Fixed
+
+- **The code-changed check in projects that ignore `.claude/`:** OMCA records which code a check ran
+  on, so a verdict from before the latest edit cannot close a run. In a repository whose
+  `.gitignore` covers `.claude/` or `.claude/worktrees/`, it recorded nothing and accepted any old
+  verdict. Agent memory under `.claude/agent-memory/` no longer counts as a code change.
+- **Server warning:** a server that is down at launch is announced once instead of twice, the
+  warning goes away when the server connects while OMCA looks for bun, and a failure is
+  reported even when the engine refuses the first question about it.
+- **Agents after a resume or rewind:** an agent you continue keeps its earlier tool calls and cost,
+  one cut off with Claude Code ends at its last step instead of when you came back, and a
+  rewind no longer turns a finished agent's row back or leaves a stopped one's record running. An agent's page shows its newest reply when
+  its transcript cannot be read, and the page you are reading stays open while others finish.
+- **Pictures in the transcript:** a PNG over about 500 KB, which Claude Code converts to JPEG, gets
+  its name row like any other picture. A picture that scrolled away no longer makes OMCA draw empty
+  boxes for the rest of the session, one file's picture cannot land under another's name, and a
+  control character in a file name no longer removes the group's test results.
+
 ### Removed
 
 - **Advisor guidance:** Claude Code deprecates its advisor tool and turns it off from January 5,
