@@ -45,7 +45,7 @@
 - Query on-disk inventories rather than asserting counts. Agents are `agents/*.md`:
   `analyzer`, `architect`, `build-fixer`, `executor`, `explorer`, `orchestrator`,
   `planner`, `researcher`, `reviewer`, `viewer`. When adding one, also update
-  `templates/claudemd.md`, `docs/references.md` and this list.
+  `docs/references.md` and this list.
 - Skills are `skills/*/SKILL.md`. Keep `plan` and `start-work` user-only
   (`disable-model-invocation: true`) and inline (no `context: fork`) so orchestration
   retains the invoking session's `Agent` tool. See `skills/AGENTS.md` for prompt boundaries.

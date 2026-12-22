@@ -10,5 +10,6 @@ Editing the template changes what every session receives on its next server star
 text free of anything that varies per session, so the first request's prompt cache stays warm.
 
 The always-on per-turn discipline lives separately in `output-styles/omca-default.md` as a
-platform output style; the template carries the operational guidance (entrypoints, agent
-catalog, workflow, cross-cutting policy).
+platform output style; the template names the skill for each kind of request and says when to
+delegate, plan and escalate. Claude Code lists the agents and skills itself, so the template
+repeats neither.

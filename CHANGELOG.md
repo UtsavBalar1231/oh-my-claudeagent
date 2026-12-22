@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Shorter session guidance:** the text OMCA adds to each session drops the command table, the agent
+  catalog and the workflow steps, which Claude Code's own lists and the skills already carry. In 40
+  test sessions Claude picked the same agents and commands with it.
 - **Claude starts the right skill itself:** the session guidance now names the skill for a runtime
   bug (`debugging`), a failed build (`build-fixer`), a cleanup (`refactor`) and git history work
   (`git-master`), and tells Claude to start it without being asked.
