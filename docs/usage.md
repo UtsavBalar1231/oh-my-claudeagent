@@ -346,8 +346,8 @@ the work happens:
   gets one row with its result: `✓ just test · 12 pass, 0 fail`, or `✗ just lint · exit 1 · 1
   problem (1 error)`, read from the command's own output. The runners are the ones the
   verification gate records.
-- **A picture Claude reads.** Under a folded group with a Read of a PNG, a row names the file and
-  its size, and a terminal that draws pictures (kitty, Ghostty, iTerm2 3.5 or later in fullscreen
+- **A picture Claude reads.** Under a folded group with a Read of a picture, a row names the file and
+  its size, and for a PNG a terminal that draws pictures (kitty, Ghostty, iTerm2 3.5 or later in fullscreen
   rendering) shows the picture beneath it, at most 72 columns by 20 rows. Click the file name to
   open the picture in your default image viewer. A terminal that cannot
   keeps the name row alone: OMCA asks the terminal once, after the first picture it draws. Inside
@@ -605,6 +605,12 @@ root or home is always denied. The guard reads the command the way the shell run
   the `cd` fails, so a glob that would empty the project is denied and the reason says to join
   them with `&&`.
 - A redirection such as `2>/dev/null` or `< file` is not a target.
+
+The removal rules also cover a shell command Claude sends through an MCP tool, such as context-mode's
+`ctx_execute`: the guard reads `command`, `cmd` and `commands` (with `args`), `script`, and `code` when
+`language` names a shell, from the directory the call names. A call that names a container or a host
+is left alone. The guard cannot see a removal in another language's code or inside a script file. The
+git rules below do not cover MCP tools.
 
 In PowerShell, a variable assigned earlier with `$name = '...'` is read the same way. Any other
 recursive removal runs.

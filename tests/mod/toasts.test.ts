@@ -1,5 +1,6 @@
 import type { On } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
+import { test } from "./kit.ts";
 import { ROOT, run, SESSION, type World, world, write } from "./world.ts";
 
 const STATUS = `${ROOT}/.omca/state/session/${SESSION}.json`;

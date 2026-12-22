@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { connect, createServer, type Server } from "node:net";
 import { type EgressProxy, parseConnect, startEgressProxy } from "./egress.ts";
+import { graceForNothing } from "../../tests/fixtures/until.ts";
 
 const closers: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -82,7 +83,7 @@ describe("egress proxy", () => {
     const proxy = await proxyFor([`127.0.0.1:${upstream.port}`]);
     const c = client(proxy.port);
     c.send(`CONNECT 127.0.0.1:${upstream.port} HTTP/1.1\r\n`);
-    await Bun.sleep(30);
+    await graceForNothing();
     c.send("\r\n");
     expect(await c.waitFor("\r\n\r\n")).toStartWith("HTTP/1.1 200");
   });

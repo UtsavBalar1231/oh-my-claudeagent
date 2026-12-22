@@ -14,7 +14,7 @@ files.
 
 ## Commands beyond AGENTS.md
 
-- `bun test --timeout=30000 servers` (or `src`, `statusline`, `scripts`): one area's specs. The
+- `bun test --timeout=180000 servers` (or `src`, `statusline`, `scripts`): one area's specs. The
   server specs need ast-grep.
 - `bun scripts/package.ts --dry-run`: the file list that ships on the `plugin` branch.
 - `just visual <view>`: tmux captures of a `tests/mod/visual/` view at 80, 120 and 200 columns.

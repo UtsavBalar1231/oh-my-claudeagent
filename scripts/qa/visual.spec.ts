@@ -296,7 +296,7 @@ test.skipIf(Bun.which("tmux") === null || Bun.which("claude") === null)(
     const root = temp("omca-visual-root-");
     mkdirSync(join(root, "scripts"));
     mkdirSync(join(root, "fixtures", "stub"), { recursive: true });
-    writeFileSync(join(root, "stub.json"), JSON.stringify({ command: "say the stub line", mockScript: "stub", fixture: "stub" }));
+    writeFileSync(join(root, "stub.json"), JSON.stringify({ command: "say the stub line", mockScript: "stub", fixture: "stub", waitFor: "● visual stub ok" }));
     writeFileSync(
       join(root, "scripts", "stub.json"),
       JSON.stringify({ main: [{ content: [{ type: "text", text: "visual stub ok" }] }] }),
@@ -318,7 +318,6 @@ test.skipIf(Bun.which("tmux") === null || Bun.which("claude") === null)(
     }
     expect(Bun.spawnSync(["tmux", "-L", `omca-visual-${run.pid}`, "list-sessions"], { env: process.env }).exitCode).not.toBe(0);
   },
-  120_000,
 );
 
 test("withoutBlink masks only a bullet that leads its line, so both blink phases compare equal", () => {
@@ -334,7 +333,7 @@ describe("teardown", () => {
   test("runs every step in order even when earlier ones throw, then rethrows the first error", async () => {
     const ran: string[] = [];
     const step = (name: string, error?: Error) => async () => {
-      await Bun.sleep(1);
+      await Promise.resolve();
       ran.push(name);
       if (error !== undefined) throw error;
     };

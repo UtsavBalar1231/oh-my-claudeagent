@@ -3,7 +3,7 @@ import { fitEnd, type Glyphs, oneLine } from "./ui-kit.ts";
 import { type Piece, TONE_KEYS } from "./visual.ts";
 import type { GroupCall } from "./receipt.ts";
 
-/** A PNG the model read, as its Read call's output carries it; `base64` is empty when its bytes are not a PNG the terminal can draw. */
+/** A picture the model read, as its Read call's output carries it; `base64` is empty when its bytes are not a PNG the terminal can draw. */
 export type ImagePreview = { path: string; base64: string; width: number; height: number };
 
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -25,19 +25,18 @@ export function isPngHead(base64: string): boolean {
 const number = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0);
 
 /**
- * The PNG a finished Read call returned, or null: a call that read text, a picture in another format
- * (the terminal draws PNG and raw pixels only), or one whose output names no size.
+ * The picture a finished Read call returned, or null for a call that read text or whose output names no
+ * size. Read returns a PNG over about 500 KB as a JPEG, which the terminal cannot draw.
  */
 export function imagePreview(call: GroupCall): ImagePreview | null {
   if (call.tool !== "Read" || call.isRunning || call.isErrored || !isRecord(call.output) || call.output["type"] !== "image") return null;
   const file = field(call.output, "file");
-  if (text(field(file, "type")) !== "image/png") return null;
   const base64 = text(field(file, "base64"));
   const dimensions = field(file, "dimensions");
   const width = number(field(dimensions, "displayWidth")) || number(field(dimensions, "originalWidth"));
   const height = number(field(dimensions, "displayHeight")) || number(field(dimensions, "originalHeight"));
   if (base64 === "" || width === 0 || height === 0) return null;
-  return { path: inputText(call.input, "file_path"), base64: isPngHead(base64) ? base64 : "", width, height };
+  return { path: inputText(call.input, "file_path"), base64: text(field(file, "type")) === "image/png" && isPngHead(base64) ? base64 : "", width, height };
 }
 
 // A terminal cell is about twice as tall as it is wide, where the terminal reports no cell size.

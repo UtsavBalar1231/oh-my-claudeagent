@@ -116,7 +116,7 @@ The writer keeps any other top-level key it finds and writes `version` first.
 | `task_id` | string | only when not empty | The id of the task a `final_verification` entry closes |
 | `run` | string | on a `final_verification` with `task_id` | The run of that task. `evidence_log` reads it from the task list, and refuses a `final_verification` without a `task_id` or with one that is not a final task there |
 | `task_list` | string | on a `final_verification` with `task_id` | The list that holds that task: Claude Code's list id, or `.omca/state/tasks` for OpenCode |
-| `tree` | string | in a git repository, when git finishes | The tree hash of the working directory as `git add -A` would record it, computed by the server with a scratch index, object directory and git-lfs storage. Claude Code's `.claude/worktrees` directory does not count. It is absent outside a git repository, and when git is not installed or fails. A caller cannot supply it |
+| `tree` | string | in a git repository, when git finishes | The tree hash of the working directory as `git add -A` would record it, computed by the server with a scratch index, object directory and git-lfs storage. Claude Code's `.claude/worktrees` and `.claude/agent-memory` directories do not count. It is absent outside a git repository, and when git is not installed or fails. A caller cannot supply it |
 | `worktree` | string | when the run's final task names one | The git worktree `tree` was computed in. Absent, `tree` covers the checkout that holds the log |
 | `tree_unfinished` | boolean | in place of `tree`, when git does not finish | Always `true`. One git call took over 3 seconds, so the entry does not say which code it covers. An entry with neither field was logged where git had no stamp to give, by the recorder, or by an older version |
 
@@ -222,7 +222,7 @@ The deploy script failed when API_TOKEN=<value> was set in the shell.
 
 The mod writes one JSON file per delegation to `.omca/metrics/<session id>/<agent id>.json`, and the Stats page reads them. A record is written as `running` when the agent spawns and rewritten once when its turn ends.
 
-`estimated_cost_usd` is Claude Code's own `/cost` figure for the agent, read when its turn ends, or `null` where Claude Code lists no cost for the agent. It is an estimate, not a bill, and it includes fast mode, long prompts, the advisor and web search. It starts over at `/clear` and `/resume`.
+`estimated_cost_usd` is Claude Code's own `/cost` figure for the agent, read when its turn ends, or `null` where Claude Code lists no cost for the agent. It is an estimate, not a bill, and it includes fast mode, long prompts, the advisor and web search. An agent continued after a `/resume` adds to its earlier figure.
 
 `checks_run` counts the verification commands (build, test, lint and typecheck runners) the delegated agent ran to a known exit code, `checks_failed` the ones that exited non-zero, and `last_check_exit` is the exit code of the last of them, or `null` when it ran none. A check counts only when it finished with a code: a pass is 0, and a failed run reports its code on an `Exit code N` line. A run sent to the background, an interrupted run, a call refused before it ran and an error with no exit line change nothing, so `last_check_exit` keeps the code of the last check that finished. A failure a pipe hid from the exit code (the output reports it, the exit code says 0) counts as run and failed and stores `1`, so it can never read as a pass. Quoted mentions such as `echo "npm test"` are not checks.
 

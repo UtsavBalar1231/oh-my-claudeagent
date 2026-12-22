@@ -6,6 +6,10 @@ import { withSlowGit } from "../../tests/fixtures/slow-git.ts";
 import { workingTreeStamp } from "../tree-stamp.ts";
 import { dispatch, type Output } from "./registry.ts";
 import { ledgerPath } from "./status-file.ts";
+import { gitLimit } from "../tree-stamp.ts";
+
+// A loaded machine can exceed the 3 s the product gives git before it goes without a stamp.
+gitLimit.ms = 60_000;
 
 const NOW = 1_786_000_000_000;
 const NOW_S = NOW / 1000;

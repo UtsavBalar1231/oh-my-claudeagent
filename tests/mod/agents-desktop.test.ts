@@ -1,5 +1,6 @@
 import type { On } from "claude-code";
-import { expect, test } from "claude-code/testing";
+import { expect } from "claude-code/testing";
+import { test } from "./kit.ts";
 import { drain, focusRequests, pane, rows, run, usage, world } from "./world.ts";
 
 const spawnOf = (n: number, type: string, description: string) =>

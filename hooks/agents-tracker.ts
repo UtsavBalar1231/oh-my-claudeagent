@@ -41,6 +41,9 @@ const calls = new Map<string, Call[]>();
 // the agent's `turn.complete` and the cap bound what such calls leave behind.
 const startedAt = new Map<string, { agentId: string; at: number }>();
 const carried = new Map<string, { inputTokens: number; outputTokens: number }>();
+// The engine's cost for an agent starts over in a new process, at /resume and at a branch, but not when the
+// mod reloads: what a continued agent had cost before, less the figure the engine still holds for it.
+const costBefore = new Map<string, number>();
 
 // Secrets are masked before a lane is stored, and the excerpt is cut only after that, so a
 // cut can never leave half a key the masks no longer match.
@@ -89,12 +92,14 @@ export async function loadPage(host: Host, id: string): Promise<void> {
   const brief = messages.find((message) => message.role === "user" && message.text !== "")?.text;
   const reply = messages.findLast((message) => message.role === "assistant" && message.text !== "")?.text;
   const lane = lanes?.[id];
+  // The page being read stays, whichever agents finish meanwhile.
+  const openId = (await host.state.agentPage.get()).value?.id;
   // A page kept from before a resume outlives the agent's transcript and the calls this process saw.
   const kept = stored?.[id];
   const page = fitted(
     id,
     !Array.isArray(found) && kept !== undefined
-      ? { ...kept, calls: [...(calls.get(id) ?? kept.calls)], writtenAt }
+      ? { ...kept, calls: [...(calls.get(id) ?? kept.calls)], reply: await latestReply(host, kept.reply, lane), writtenAt }
       : {
           brief: await maskedText(host, brief ?? lane?.prompt ?? "", MAX_BRIEF),
           source: brief === undefined ? "prompt" : "messages",
@@ -106,12 +111,22 @@ export async function loadPage(host: Host, id: string): Promise<void> {
   await update(host.state.pages, (pages) => {
     const all = Object.entries(pages ?? {})
       .filter(([key]) => key !== id)
-      .sort(([, a], [, b]) => a.writtenAt - b.writtenAt)
-      .slice(-(MAX_PAGES - 1));
+      .sort(([, a], [, b]) => a.writtenAt - b.writtenAt);
     all.push([id, page]);
-    while (all.length > 1 && sizeOf(Object.fromEntries(all)) > PAGES_BUDGET) all.shift();
+    while (all.length > MAX_PAGES || sizeOf(Object.fromEntries(all)) > PAGES_BUDGET) {
+      const oldest = all.findIndex(([key]) => key !== id && key !== openId);
+      const past = oldest === -1 ? all.findIndex(([key]) => key !== id) : oldest;
+      if (past === -1) break;
+      all.splice(past, 1);
+    }
     return Object.fromEntries(all);
   });
+}
+
+// A lane holds only the first line of the newest reply, so the kept reply wins while it opens with that line.
+async function latestReply(host: Host, kept: string, lane: Lane | undefined): Promise<string> {
+  if (lane === undefined || lane.result === "") return kept;
+  return (await masked(host, firstLine(kept), LINE_CELLS)) === lane.result ? kept : lane.result;
 }
 
 const sizeOf = (value: unknown): number => JSON.stringify(value).length;
@@ -132,12 +147,21 @@ function editLane(host: Host, id: string, change: (lane: Lane) => Lane): Promise
   });
 }
 
-const inputTokens = (usage: TurnUsage) =>
+export const inputTokens = (usage: TurnUsage) =>
   usage.input_tokens + usage.cache_read_input_tokens + usage.cache_creation_input_tokens;
 
-/** Claude Code's own estimate for the agent, which the list drops soon after the agent reports; null where the list holds none. */
-async function costOf(host: Host, agentId: string): Promise<number | null> {
+async function engineCost(host: Host, agentId: string): Promise<number | null> {
   return (await host.agent.list()).find((agent) => agent.id === agentId)?.cost?.usd ?? null;
+}
+
+async function carryCost(host: Host, agentId: string, row: Row): Promise<void> {
+  costBefore.set(agentId, Math.max(0, (row.costUsd ?? 0) - ((await engineCost(host, agentId)) ?? 0)));
+}
+
+/** Claude Code's own estimate for the agent, which the list drops soon after the agent reports; null where the list holds none. */
+export async function costOf(host: Host, agentId: string): Promise<number | null> {
+  const usd = await engineCost(host, agentId);
+  return usd === null ? null : (costBefore.get(agentId) ?? 0) + usd;
 }
 
 // Only a check that finished counts: a refused call, an errored result with no exit line, a run sent to the background and an interrupted one are no result.
@@ -184,8 +208,9 @@ export async function reconcile(host: Host, listed: readonly AgentInfo[], at: nu
       const info = listed.find((agent) => agent.id === id);
       const open = info === undefined ? undefined : LISTED_OPEN[info.status];
       if (open !== undefined) return open === row.status ? [] : [[id, { ...row, status: open }] as const];
-      const status = info === undefined ? "gone" : (LISTED_STATUS[info.status] ?? "gone");
-      return [[id, { ...row, status, endedAt: at }] as const];
+      // An agent the engine no longer lists may have stopped long before this, with Claude Code itself.
+      if (info === undefined) return [[id, { ...row, status: "gone", endedAt: row.activeAt ?? row.startedAt }] as const];
+      return [[id, { ...row, status: LISTED_STATUS[info.status] ?? "gone", endedAt: at }] as const];
     });
     return changed.length === 0 ? agents : { ...agents, ...Object.fromEntries(changed) };
   });
@@ -223,6 +248,24 @@ export async function settle(host: Host): Promise<void> {
   await reconcile(host, await host.agent.list(), await host.clock.now());
 }
 
+/** `restored` with each agent it names as `live` holds it. */
+export const withLive = <T extends object>(restored: T, live: T | undefined): T =>
+  live === undefined ? restored : Object.assign({}, restored, Object.fromEntries(Object.entries(live).filter(([id]) => Object.hasOwn(restored, id))));
+
+/**
+ * A rewind restores the row, lane and page an agent had at that message, though it has worked on since,
+ * so this process's own entry is written back, in a write the transcript keeps. A resume or a branch
+ * has no previous value, and an agent that runs on through it starts over in the engine's cost.
+ */
+export async function keepLive(host: Host, key: string, previous: unknown): Promise<void> {
+  if (key === "agents" && previous === undefined) {
+    const { value: agents = {} } = await host.state.agents.get();
+    await Promise.all(Object.entries(agents).flatMap(([id, row]) => (row.endedAt === null ? [carryCost(host, id, row)] : [])));
+  }
+  if ((key !== "agents" && key !== "lanes" && key !== "pages") || !isKeptShape(key, previous)) return;
+  await update(host.state[key] as Host["state"]["agents"], (restored) => restored && withLive(restored, previous as State["agents"]));
+}
+
 type Check = (value: unknown) => boolean;
 const isText: Check = (value) => typeof value === "string";
 const isCount: Check = (value) => typeof value === "number";
@@ -243,6 +286,7 @@ const KEPT: Readonly<Record<string, Check>> = {
       model: isText,
       effort: (value) => value === null || isCount(value) || oneOf("low", "medium", "high", "xhigh", "max")(value),
       startedAt: isCount,
+      activeAt: (value) => value === undefined || isCount(value),
       endedAt: orNull(isCount),
       inputTokens: isCount,
       outputTokens: isCount,
@@ -299,6 +343,9 @@ export const agentsTracker: Features = {
       const resumed = e.resume === undefined ? undefined : (await host.state.agents.get()).value?.[agentId];
       if (resumed !== undefined) {
         carried.set(agentId, { inputTokens: resumed.inputTokens, outputTokens: resumed.outputTokens });
+        await carryCost(host, agentId, resumed);
+        const page = (await host.state.pages.get()).value?.[agentId];
+        if (!calls.has(agentId) && page !== undefined) calls.set(agentId, [...page.calls]);
         await update(host.state.agents, (agents) => {
           const row = agents?.[agentId];
           return row === undefined ? agents : { ...agents, [agentId]: { ...row, status: "running", endedAt: null } };
@@ -412,10 +459,11 @@ export const agentsTracker: Features = {
     async post(host, e, result) {
       if (e.agentId === undefined) return undefined;
       const { usage } = result;
-      const costUsd = await costOf(host, e.agentId);
+      const [costUsd, activeAt] = await Promise.all([costOf(host, e.agentId), host.clock.now()]);
       await edit(host, e.agentId, (row) => ({
         ...row,
         status: "running",
+        activeAt,
         effort: e.effort ?? row.effort,
         inputTokens: row.inputTokens + (usage === null ? 0 : inputTokens(usage)),
         outputTokens: row.outputTokens + (usage?.output_tokens ?? 0),

@@ -1,7 +1,8 @@
 import type { Args, On } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
 import type { MetricsRecord } from "../../src/core/metrics.ts";
 import { EVIDENCE_LOG_TOOL } from "../../src/core/verification.ts";
+import { test } from "./kit.ts";
 import { drain, LEDGER, pane, POSIX, ROOT, run, SESSION, spreadRows, usage, type World, world, write } from "./world.ts";
 
 const METRICS = `${ROOT}/.omca/metrics`;
@@ -185,6 +186,17 @@ test("an evidence_log call that returned an error records no evidence", async ($
   await $.turn.complete(complete("a-1", { answer: "Fixed." }));
 
   expect(writes.at(-1)?.[1]).toMatchObject({ agent_id: "a-1", outcome: "completed", evidence_logged: false });
+});
+
+test("an agent whose row a rewind took still ends its record", async ($, on) => {
+  let isRewound = false;
+  on("state.get", (_$, e, next) => (isRewound && e.key === "agents" ? { value: { value: {}, version: 9 } as never } : next(e)));
+  const { w, writes } = engine(on);
+  await $.agent.spawn(spawn("oh-my-claudeagent:executor", "Fix the parser"));
+  isRewound = true;
+  await w.clock.advance(16_000);
+  await $.turn.complete(complete("a-1", { isAborted: true, reason: "aborted", usage: usage(2000, 500) }));
+  expect(writes.at(-1)?.[1]).toMatchObject({ agent_id: "a-1", outcome: "aborted", duration_ms: 16_000, ended_at: "2026-10-02T12:00:16.000Z", input_tokens: 2000, output_tokens: 500 });
 });
 
 test("an unsafe agent id names no file and writes nothing", async ($, on) => {

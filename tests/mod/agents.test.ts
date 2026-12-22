@@ -1,5 +1,6 @@
 import type { On, RenderElement, TurnStepToolUse } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
+import { test } from "./kit.ts";
 import { childrenOf, drain, isAscii, isNode, lineCodeOf, type Node, nodeByKey, pane, run, type Size, usage, world } from "./world.ts";
 
 const DOCK_120: Size = { columns: 120, rows: 40, placement: "dock" };

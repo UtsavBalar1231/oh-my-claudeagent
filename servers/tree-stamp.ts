@@ -5,9 +5,9 @@ import type { Evidence } from "../src/core/evidence.ts";
 
 // The stamp runs on every evidence_log, so a repository that hashes slowly costs a bounded wait and no stamp.
 export const gitLimit = { ms: 3000 };
-// Claude Code keeps subagent worktrees here, and a repository that tracks .claude/ would read one as a change.
-// A wildcard in the first component avoids git add rejecting an explicitly ignored state directory.
-const NOT_THE_PROJECT = [".claude/worktrees", "[.]omca/state/**", "[.]omca/evidence/**"].map((path) => ":(top,exclude)" + path);
+// Claude Code keeps subagent worktrees and agent memory in .claude/, and a repository that tracks it would read them as a change.
+// A wildcard in the first component avoids git add rejecting an explicitly ignored directory.
+const NOT_THE_PROJECT = ["[.]claude/worktrees/**", "[.]claude/agent-memory/**", "[.]omca/state/**", "[.]omca/evidence/**"];
 
 /** The stamp of a repository git took too long to read. */
 export const UNFINISHED = Symbol("unfinished");
@@ -61,8 +61,11 @@ async function stampWith(root: string, scratch: string): Promise<TreeStamp> {
   // git-lfs keeps a copy of every version it cleans, and one the timeout kills leaves its partial
   // file. write-tree needs this too, because writing an index cleans a racily clean entry again.
   const lfs = ["-c", `lfs.storage=${join(scratch, "lfs")}`];
-  const added = await git(root, [...lfs, "add", "-A", "--", ":/", ...NOT_THE_PROJECT], env);
-  return typeof added === "string" ? git(root, [...lfs, "write-tree"], env) : added;
+  const added = await git(root, [...lfs, "add", "-A", "--", ":/", ...NOT_THE_PROJECT.map((path) => `:(top,exclude)${path}`)], env);
+  if (typeof added !== "string") return added;
+  // The copied index still holds what a commit or an earlier git add put there.
+  const dropped = await git(root, [...lfs, "rm", "-r", "-q", "-f", "--cached", "--ignore-unmatch", "--", ...NOT_THE_PROJECT.map((path) => `:(top)${path}`)], env);
+  return typeof dropped === "string" ? git(root, [...lfs, "write-tree"], env) : dropped;
 }
 
 /**

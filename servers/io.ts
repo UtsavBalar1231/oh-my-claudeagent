@@ -19,7 +19,8 @@ import { dirname, join, resolve } from "node:path";
 // `!/rules/` alone re-includes the directory but `*` still matches every file inside it.
 const OMCA_GITIGNORE = "*\n!/rules/\n!/rules/**\n";
 export const LOCK_STALE_MS = 30_000;
-const LOCK_TIMEOUT_MS = 10_000;
+// Longest waits for the ledger lock and for one git call; specs raise them on loaded machines.
+export const limits = { lockMs: 10_000, gitMs: 5_000 };
 
 // Windows reports a file another process holds open, often a virus scanner or an indexer, as one
 // of these until the holder lets go. Ten tries with 5 to 50 ms backoff spans about 0.3 s.
@@ -104,7 +105,7 @@ function findRoot(dir: string): string {
       cwd: dir,
       env: process.env,
       stderr: "pipe",
-      timeout: 5_000,
+      timeout: limits.gitMs,
       windowsHide: true,
     });
     const top = git.stdout.toString().trim();
@@ -124,7 +125,7 @@ export function gitWorktreeRoots(dir: string): string[] {
     const git = Bun.spawnSync(["git", "worktree", "list", "--porcelain"], {
       cwd: dir,
       stderr: "ignore",
-      timeout: 5_000,
+      timeout: limits.gitMs,
       windowsHide: true,
     });
     if (git.exitCode !== 0) return [];
@@ -314,7 +315,7 @@ function release(lockPath: string, held: string): void {
 export async function withLock<T>(
   lockPath: string,
   fn: () => T | Promise<T>,
-  timeoutMs = LOCK_TIMEOUT_MS,
+  timeoutMs = limits.lockMs,
 ): Promise<T> {
   mkdirSync(dirname(lockPath), { recursive: true });
   const nonce = crypto.randomUUID();

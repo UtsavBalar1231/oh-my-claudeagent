@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Delete guard for MCP tools:** a dangerous `rm -rf` that Claude sends through another plugin's
+  command tool, such as context-mode's `ctx_execute`, is refused like one in Bash. None of 5,511
+  real commands sent through such tools was refused by mistake.
+
 ### Changed
 
 - **Cheaper search and architecture:** `explorer` runs Haiku at medium effort instead of Sonnet at high,
@@ -46,6 +52,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The code-changed check in projects that ignore `.claude/`:** OMCA records which code a check ran
+  on, so a verdict from before the latest edit cannot close a run. In a repository whose
+  `.gitignore` covers `.claude/` or `.claude/worktrees/`, it recorded nothing and accepted any old
+  verdict. Agent memory under `.claude/agent-memory/` no longer counts as a code change.
+- **Server warning:** a server that is down at launch is announced once instead of twice, the
+  warning goes away when the server connects while OMCA looks for bun, and a failure is
+  reported even when the engine refuses the first question about it.
+- **Agents after a resume or rewind:** an agent you continue keeps its earlier tool calls and cost,
+  one cut off with Claude Code ends at its last step instead of when you came back, and a
+  rewind no longer turns a finished agent's row back or leaves a stopped one's record running. An agent's page shows its newest reply when
+  its transcript cannot be read, and the page you are reading stays open while others finish.
+- **Pictures in the transcript:** a PNG over about 500 KB, which Claude Code converts to JPEG, gets
+  its name row like any other picture. A picture that scrolled away no longer makes OMCA draw empty
+  boxes for the rest of the session, one file's picture cannot land under another's name, and a
+  control character in a file name no longer removes the group's test results.
+- **Delete guard:** the guard lost track of a variable or a directory in some shell commands and let a
+  dangerous `rm -rf` through, for example `echo "step # 1" && cd / && rm -rf usr`. It now reads `#`
+  inside quotes, redirections on `cd` and `rm`, `export NAME+=`, `>|`, arrays, a line break after `&&`
+  and quoted commit message bodies the way bash does. A value it cannot know, such as one set inside a
+  function or by `printf -v`, is still allowed.
 - **Runs in a worktree:** with `/oh-my-claudeagent:start-work --worktree`, the final verification
   recorded the code in your main checkout, so a verdict stayed valid after an edit in the worktree. It
   now covers the worktree.

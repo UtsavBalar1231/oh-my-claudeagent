@@ -12,6 +12,8 @@ code they cover, such as `servers/`, `src/` and `scripts/`, rather than here; mo
   the recorded payload and output cases of the status line.
 - `fixtures/spec-env.ts` and `fixtures/fake-exec.ts`: helpers for specs that spawn a process,
   one for the environment to pass and one for a fake executable that works on Windows.
+- `fixtures/until.ts`: `until`, which waits for a condition, and `graceForNothing`, which gives
+  something that must not happen a moment to happen.
 - `fixtures/slow-git.ts`: runs part of a spec with a `git` too slow to read the working tree.
 - `fixtures/canonical-tmp.ts` and `fixtures/plain-output.ts`: the `bunfig.toml` preloads. The
   first gives every spec the long form of `TEMP` on Windows, the second drops `FORCE_COLOR`.
@@ -27,6 +29,18 @@ code they cover, such as `servers/`, `src/` and `scripts/`, rather than here; mo
   details.
 
 ## Conventions
+
+No test passes or fails by its speed, so a loaded CI runner cannot fail one:
+
+- Wait for the event with `until`, never for a fixed time or a number of polls.
+- Assert the behavior, not how long it took. Speed is measured with `just bench`.
+- A fake program that must be killed outlives every limit a test gives it, and still ends by itself.
+- Set no time limit on a test. The runner's `--timeout` only ends a hung one. `claude plugin test` has
+  no such flag and ends a test after 5 s, so mod tests take `test` from `mod/kit.ts`, which raises it.
+- Pass a clock or a limit into the code under test instead of relying on its default.
+
+The validator's `test timing` check (`just validate --check tree`) refuses sleeps, timers,
+elapsed-time assertions, hand-written deadlines and per-test limits.
 
 The state files these tests exercise are written under `.omca/state/` (and
 `.omca/evidence/` for the evidence log).

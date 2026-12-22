@@ -7,6 +7,7 @@ import { specEnv } from "../../tests/fixtures/spec-env.ts";
 import { tools } from "./catalog.ts";
 
 const SERVER = join(import.meta.dir, "..", "omca.ts");
+const PATIENT_GIT = join(import.meta.dir, "..", "..", "tests", "fixtures", "patient-git.ts");
 const REPO = join(import.meta.dir, "..", "..");
 const HOOKS_INACTIVE = {
   runtime: "hooks_inactive",
@@ -68,7 +69,7 @@ function repoWithWorktree(): { main: string; linked: string } {
 }
 
 function startServer(env: Record<string, string | undefined> = {}, project = gitProject()) {
-  const proc = Bun.spawn([process.execPath, SERVER], {
+  const proc = Bun.spawn([process.execPath, "--preload", PATIENT_GIT, SERVER], {
     cwd: project,
     env: specEnv({ CLAUDE_CONFIG_DIR: tempDir("config"), OMCA_HOOK_TRACE: undefined, AI_AGENT: undefined, AST_GREP_BIN: undefined, ...env }),
     stdin: "pipe",
@@ -143,8 +144,7 @@ test("health_check reports mod_absent when the marker predates the last prompt",
 test("health_check reports ok once the mod marks the session after its last prompt", async () => {
   const { health, prompt, mark } = startServer();
   await prompt("s-1");
-  await Bun.sleep(5);
-  mark("s-1", Date.now());
+  mark("s-1", Date.now() + 1_000);
   expect(await health()).toEqual({ runtime: "ok" });
 });
 
@@ -152,8 +152,7 @@ test("health_check reports ok when only a linked worktree holds the fresh marker
   const { main, linked } = repoWithWorktree();
   const { health, prompt, mark } = startServer({}, main);
   await prompt("s-1");
-  await Bun.sleep(5);
-  mark("s-1", Date.now(), linked);
+  mark("s-1", Date.now() + 1_000, linked);
   expect(await health()).toEqual({ runtime: "ok" });
 });
 
@@ -162,8 +161,7 @@ test("health_check prefers a fresh linked marker over a stale main one", async (
   const { health, prompt, mark } = startServer({}, main);
   mark("s-1", Date.now() - 60_000);
   await prompt("s-1");
-  await Bun.sleep(5);
-  mark("s-1", Date.now(), linked);
+  mark("s-1", Date.now() + 1_000, linked);
   expect(await health()).toEqual({ runtime: "ok" });
 });
 
@@ -171,16 +169,14 @@ test("health_check reports ok from a server rooted in the linked worktree when o
   const { main, linked } = repoWithWorktree();
   const { health, prompt, mark } = startServer({}, linked);
   await prompt("s-1");
-  await Bun.sleep(5);
-  mark("s-1", Date.now(), main);
+  mark("s-1", Date.now() + 1_000, main);
   expect(await health()).toEqual({ runtime: "ok" });
 });
 
 test("health_check ignores a fresh marker in an unrelated repository", async () => {
   const { health, prompt, mark } = startServer();
   await prompt("s-1");
-  await Bun.sleep(5);
-  mark("s-1", Date.now(), gitProject());
+  mark("s-1", Date.now() + 1_000, gitProject());
   expect(await health()).toEqual(MOD_ABSENT);
 });
 
@@ -188,9 +184,8 @@ test("health_check reports ok from a fresh main marker beside a corrupt linked o
   const { main, linked } = repoWithWorktree();
   const { health, prompt, mark } = startServer({}, main);
   await prompt("s-1");
-  await Bun.sleep(5);
   mark("s-1", "{", linked);
-  mark("s-1", Date.now());
+  mark("s-1", Date.now() + 1_000);
   expect(await health()).toEqual({ runtime: "ok" });
 });
 
@@ -206,8 +201,7 @@ test("health_check skips a corrupt linked marker when the main marker is stale",
 test("health_check judges the session of the latest hook call, not an earlier one", async () => {
   const { health, prompt, mark } = startServer();
   await prompt("s-1");
-  await Bun.sleep(5);
-  mark("s-1", Date.now());
+  mark("s-1", Date.now() + 1_000);
   await prompt("s-2");
   expect(await health()).toEqual(MOD_ABSENT);
 });

@@ -1,6 +1,7 @@
 import type { On, RenderElement } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
 import { FRAME_MS, framesOf, type MascotName, type MascotSize, type MascotState, rasterCells, svgOf } from "../../src/core/mascots.ts";
+import { test } from "./kit.ts";
 import { childrenOf, isNode, type Node, nodeByKey, pane, run, type Size, textOf, usage, world } from "./world.ts";
 
 const DOCK_120: Size = { columns: 120, rows: 40, placement: "dock" };

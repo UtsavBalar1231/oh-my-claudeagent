@@ -303,19 +303,21 @@ test.each(["no pointer here", "/srv/u/p/tool-results/abc.md", "/srv/u/p/tool-res
   },
 );
 
+// A quadratic scan of these would take hours, and a runner cannot interrupt synchronous code, so the scan
+// runs in a process of its own that can be ended.
 test.each([
-  ["slash-separated segments", "a/".repeat(100_000)],
-  ["segments before a tool-results directory without a file", `${"a/".repeat(50_000)}tool-results`],
-  ["repeated saved-to labels with no path", "saved to: ".repeat(10_000)],
+  ["slash-separated segments", '"a/".repeat(1_000_000)'],
+  ["segments before a tool-results directory without a file", '"a/".repeat(500_000) + "tool-results"'],
+  ["repeated saved-to labels with no path", '"saved to: ".repeat(1_000_000)'],
 ])("a long text of %s is scanned in linear time and holds no spill pointer", (_name, text) => {
-  const started = performance.now();
-  expect(spillPointer(text)).toBeUndefined();
-  expect(performance.now() - started).toBeLessThan(1000);
+  const script = `import { spillPointer } from ${JSON.stringify(join(import.meta.dir, "sessions.ts"))}; console.log(spillPointer(${text}));`;
+  const scan = Bun.spawnSync([process.execPath, "-e", script], { env: process.env, stdout: "pipe", stderr: "inherit", timeout: 60_000 });
+  expect({ output: scan.stdout.toString().trim(), wasEnded: scan.exitedDueToTimeout === true }).toEqual({ output: "undefined", wasEnded: false });
 });
 
 test("a spill path after a long run of slashes is still found", () => {
   const path = "/h/p/tool-results/abc.txt";
-  expect(spillPointer(`${"a/".repeat(50_000)} saved to: ${path}`)).toBe(path);
+  expect(spillPointer(`${"a/".repeat(500_000)} saved to: ${path}`)).toBe(path);
 });
 
 test("the earlier of a bare path and a saved-to path wins", () => {
