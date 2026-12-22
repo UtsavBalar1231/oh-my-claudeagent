@@ -23,12 +23,4 @@ describe("machine-read prompt values", () => {
     expect(read("skills/start-work/SKILL.md")).toContain('evidence_type="final_verification"');
   });
 
-  test("a skill's reference to an output-style section names a section that exists", () => {
-    const sections = new Set(read("output-styles/omca-default.md").split(/\r?\n/).filter((line) => line.startsWith("## ")).map((line) => line.slice(3)));
-    for (const skill of ["plan", "start-work"]) {
-      for (const reference of read(`skills/${skill}/SKILL.md`).matchAll(/The OMCA Default output style.*?under "([^"]+)"/g)) {
-        expect(sections.has(reference[1] ?? "")).toBe(true);
-      }
-    }
-  });
 });

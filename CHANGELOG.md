@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **Forced output style:** OMCA no longer replaces your `outputStyle`. To keep the OMCA style, choose
+  **OMCA Default** in `/config`. The rule about denied permissions now comes with the session guidance,
+  so it applies under every style. The `disableForceOrchestrationStyle` option is gone.
 - **README injection:** reading a file no longer adds the `README.md` of its directories to the
   conversation. Their `AGENTS.md` files still are.
 - **Advisor guidance:** Claude Code deprecates its advisor tool and turns it off from January 5,

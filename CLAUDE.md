@@ -85,7 +85,8 @@ it. These runtimes share the pure library in `src/core/`:
 
 - `agents/*.md` and `skills/*/SKILL.md` load through Claude Code. `opencode/lib.ts` projects the
   same files into OpenCode definitions, so both hosts read one roster.
-- `output-styles/omca-default.md` is the always-on output style.
+- `output-styles/omca-default.md` is an output style the user can pick in `/config`. OpenCode's primary
+  agents always get it.
 - `templates/claudemd.md` is injected by `servers/hooks/guidance.ts` on a session's first prompt
   and by `servers/hooks/session-start.ts` after compaction. Keep anything that varies per session
   out of it, so the prompt cache stays warm.

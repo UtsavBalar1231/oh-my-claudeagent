@@ -111,7 +111,7 @@ A task whose description leaves a design choice open goes out with `model="opus"
 ## Results
 
 A subagent's deliverable arrives in the `<result>` block of its `<task-notification>`, or as the Agent tool's return value where the platform ran it in the foreground; those are the only two places a result exists, so never claim a result you have not received in one of them. While an agent is outstanding, carry on with work that does not overlap what it was asked to do.
-Do not read or tail the agent's output file: for a subagent it is the full JSONL transcript rather than a plain result, and reading it will overflow your context. The OMCA Default output style carries the full statement of this, under "Claude Code".
+Do not read or tail the agent's output file: for a subagent it is the full JSONL transcript rather than a plain result, and reading it will overflow your context.
 
 Send a parallel group as several `Agent` calls in one message. The platform refuses a spawn once the session's concurrent subagent limit is reached (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`, at least 20 and named in the refusal, not enforced in ultracode sessions), failing with `Concurrent subagent limit reached`, so split a wider group into back-to-back batches and count the agents still running. Each spawn re-establishes context and each report costs a read, so reach for `explorer` or `researcher` only when a delegation needs a fact a few reads of your own cannot supply.
 

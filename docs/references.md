@@ -280,7 +280,6 @@ a project's `.claude/settings.json`.
 | `showBand` | `true` | `false` hides the band above the prompt |
 | `enableKeywordTriggers` | `false` | `true` lets plain phrases point at a skill |
 | `statuslineMode` | `on` | `off` stops the mod drawing OMCA's status line and makes `omca-setup` leave your status line alone |
-| `disableForceOrchestrationStyle` | `false` | `true` makes `omca-setup` remove `force-for-plugin` from the installed `output-styles/omca-default.md`, so your own `outputStyle` applies. Run setup again after each update |
 
 ```json
 {
@@ -326,8 +325,6 @@ OMCA keeps its state in the project's `.omca/` directory, which it gitignores ex
   of that file as `settings.json.omca-bak`, and the status line launcher;
 - through the Doctor page's `i` fix, `refreshInterval` in the same `settings.json`, with the same
   backup;
-- through `omca-setup` with `disableForceOrchestrationStyle` on, the installed copy of
-  `output-styles/omca-default.md` in the plugin cache;
 - through bun, its transpile cache under your home directory.
 
 | Path | Written by | Holds |

@@ -69,7 +69,7 @@ To update, run `claude plugin update oh-my-claudeagent@omca`, or open the plugin
 Installed tab of `/plugin` and choose Update now. Then run `/reload-plugins`, or restart Claude
 Code. The status line
 launcher runs the renderer from the most recently updated install, so the status line needs no
-second setup run. If you set `disableForceOrchestrationStyle`, run setup again after each update.
+second setup run.
 
 To remove OMCA, run `/oh-my-claudeagent:omca-setup --uninstall`, then
 `/plugin uninstall oh-my-claudeagent@omca` and `/plugin marketplace remove omca`. Each project

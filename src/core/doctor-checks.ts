@@ -37,7 +37,6 @@ export type Inputs = {
   options: { showBand: boolean };
   env: DoctorEnv;
   userSettings: string | null;
-  isStyleForced: boolean | null;
   hasOldMemory: boolean;
   hasTaskTools: boolean;
 };
@@ -256,25 +255,11 @@ function hooksCheck(settings: Inputs["settings"]): Check {
 
 const isOmcaStyle = (style: string) => style.slice(style.indexOf(":") + 1).trim() === "OMCA Default";
 
-function outputStyleCheck(settings: Inputs["settings"], isForced: boolean | null): Check {
+function outputStyleCheck(settings: Inputs["settings"]): Check {
   const configured = settings["outputStyle"];
   const active = typeof configured === "string" && configured !== "" ? configured : "default";
-  const options = pluginOptions(settings, "oh-my-claudeagent@omca");
-  if (isForced === true) return check("style", "Output style", "ok", "OMCA Default is forced by the plugin");
-  if (options?.["disableForceOrchestrationStyle"] === true) {
-    return check("style", "Output style", "ok", `disableForceOrchestrationStyle is on, so your outputStyle ${active} applies`);
-  }
   if (isOmcaStyle(active)) return check("style", "Output style", "ok", "OMCA Default is the selected output style");
-  if (isForced === null) {
-    return check("style", "Output style", "warn", `Could not read the plugin's output style file, so whether OMCA Default is forced is unknown; outputStyle is ${active}`);
-  }
-  return check(
-    "style",
-    "Output style",
-    "warn",
-    `${active} is the active output style and OMCA Default is not forced; update or reinstall the plugin to restore its force-for-plugin line, or choose OMCA Default in /config`,
-    { prompt: "/config" },
-  );
+  return check("style", "Output style", "ok", `Your outputStyle ${active} applies`);
 }
 
 const MAIN_AGENT = "oh-my-claudeagent:orchestrator";
@@ -348,7 +333,7 @@ export function doctorChecks(inputs: Inputs): Check[] {
     modsCheck(inputs.settings),
     hooksCheck(inputs.settings),
     ...installsCheck(inputs.settings),
-    outputStyleCheck(inputs.settings, inputs.isStyleForced),
+    outputStyleCheck(inputs.settings),
     mainAgentCheck(inputs.settings),
     ...questionsCheck(inputs.env, inputs.settings, inputs.questionTimeout),
     statusLineCheck(inputs.settings, inputs.userSettings),

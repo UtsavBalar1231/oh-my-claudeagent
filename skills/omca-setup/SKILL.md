@@ -121,12 +121,6 @@ The `statuslineMode` plugin option is `${user_config.statuslineMode}`; Claude Co
 
 The launcher runs the renderer of the enabled plugin install that Claude Code recorded most recently, under any marketplace, so a plugin update needs no second setup run. In a `--plugin-dir` checkout, with no installed version, the status line reads `omca: no installed plugin version found`.
 
-### Phase 6: force-style opt-out
-
-The `disableForceOrchestrationStyle` option is `${user_config.disableForceOrchestrationStyle}`, `false` unless the user set it. When it is not `true`, skip this phase.
-
-Only the installed cache copy is edited, because a `--plugin-dir` checkout is tracked source. When `${CLAUDE_PLUGIN_ROOT}` lies under `plugins/cache/` in the user settings directory, Read `${CLAUDE_PLUGIN_ROOT}/output-styles/omca-default.md`. If its frontmatter has the line `force-for-plugin: true`, remove that line with Edit and report that the user's own `outputStyle` now takes precedence. If the line is already gone, report that. If Edit refuses the path because `permissions.blockWritesOutsideWorkingDirectories` is on, report that the opt-out needs that setting off for this one edit, and end the phase. A plugin update restores the line, so this phase has to run again after each update. Outside the cache, report that the opt-out applies only to an installed copy.
-
 ### Report
 
 ```
@@ -138,7 +132,6 @@ Runtime      PASS | <runtime>: <runtime_reason>
 Glyphs       nerd | unicode written | already unicode | declined
 Main agent   configured | already configured | left as <agent> | declined | <reason>
 Status line  configured | already configured | declined | off | <reason>
-Force style  stripped | already stripped | skipped
 ```
 
 ## Uninstall mode
@@ -169,6 +162,6 @@ Moves a project's agent memories, and the agent ids in the user settings, to the
 
 ## Constraints
 
-- Write only through `scripts/setup-statusline.ts`, after the user confirms the diff it printed, through the Edit in phase 6, and through `agents_migrate` with `apply: true`, after the user confirms the listed actions.
+- Write only through `scripts/setup-statusline.ts`, after the user confirms the diff it printed, and through `agents_migrate` with `apply: true`, after the user confirms the listed actions.
 - Never edit project, local or managed settings.
 - A second run changes nothing that is already configured.
