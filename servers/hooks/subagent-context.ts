@@ -1,4 +1,4 @@
-import { omcaAgentName } from "../../src/core/agent-type.ts";
+import { isOmcaAgent, omcaAgentName } from "../../src/core/agent-type.ts";
 import { isHookDisabled } from "../../src/core/kill-switch.ts";
 import { REFUSAL_RULE } from "../../src/core/refusal.ts";
 import { activeRunLine } from "./guidance.ts";
@@ -61,7 +61,7 @@ export const handle: Handler = (payload, { root, session }) => {
     ...runLines(root, session, EDITING.has(name) || isOrchestrator),
     ...(EDITING.has(name) ? EDITING_GUIDANCE : []),
     ...(name === "orchestrator" ? [FINAL_TASK] : []),
-    ...(isOrchestrator ? ORCHESTRATING_GUIDANCE : [LEAF_WORKER, NEVER_STUB]),
+    ...(isOrchestrator ? ORCHESTRATING_GUIDANCE : [...(isOmcaAgent(type) ? [LEAF_WORKER] : []), NEVER_STUB]),
   ].join("\n");
   return { hookSpecificOutput: { hookEventName: "SubagentStart", additionalContext } };
 };

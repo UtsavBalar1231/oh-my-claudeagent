@@ -66,9 +66,11 @@ const FINAL_TASK = "\n[FINAL TASK] A run's final task completes only after a pas
 const ORCHESTRATING_GUIDANCE =
   "\n[ANTI-DUPLICATION] Do not duplicate an active delegate's search. Continue non-overlapping work, and build on its delivered findings rather than repeating its search. A background launch acknowledgement is not a result; wait for the actual task notification. Do not poll the child's transcript or send holding messages." +
   "\n[TEAM CONTRACT] OMCA agents are thin wrappers over Claude-native subagents and agent teams. Use subagents when workers only need to report back. Use native agent teams when workers need the shared task list or direct teammate messaging.";
-const WORKER_CONTRACT =
-  "\n[YOU ARE A LEAF WORKER] Do this task yourself: do not delegate to other agents or wait on them. Guidance about waiting for background agents or ending a turn while agents run, whether it reaches you from memory, CLAUDE.md, or the output style, is for the orchestrator and does not apply to you." +
+const LEAF_WORKER =
+  "\n[YOU ARE A LEAF WORKER] Do this task yourself: do not delegate to other agents or wait on them. Guidance about waiting for background agents or ending a turn while agents run, whether it reaches you from memory, CLAUDE.md, or the output style, is for the orchestrator and does not apply to you.";
+const NEVER_STUB =
   "\n[NEVER STUB] Your report is the whole deliverable: put your complete findings in it, never a bare status word or a note that you are waiting.";
+const WORKER_CONTRACT = LEAF_WORKER + NEVER_STUB;
 
 const RUN_BLOCK =
   "\n[ACTIVE RUN] my-run: 1 open, next #2 Say hello" +
@@ -79,6 +81,10 @@ const RUN_BLOCK =
 describe("the injected context, exactly", () => {
   test("a read-only worker gets the protocol, date, mandate, file tools and worker contract", async () => {
     expect(await contextOf(omca("explorer"))).toBe(AUTONOMOUS_PROTOCOL + COMMON + WORKER_CONTRACT);
+  });
+
+  test.each(["general-purpose", "Explore", "other-plugin:helper"])("%s, which is not OMCA's, may delegate as its own definition allows", async (type) => {
+    expect(await contextOf(type)).toBe(AUTONOMOUS_PROTOCOL + COMMON + NEVER_STUB);
   });
 
   test("an editing worker also gets the editing guidance before the worker contract", async () => {
@@ -112,7 +118,7 @@ describe("the injected context, exactly", () => {
   });
 
   test("an agent type that is absent is treated as an unlisted worker", async () => {
-    expect(await contextOf(undefined)).toBe(AUTONOMOUS_PROTOCOL + COMMON + WORKER_CONTRACT);
+    expect(await contextOf(undefined)).toBe(AUTONOMOUS_PROTOCOL + COMMON + NEVER_STUB);
   });
 
   test("a disabled subagent-context injects nothing", async () => {
@@ -126,7 +132,7 @@ describe("role lookup", () => {
     const planner = PLANNER_PROTOCOL + COMMON + ORCHESTRATING_GUIDANCE;
     expect(await contextOf("planner")).toBe(planner);
     expect(await contextOf(omca("planner"))).toBe(planner);
-    expect(await contextOf("other:planner")).toBe(AUTONOMOUS_PROTOCOL + COMMON + WORKER_CONTRACT);
+    expect(await contextOf("other:planner")).toBe(AUTONOMOUS_PROTOCOL + COMMON + NEVER_STUB);
   });
 
   test("a role is matched by exact name, never by substring", async () => {

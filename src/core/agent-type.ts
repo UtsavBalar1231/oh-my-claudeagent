@@ -1,5 +1,8 @@
 const PREFIX = "oh-my-claudeagent:";
 
+/** Whether a type is one of OMCA's own agents, which Claude Code always reports with the plugin's prefix. */
+export const isOmcaAgent = (type: string): boolean => type.startsWith(PREFIX);
+
 /** The agent type Claude Code gives a fork, a copy of the loop that spawned it. */
 export const FORK = "fork";
 

@@ -8,9 +8,8 @@ import { findSession } from "./session-state.ts";
 const NOW = 1_786_000_000_000;
 const HOOKS = join(import.meta.dir, "..", "..", "hooks", "hooks.json");
 const MINUTE = 60_000;
-const BREAKER_TAIL =
-  "The count covers every failure of the tool, related or not. If these are repeated attempts at one fix, stop repeating it: change the approach, or get a diagnosis from architect. Without the Agent tool, stop and report the attempts to the session that delegated to you.";
-const breaker = (attempts: string): string => `This tool has failed 3+ times, each failure within five minutes of the last. Attempts: ${attempts}. ${BREAKER_TAIL}`;
+const breaker = (error: string, count = 3): string =>
+  `The same error has come back ${count} times in a row, each within five minutes of the last: ${error}. Stop repeating the attempt: change the approach, or get a diagnosis from architect. Without the Agent tool, stop and report the attempts to the session that delegated to you.`;
 
 const NOT_FOUND_EDIT = "The old_string was not found in the file. The file may have changed. Re-read the file to get current contents before editing.";
 const GENERIC_EDIT = "Edit failed. Re-read the file to verify current contents match your old_string exactly, including whitespace and indentation.";
@@ -132,7 +131,7 @@ describe("Edit failures", () => {
     expect(await report(edit(), NOW)).toBe(`[ERROR RECOVERY] Tool: Edit | Retry: 1\n${GENERIC_EDIT}`);
     await report(edit(), NOW + 1);
     expect(await report(edit(), NOW + 2)).toBe(
-      `[ERROR RECOVERY] Tool: Edit | Retry: 3\n${GENERIC_EDIT} ${breaker("1) Unknown error 2) Unknown error 3) Unknown error")}`,
+      `[ERROR RECOVERY] Tool: Edit | Retry: 3\n${GENERIC_EDIT} ${breaker("Unknown error")}`,
     );
   });
 
@@ -140,7 +139,7 @@ describe("Edit failures", () => {
     const { report } = session();
     for (let i = 0; i < 3; i++) await report(edit(), NOW + i);
     expect(await report(edit(), NOW + 3)).toBe(
-      `[ERROR RECOVERY] Tool: Edit | Retry: 4\n${GENERIC_EDIT} ${breaker("1) Unknown error 2) Unknown error 3) Unknown error")}`,
+      `[ERROR RECOVERY] Tool: Edit | Retry: 4\n${GENERIC_EDIT} ${breaker("Unknown error", 4)}`,
     );
   });
 
@@ -215,27 +214,22 @@ describe("Agent failures", () => {
     expect(await report(agent("Agent failed: attempt"), NOW + 1 + 6 * MINUTE)).toContain("Retry: 1");
   });
 
-  test("the third failure adds the breaker with a timeline of the three attempts", async () => {
-    const { report } = session();
-    await report(agent("Agent failed: first issue"), NOW);
-    await report(agent("Agent failed: second issue"), NOW + 1);
-    expect(await report(agent("Agent failed: third issue"), NOW + 2)).toBe(
-      `${delegateRetry(3, "oh-my-claudeagent:executor", "Agent failed: third issue")} ${breaker("1) Agent failed: first issue 2) Agent failed: second issue 3) Agent failed: third issue")}`,
-    );
-  });
-
-  test("the breaker lists only the three newest attempts after a fourth failure", async () => {
-    const { report } = session();
-    let last: string | undefined;
-    for (const issue of [1, 2, 3, 4]) last = await report(agent(`Agent failed: issue ${issue}`), NOW + issue);
-    expect(last).toEndWith(breaker("1) Agent failed: issue 2 2) Agent failed: issue 3 3) Agent failed: issue 4"));
+  test("the third time one delegation error comes back adds the breaker, and three different ones do not", async () => {
+    const same = session();
+    const mixed = session();
+    let last: (string | undefined)[] = [];
+    for (const [i, issue] of ["first", "second", "third"].entries()) last = [await same.report(agent("Agent failed: no output"), NOW + i), await mixed.report(agent(`Agent failed: ${issue} issue`), NOW + i)];
+    expect(last).toEqual([
+      `${delegateRetry(3, "oh-my-claudeagent:executor", "Agent failed: no output")} ${breaker("Agent failed: no output")}`,
+      delegateRetry(1, "oh-my-claudeagent:executor", "Agent failed: third issue"),
+    ]);
   });
 
   test("the breaker closes a transient delegation failure too", async () => {
     const { report } = session();
     let last: string | undefined;
     for (let i = 0; i < 3; i++) last = await report(agent("rate_limit: 429"), NOW + i);
-    expect(last).toBe(`[ERROR RECOVERY] Type: transient | Tool: Agent | Retry: 3\n${RETRYABLE_AGENT} ${breaker("1) rate_limit: 429 2) rate_limit: 429 3) rate_limit: 429")}`);
+    expect(last).toBe(`[ERROR RECOVERY] Type: transient | Tool: Agent | Retry: 3\n${RETRYABLE_AGENT} ${breaker("rate_limit: 429")}`);
   });
 });
 
@@ -254,12 +248,14 @@ describe("Bash failures", () => {
     expect(counts(sessionId)?.get("Bash:bash_error")?.count).toBe(1);
   });
 
-  test("three test failures in a row surface the breaker on its own", async () => {
-    const { report } = session();
-    await report(bash("FAIL: one"), NOW);
-    await report(bash("FAIL: two"), NOW + 1);
-    expect(await report(bash("FAIL: three"), NOW + 2)).toBe(`[BASH ERROR RECOVERY] ${breaker("1) FAIL: one 2) FAIL: two 3) FAIL: three")}`);
+  test("one test failure coming back a third time surfaces the breaker on its own, and unrelated failures never do", async () => {
+    const same = session();
+    const mixed = session();
+    let last: (string | undefined)[] = [];
+    for (const [i, name] of ["one", "two", "three"].entries()) last = [await same.report(bash("FAIL: totals"), NOW + i), await mixed.report(bash(`FAIL: ${name}`), NOW + i)];
+    expect(last).toEqual([`[BASH ERROR RECOVERY] ${breaker("FAIL: totals")}`, undefined]);
   });
+
 
   test("an unclassified error adds no advice and is not counted", async () => {
     const { report, sessionId } = session();
@@ -291,7 +287,7 @@ describe("Bash failures", () => {
     await report(bash("foobar: command not found"), NOW);
     await report(bash("foobar: command not found"), NOW + 1);
     expect(await report(bash("foobar: command not found"), NOW + 2)).toBe(
-      `${COMMAND_NOT_FOUND} ${breaker("1) foobar: command not found 2) foobar: command not found 3) foobar: command not found")}`,
+      `${COMMAND_NOT_FOUND} ${breaker("foobar: command not found")}`,
     );
   });
 });
@@ -337,9 +333,9 @@ describe("PowerShell failures", () => {
   test("it counts under its own key and the third failure carries the breaker", async () => {
     const { report, sessionId } = session();
     await report(powershell("a : The term 'a' is not recognized as the name of a cmdlet"), NOW);
-    await report(powershell("b : The term 'b' is not recognized as the name of a cmdlet"), NOW + 1);
-    expect(await report(powershell("c : The term 'c' is not recognized as the name of a cmdlet"), NOW + 2)).toBe(
-      `${NOT_A_CMDLET} ${breaker("1) a : The term 'a' is not recognized as the name of a cmdlet 2) b : The term 'b' is not recognized as the name of a cmdlet 3) c : The term 'c' is not recognized as the name of a cmdlet")}`,
+    await report(powershell("a : The term 'a' is not recognized as the name of a cmdlet"), NOW + 1);
+    expect(await report(powershell("a : The term 'a' is not recognized as the name of a cmdlet"), NOW + 2)).toBe(
+      `${NOT_A_CMDLET} ${breaker("a : The term 'a' is not recognized as the name of a cmdlet")}`,
     );
     expect([...(counts(sessionId) ?? [])].map(([key, { count }]) => [key, count])).toEqual([["PowerShell:powershell_error", 3]]);
   });
@@ -382,9 +378,9 @@ describe("Read failures", () => {
   test("the third classified failure carries the breaker", async () => {
     const { report } = session();
     await report(read("ENOENT: a"), NOW);
-    await report(read("ENOENT: b"), NOW + 1);
-    expect(await report(read("ENOENT: c"), NOW + 2)).toBe(
-      `[READ ERROR RECOVERY] File not found. Search for the name with find or rg --files, or check whether the path changed. ${breaker("1) ENOENT: a 2) ENOENT: b 3) ENOENT: c")}`,
+    await report(read("ENOENT: a"), NOW + 1);
+    expect(await report(read("ENOENT: a"), NOW + 2)).toBe(
+      `[READ ERROR RECOVERY] File not found. Search for the name with find or rg --files, or check whether the path changed. ${breaker("ENOENT: a")}`,
     );
   });
 });
@@ -456,10 +452,16 @@ describe("failures of any other tool", () => {
 
   test("the breaker counts each tool separately", async () => {
     const { report } = session();
-    await report(tool("mcp__a__t", "timeout"), NOW);
-    await report(tool("mcp__a__t", "timeout"), NOW + 1);
-    expect(await report(tool("mcp__b__t", "timeout"), NOW + 2)).toBe("[MCP ERROR RECOVERY] MCP tool timed out. The codebase may be too large for this operation. Try narrowing the search scope.");
-    expect(await report(tool("mcp__a__t", "timeout"), NOW + 3)).toContain("Attempts: 1) timeout 2) timeout 3) timeout.");
+    await report(tool("mcp__omca__ast_search", "timeout"), NOW);
+    await report(tool("mcp__omca__ast_search", "timeout"), NOW + 1);
+    expect(await report(tool("mcp__omca__ast_replace", "timeout"), NOW + 2)).toBe("[MCP ERROR RECOVERY] MCP tool timed out. The codebase may be too large for this operation. Try narrowing the search scope.");
+    expect(await report(tool("mcp__omca__ast_search", "timeout"), NOW + 3)).toEndWith(breaker("timeout"));
+  });
+
+  test("another server's failure gets no advice about OMCA's server", async () => {
+    for (const error of ["MCP server 'github' not connected", "timeout: MCP server did not respond", "mcp tool error"]) {
+      expect(await session().report(tool("mcp__plugin_github_github__list_issues", error))).toBeUndefined();
+    }
   });
 });
 

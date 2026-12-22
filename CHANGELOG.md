@@ -32,6 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fails again with the same error. `/omca doctor` no longer has an Advisor row. To keep the advisor
   itself, see Claude Code's [advisor page](https://code.claude.com/docs/en/advisor).
 
+### Fixed
+
+- **Advice only where it applies:** other plugins' agents and Claude Code's own are no longer told not to
+  delegate. The repeated-failure note appears only when one error comes back three times in a row, not
+  after three unrelated failures. Advice about OMCA's MCP server no longer follows other servers' errors.
+
 ## [4.10.2] - 2026-12-21
 
 ### Added
