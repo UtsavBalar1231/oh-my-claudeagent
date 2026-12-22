@@ -44,7 +44,7 @@ describe.skipIf(!opencodeBin || !tmux || process.platform === "win32")("native O
     await installPackage(plugin.spec, isolatedEnv(root, ws), ws)
     const server = await startServer(root, ws)
     fixture = { root, ws, server, sessionID: "", socket: `omca-tui-${crypto.randomUUID()}`, stopProvider: provider.stop, stopPackage: plugin.stop }
-    await until("OMCA primary registered", 20_000, async () => (await server.api<Listing<Agent>>("GET", "/api/agent", ws)).body?.data?.some((agent) => agent.id === "omca"), () => server.log().split("\n").filter((line) => /failed|WARN|ERROR/.test(line)).slice(-3).join("\n"))
+    await until("OMCA primary registered", async () => (await server.api<Listing<Agent>>("GET", "/api/agent", ws)).body?.data?.some((agent) => agent.id === "omca"), () => server.log().split("\n").filter((line) => /failed|WARN|ERROR/.test(line)).slice(-3).join("\n"))
     const created = await server.api<{ data?: { id: string } }>("POST", "/api/session", ws, { title: "OMCA terminal inspection", agent: "omca", location: { directory: ws } })
     if (!created.body?.data?.id) throw new Error(created.text)
     fixture.sessionID = created.body.data.id
@@ -56,7 +56,7 @@ describe.skipIf(!opencodeBin || !tmux || process.platform === "win32")("native O
     const configDir = join(root, "config", "opencode")
     mkdirSync(configDir, { recursive: true })
     writeFileSync(join(configDir, "cli.json"), JSON.stringify({ theme: { name: "lucent-orng", mode: "dark" }, animations: false, tabs: { mode: "off" } }))
-  }, 120_000)
+  })
 
   afterAll(async () => {
     if (!fixture) return
@@ -65,7 +65,7 @@ describe.skipIf(!opencodeBin || !tmux || process.platform === "win32")("native O
     await fixture.stopProvider()
     await fixture.stopPackage()
     await removeDir(fixture.root)
-  }, 120_000)
+  })
 
   test("loads the packaged TUI, opens its panel and keeps narrow/wide layouts usable", async () => {
     if (!fixture || !opencodeBin) throw new Error("Fixture missing")
@@ -73,7 +73,7 @@ describe.skipIf(!opencodeBin || !tmux || process.platform === "win32")("native O
     terminal("new-session", "-d", "-s", "omca", "-x", "80", "-y", "32", command)
     const capture = () => terminal("capture-pane", "-p", "-t", "omca")
     const send = (...keys: string[]) => terminal("send-keys", "-t", "omca", ...keys)
-    await until("native session transcript displayed", 30_000, async () => capture().includes("OMCA-TUI-FIXTURE"), capture)
+    await until("native session transcript displayed", async () => capture().includes("OMCA-TUI-FIXTURE"), capture)
     const diagnostics = () => {
       const log = join(fixture!.root, "data", "opencode", "log", "opencode.log")
       const failures = existsSync(log) ? readFileSync(log, "utf8").split("\n").filter((line) => /WARN|ERROR|failed.*plugin/i.test(line)).slice(-5) : []
@@ -82,10 +82,10 @@ describe.skipIf(!opencodeBin || !tmux || process.platform === "win32")("native O
     }
     const openPanel = async () => {
       send("-l", "/omca")
-      await until("slash completion listed", 10_000, async () => capture().includes("Open OMCA overview"), capture)
+      await until("slash completion listed", async () => capture().includes("Open OMCA overview"), capture)
       // One Enter picks the completion and the next submits it, and a key can land while the popup redraws.
       let lastEnter = 0
-      await until("OMCA panel displayed", 20_000, async () => {
+      await until("OMCA panel displayed", async () => {
         if (capture().includes("1 Tasks  2 Agents")) return true
         if (Date.now() - lastEnter >= 1_000) {
           send("Enter")
@@ -100,7 +100,7 @@ describe.skipIf(!opencodeBin || !tmux || process.platform === "win32")("native O
       console.error(diagnostics())
       throw error
     }
-    await until("Tasks tab", 5_000, async () => capture().includes("0/3 done · 1 blocked"), capture)
+    await until("Tasks tab", async () => capture().includes("0/3 done · 1 blocked"), capture)
     const tasks = capture()
     for (const text of ["OMCA · work", "│ Next #1 First task", "Ready 2", "○ #1 First task", "○ #2 Second task", "Blocked 1", "⊗ #3 Stuck task", "no access", "escape close", "enter open", "↑↓ move", "1-5 tabs"]) expect(tasks).toContain(text)
     expect(tasks).not.toContain("Native server-authored verification")
@@ -108,41 +108,41 @@ describe.skipIf(!opencodeBin || !tmux || process.platform === "win32")("native O
     expect(tasks).not.toContain("Overview")
     for (const [width, hint] of [[120, "↑↓ move  r refresh\n"], [200, "r refresh  f fullscreen  escape close  1-5 tabs"]] as const) {
       terminal("resize-window", "-t", "omca", "-x", String(width), "-y", "32")
-      await until(`OMCA panel docked at ${width} columns`, 5_000, async () => capture().includes(hint), capture)
+      await until(`OMCA panel docked at ${width} columns`, async () => capture().includes(hint), capture)
       expect(capture()).toContain("ctrl+x ← focus prompt")
       expect(capture()).toContain("0/3 done · 1 blocked")
     }
     send("Enter")
-    await until("task detail dialog", 5_000, async () => capture().includes("Task #1"), capture)
+    await until("task detail dialog", async () => capture().includes("Task #1"), capture)
     expect(capture()).toContain("Status: pending")
     send("Escape")
-    await until("dialog closed, panel kept", 5_000, async () => !capture().includes("Task #1") && capture().includes("0/3 done"), capture)
+    await until("dialog closed, panel kept", async () => !capture().includes("Task #1") && capture().includes("0/3 done"), capture)
     send("j")
     send("Enter")
-    await until("the cursor moved to the next task", 5_000, async () => capture().includes("Task #2"), capture)
+    await until("the cursor moved to the next task", async () => capture().includes("Task #2"), capture)
     send("Escape")
-    await until("second dialog closed", 5_000, async () => !capture().includes("Task #2"), capture)
+    await until("second dialog closed", async () => !capture().includes("Task #2"), capture)
     send("2")
-    await until("Agents tab", 5_000, async () => capture().includes("Sessions · 0 working"), capture)
+    await until("Agents tab", async () => capture().includes("Sessions · 0 working"), capture)
     expect(capture()).toContain("OMCA: OMCA terminal inspection")
     expect(capture()).toContain("Idle")
     send("3")
-    await until("Evidence tab", 5_000, async () => capture().includes("Recorded checks · no final verification"), capture)
+    await until("Evidence tab", async () => capture().includes("Recorded checks · no final verification"), capture)
     send("5")
-    await until("Doctor tab", 5_000, async () => capture().includes("Server health · no runtime errors"), capture)
+    await until("Doctor tab", async () => capture().includes("Server health · no runtime errors"), capture)
     expect(capture()).toContain("Platform limits")
     terminal("resize-window", "-t", "omca", "-x", "80", "-y", "32")
     send("Escape")
-    await until("panel closed", 5_000, async () => !capture().includes("Server health"), capture)
+    await until("panel closed", async () => !capture().includes("Server health"), capture)
     // The run was written to the list, not taken on by this session, so its footer counts nothing until the session's own task call.
     expect(capture()).not.toContain("OMCA 0/3")
     const paused = await fixture.server.api("POST", `/api/session/${fixture.sessionID}/prompt`, fixture.ws, { text: "OMCA-SCENARIO:task-first-done\nPause here." })
     expect(paused.status, paused.text).toBeLessThan(400)
-    await until("footer reflects the changed list and the held continuation with the panel closed", 20_000, async () => capture().includes("OMCA 1/3 ⊗ 1 paused"), capture)
+    await until("footer reflects the changed list and the held continuation with the panel closed", async () => capture().includes("OMCA 1/3 ⊗ 1 paused"), capture)
     await openPanel()
     expect(capture()).not.toContain("Server health")
-    await until("/omca without an argument reopens on Tasks with the paused continuation line", 5_000, async () => capture().includes("Paused: your last message asked to pause. Send a message to resume."), capture)
+    await until("/omca without an argument reopens on Tasks with the paused continuation line", async () => capture().includes("Paused: your last message asked to pause. Send a message to resume."), capture)
     expect(capture()).toContain("1/3 done · 1 blocked")
     expect(fixture.server.log()).not.toContain("failed to load plugin")
-  }, 120_000)
+  })
 })

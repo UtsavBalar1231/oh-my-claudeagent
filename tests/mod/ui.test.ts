@@ -1,10 +1,11 @@
 import type { ElementConstructor, ElementTable, On, RenderElement, RenderSurface } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
 import { framesOf, rasterCells, svgOf } from "../../src/core/mascots.ts";
 import { type GlyphTier, glyphs } from "../../src/core/ui-kit.ts";
 import { chip, type Paint } from "../../src/core/visual.ts";
 import { Card, CodeBlock, Field, type Kit, kitOf, Row, ROW_GAP, Rule, rowsAtLeast, Run, ScopedCard } from "../../hooks/ui.ts";
 import { codeUnits, commitLayout, committedLayout, newLayout, scrollAt, ScrollRegion, scrollKeyed, type Unit } from "../../hooks/regions.ts";
+import { test } from "./kit.ts";
 import { childrenOf, isNode, PLUGIN } from "./world.ts";
 
 type ColorOf<C, Prop extends string> = C extends (props: infer P) => unknown ? (P extends { [K in Prop]?: infer V } ? V : never) : never;

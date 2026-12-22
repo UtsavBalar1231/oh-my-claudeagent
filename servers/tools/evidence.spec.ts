@@ -3,11 +3,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendEvidence, COMMAND_MAX_CHARS, type EvidenceEntry, KEEP_ENTRIES, rotateLedger, SNIPPET_MAX_CHARS, tools, VERIFIED_BY_MAX_CHARS } from "./evidence.ts";
+import { gitLimit } from "../tree-stamp.ts";
+
+// A loaded machine can exceed the 3 s the product gives git before it goes without a stamp.
+gitLimit.ms = 60_000;
 
 const SERVER = join(import.meta.dir, "..", "omca.ts");
-// Eight processes append 160 entries one at a time under the ledger lock, about 30 ms an entry on a Windows
-// runner, which outlasts the 5 s default and leaves the workers writing into a directory being removed.
-const CONCURRENT_TIMEOUT_MS = 60_000;
 const MODULE = join(import.meta.dir, "evidence.ts");
 const ISO_SECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
@@ -410,6 +411,8 @@ describe("evidence_log", () => {
     const perProcess = 20;
     const script = [
       `const { tools } = await import(${JSON.stringify(MODULE)});`,
+      `const { limits } = await import(${JSON.stringify(join(import.meta.dir, "..", "io.ts"))});`,
+      `limits.lockMs = 120_000;`,
       `const log = tools.find((t) => t.name === "evidence_log");`,
       `for (let i = 0; i < ${perProcess}; i++) {`,
       `  await log.call({ evidence_type: "test", command: process.env.WORKER + "-" + i, exit_code: 0, output_snippet: "ok", working_directory: process.env.ROOT });`,
@@ -422,7 +425,7 @@ describe("evidence_log", () => {
     const expected = workers.flatMap((_, w) => Array.from({ length: perProcess }, (_, i) => `w${w}-${i}`));
     expect(entries(root).map((e: { command: string }) => e.command).sort()).toEqual(expected.sort());
     expect(readdirSync(join(root, ".omca", "evidence"))).toEqual(["verification-evidence.json"]);
-  }, CONCURRENT_TIMEOUT_MS);
+  });
 });
 
 describe("evidence_read", () => {

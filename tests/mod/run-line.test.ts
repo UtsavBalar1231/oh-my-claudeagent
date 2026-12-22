@@ -1,6 +1,7 @@
 import type { On } from "claude-code";
-import { type Engine, expect, type Plugin, test } from "claude-code/testing";
+import { type Engine, expect, type Plugin } from "claude-code/testing";
 import { displayWidth } from "../../src/core/ui-kit.ts";
+import { test } from "./kit.ts";
 import { PLUGIN, POSIX, spreadRows, textOf, world, write, type World } from "./world.ts";
 
 const LIST = `${POSIX.home}/.claude/tasks/run-list`;

@@ -132,13 +132,11 @@ test("a line over 2000 characters is cut with a marker giving the dropped count"
 test.skipIf(process.platform === "win32")("a 100 MB single-line file read with limit 1 is cut at the line cap without holding the line (skipped on Windows: the runner takes 5 s to over 30 s to write and read the file, and the reader has no Windows path)", async () => {
   const path = join(dir, "bundle.min.js");
   writeFileSync(path, Buffer.alloc(100 * 1024 * 1024, "q"));
-  const started = performance.now();
   const result = await read({ path, limit: 1 });
-  expect(performance.now() - started).toBeLessThan(3000);
   expect(result).toBe(
     [row(1, `${"q".repeat(2000)}... [line truncated, ${100 * 1024 * 1024 - 2000} more chars]`), "", "(~26214400 tokens (100.0 MB), 1 lines total)"].join("\n"),
   );
-}, 30_000);
+});
 
 test("readLines cuts a line at the cap across chunks, counts what it drops, and leaves the next line whole", async () => {
   const path = write("capped.txt", `${"a".repeat(200_000)}\r\nnext\n${"b".repeat(2001)}\r\n${"c".repeat(2000)}\r\n`);

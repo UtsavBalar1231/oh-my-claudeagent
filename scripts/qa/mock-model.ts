@@ -180,6 +180,8 @@ function effortField(body: Record<string, unknown>): { effort?: string | number 
 }
 
 export type ServerOptions = {
+  /** Holds a delayed reply back; a test passes its own to end the wait itself. */
+  wait?: (ms: number) => Promise<void>;
   port: number;
   accessLogPath?: string;
   bodyLogPath?: string;
@@ -191,6 +193,7 @@ export function startServer({
   accessLogPath,
   bodyLogPath,
   script = { main: [], subagent: [] },
+  wait = (ms) => new Promise((resolve) => void setTimeout(resolve, ms).unref()),
 }: ServerOptions): Bun.Server<undefined> {
   const queues = new Map<string, Turn[]>([
     ["main", script.main],
@@ -259,7 +262,7 @@ export function startServer({
 
       if (bodyLogPath) appendFileSync(bodyLogPath, `${JSON.stringify({ queue: isSide ? "side" : queue, turn, body: rawBody })}\n`);
       // An unreferenced timer, so a reply still held back when the capture ends keeps no process alive.
-      if (delayMs !== undefined) await new Promise((resolve) => setTimeout(resolve, delayMs).unref());
+      if (delayMs !== undefined) await wait(delayMs);
 
       if (streaming) {
         return new Response(sseBody(content, tokensOf(rawBody)), {

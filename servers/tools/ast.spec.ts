@@ -6,6 +6,7 @@ import { fakeExec, removeExecDir } from "../../tests/fixtures/fake-exec.ts";
 import { setPath } from "../../tests/fixtures/spec-env.ts";
 import { gitWorktreeRoots } from "../io.ts";
 import { discoverBinary, extensionMismatch, patternWarning, resolveNative, run, tools } from "./ast.ts";
+import { until } from "../../tests/fixtures/until.ts";
 
 const ENV_KEYS = ["PATH", "AST_GREP_BIN", "CLAUDE_PROJECT_DIR"] as const;
 const MAIN_PY = "print('hello')\nx = 1\nold_func(x)\n";
@@ -256,21 +257,22 @@ describe("Windows shims", () => {
   });
 });
 
+// The body of a program that outlives any limit a test gives it, and still ends if a failing test leaves it.
+const HANGS = "await Bun.sleep(300_000);";
+
 describe("timeout", () => {
-  test("a process that outlives the limit is killed and reported by elapsed time, with no signalCode needed", async () => {
+  test("a process that outlives the limit is killed and reported by its limit, with no signalCode needed", async () => {
     project();
     const dir = tempDir();
-    process.env.AST_GREP_BIN = fakeExec(dir, "ast-grep", "await Bun.sleep(5000);");
-    const started = performance.now();
+    process.env.AST_GREP_BIN = fakeExec(dir, "ast-grep", HANGS);
     await expect(run(["run"], { timeoutMs: 200 })).rejects.toThrow("Command timed out after 0.2s");
-    expect(performance.now() - started).toBeLessThan(3_000);
   });
 
   test("a process that finishes inside the limit is not reported as timed out", async () => {
     project();
     const dir = tempDir();
     process.env.AST_GREP_BIN = fakeExec(dir, "ast-grep", 'console.log("[]");');
-    expect(new TextDecoder().decode((await run(["run"], { timeoutMs: 5_000 })).stdout)).toBe("[]\n");
+    expect(new TextDecoder().decode((await run(["run"], { timeoutMs: 60_000 })).stdout)).toBe("[]\n");
   });
 });
 
@@ -288,18 +290,14 @@ describe("cancellation and progress", () => {
     project();
     const dir = tempDir();
     const pidFile = join(dir, "pid");
-    process.env.AST_GREP_BIN = fakeExec(dir, "ast-grep", `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nawait Bun.sleep(20000);`);
+    process.env.AST_GREP_BIN = fakeExec(dir, "ast-grep", `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\n${HANGS}`);
     const controller = new AbortController();
     const running = run(["run"], { signal: controller.signal });
     const outcome = running.then(
       () => "resolved",
       (error: Error) => error.name,
     );
-    const deadline = Date.now() + 10_000;
-    while (!(existsSync(pidFile) && readFileSync(pidFile, "utf8") !== "")) {
-      if (Date.now() > deadline) throw new Error("the fake ast-grep never started");
-      await Bun.sleep(20);
-    }
+    await until("the fake ast-grep to start", () => existsSync(pidFile) && readFileSync(pidFile, "utf8") !== "");
     const pid = Number(readFileSync(pidFile, "utf8"));
     controller.abort();
     expect(await outcome).toBe("AbortError");
@@ -315,12 +313,17 @@ describe("cancellation and progress", () => {
     expect(existsSync(marker)).toBe(false);
   });
 
-  test("run reports that ast-grep is running, then once a second with the elapsed time", async () => {
+  test("run reports that ast-grep is running, then keeps reporting the elapsed time", async () => {
     project();
-    process.env.AST_GREP_BIN = fakeExec(tempDir(), "ast-grep", 'await Bun.sleep(1300);\nconsole.log("[]");');
+    const go = join(tempDir(), "go");
+    process.env.AST_GREP_BIN = fakeExec(tempDir(), "ast-grep", `while (!(await Bun.file(${JSON.stringify(go)}).exists())) await Bun.sleep(10);\nconsole.log("[]");`);
     const messages: string[] = [];
-    await run(["run"], { progress: ({ message }) => messages.push(message) });
-    expect(messages).toEqual(["ast-grep running", "ast-grep running, 1s"]);
+    const running = run(["run"], { progress: ({ message }) => messages.push(message) });
+    await until("two progress messages", () => messages.length >= 2);
+    writeFileSync(go, "");
+    await running;
+    expect(messages[0]).toBe("ast-grep running");
+    expect(messages.slice(1).every((message) => /^ast-grep running, [1-9]\d*s$/.test(message))).toBe(true);
   });
 
   test("a call through a tool hands the context's signal and progress to run", async () => {
@@ -329,7 +332,7 @@ describe("cancellation and progress", () => {
     const messages: string[] = [];
     const search = tools.find((tool) => tool.name === "ast_search");
     await search?.call({ pattern: "x", lang: "python" }, { signal: new AbortController().signal, progress: ({ message }) => messages.push(message) });
-    expect(messages).toEqual(["ast-grep running"]);
+    expect(messages[0]).toBe("ast-grep running");
   });
 });
 

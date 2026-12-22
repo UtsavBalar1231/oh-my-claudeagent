@@ -1,6 +1,7 @@
 import type { On } from "claude-code";
-import { type Engine, expect, type Plugin, test } from "claude-code/testing";
+import { type Engine, expect, type Plugin } from "claude-code/testing";
 import { displayWidth, usableColumns } from "../../src/core/ui-kit.ts";
+import { test } from "./kit.ts";
 import {
   bodyColumns,
   cellsAcross,
@@ -472,7 +473,7 @@ test("drawing the pane reads, stats and lists nothing, whatever the tab, size or
 });
 
 // It walks every tab, page and agent page at each size on two surfaces: 4.2 s on a CI runner, near the default 5 s.
-test("every row stays inside the body less the close-mark gutter at 80, 120 and 200 columns, docked and inline", { timeoutMs: 20_000 }, async ($, on) => {
+test("every row stays inside the body less the close-mark gutter at 80, 120 and 200 columns, docked and inline", async ($, on) => {
   const w = world(on, FILES);
   agentEngine(on);
   await $.command.run(run(""));

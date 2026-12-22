@@ -1,6 +1,7 @@
 import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
+import { until } from "../../tests/fixtures/until.ts"
 
 export const repo = dirname(dirname(import.meta.dir))
 export const opencodeBin = Bun.which("opencode")
@@ -129,7 +130,7 @@ export async function startStubProvider(root: string): Promise<{ port: string; r
     closeSync(fd)
   }
   try {
-    const port = await until("stub started", 5_000, async () => readFileSync(output, "utf8").match(/^listening (\d+)/m)?.[1], () => readFileSync(output, "utf8"))
+    const port = await until("stub started", async () => readFileSync(output, "utf8").match(/^listening (\d+)/m)?.[1], () => readFileSync(output, "utf8"))
     return { port, requests, stop }
   } catch (error) {
     await stop()
@@ -153,15 +154,7 @@ export function freePort(): number {
   return port
 }
 
-export async function until<T>(name: string, timeoutMs: number, probe: () => Promise<T | undefined | false>, last: () => string): Promise<T> {
-  const deadline = Date.now() + timeoutMs
-  for (;;) {
-    const value = await probe()
-    if (value) return value
-    if (Date.now() >= deadline) throw new Error(`${name}: timed out after ${timeoutMs / 1000}s, last response: ${last().slice(0, 400)}`)
-    await Bun.sleep(250)
-  }
-}
+export { until }
 
 export function countLines(text: string, needle: string): number {
   return text.split("\n").filter((line) => line.includes(needle)).length

@@ -1,5 +1,6 @@
 import type { On, PromptDecoration } from "claude-code";
-import { type Engine, type EngineCall, expect, test } from "claude-code/testing";
+import { type Engine, type EngineCall, expect } from "claude-code/testing";
+import { test } from "./kit.ts";
 import { ROOT, world } from "./world.ts";
 
 const edit = async ($: Engine, text: string): Promise<{ text: string; decorations?: PromptDecoration[] }> => {

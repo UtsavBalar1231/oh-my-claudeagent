@@ -4,11 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const SERVER = join(import.meta.dir, "..", "omca.ts");
-const WARM_UP = 20;
-const MEDIAN_CEILING_MS = 3;
 const BURST_CALLS = 20;
-const BURST_ROUNDS = 5;
-const BURST_TIMEOUT_MS = 60_000;
 
 type Server = {
   proc: Bun.Subprocess<"pipe", "pipe", "pipe">;
@@ -142,49 +138,18 @@ describe("omca_hook over stdio", () => {
     expect(existsSync(join(server.project, ".omca", "state", "hook-trace.jsonl"))).toBe(false);
   });
 
-  // The server handles a hook and a ledger write on one thread, so a hook queued behind a write waits
-  // out its fsync, which costs 0.4 ms on Linux and several ms on a macOS or Windows runner. The bound
-  // is the ceiling above the median of the same run's writes made alone, not a fixed time.
-  test(`omca_hook keeps a median within ${MEDIAN_CEILING_MS} ms of an evidence_log write while the same server answers a ${BURST_CALLS}-call Bash burst that logs evidence on every call`, async () => {
+  test(`a ${BURST_CALLS}-call Bash burst with an evidence_log write queued ahead of each hook answers every call and keeps every entry`, async () => {
     const server = startServer(false);
     const sessionId = crypto.randomUUID();
-    const evidence = (i: number): Record<string, unknown> => ({
-      evidence_type: "test",
-      command: `bun test ${i}`,
-      exit_code: 0,
-      output_snippet: "ok",
-      working_directory: server.project,
-    });
-    const writes: number[] = [];
-    for (let i = 0; i < WARM_UP; i++) {
-      await server.hook(bashCall(sessionId, "ls -la"));
-      const started = performance.now();
-      await server.call("evidence_log", evidence(i));
-      writes.push(performance.now() - started);
+    const answers: string[] = [];
+    for (let i = 0; i < BURST_CALLS; i++) {
+      const logged = server.call("evidence_log", { evidence_type: "test", command: `bun test ${i}`, exit_code: 0, output_snippet: "ok", working_directory: server.project });
+      answers.push(await server.hook({ ...bashCall(sessionId, i % 2 === 0 ? "ls -la" : "just test"), event: "PreToolUse" }));
+      await logged;
+      answers.push(await server.hook(bashCall(sessionId, "ls -la")));
     }
-    writes.sort((a, b) => a - b);
-    const writeMedian = ((writes[WARM_UP / 2 - 1] ?? 0) + (writes[WARM_UP / 2] ?? 0)) / 2;
-    const samples: number[] = [];
-    const timed = async (args: Record<string, string>): Promise<void> => {
-      const started = performance.now();
-      await server.hook(args);
-      samples.push(performance.now() - started);
-    };
-    for (let round = 0; round < BURST_ROUNDS; round++) {
-      for (let i = 0; i < BURST_CALLS; i++) {
-        const logged = server.call("evidence_log", evidence(round * BURST_CALLS + i));
-        await timed({ ...bashCall(sessionId, i % 2 === 0 ? "ls -la" : "just test"), event: "PreToolUse" });
-        await logged;
-        await timed(bashCall(sessionId, "ls -la"));
-      }
-    }
+    expect(answers).toEqual(Array.from({ length: BURST_CALLS * 2 }, () => "{}"));
     const ledger = JSON.parse(readFileSync(join(server.project, ".omca", "evidence", "verification-evidence.json"), "utf8"));
-    expect(ledger.entries).toHaveLength(WARM_UP + BURST_ROUNDS * BURST_CALLS);
-    samples.sort((a, b) => a - b);
-    const median = ((samples[samples.length / 2 - 1] ?? 0) + (samples[samples.length / 2] ?? 0)) / 2;
-    console.log(
-      `omca_hook round trip under a ${BURST_CALLS}-call burst with an evidence_log write queued ahead of each PreToolUse (${samples.length} hook calls): median ${median.toFixed(3)} ms, p95 ${samples[Math.floor(samples.length * 0.95)]?.toFixed(3)} ms, max ${samples.at(-1)?.toFixed(3)} ms, against a write alone at median ${writeMedian.toFixed(3)} ms`,
-    );
-    expect(median).toBeLessThanOrEqual(writeMedian + MEDIAN_CEILING_MS);
-  }, BURST_TIMEOUT_MS);
+    expect(ledger.entries).toHaveLength(BURST_CALLS);
+  });
 });

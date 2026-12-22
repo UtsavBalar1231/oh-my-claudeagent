@@ -1,6 +1,7 @@
 import type { On, SessionRateLimit, TurnUsage } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
 import { displayWidth } from "../../src/core/ui-kit.ts";
+import { test } from "./kit.ts";
 import { LEDGER, PLUGIN, ROOT, SESSION, type World, world } from "./world.ts";
 
 const STATUS = `${ROOT}/.omca/state/session/${SESSION}.json`;

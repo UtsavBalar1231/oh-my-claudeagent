@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 // The stamp runs on every evidence_log, so a repository that hashes slowly costs a bounded wait and no stamp.
-const GIT_TIMEOUT_MS = 3000;
+export const gitLimit = { ms: 3000 };
 // Claude Code keeps subagent worktrees here, and a repository that tracks .claude/ would read one as a change.
 // A wildcard in the first component avoids git add rejecting an explicitly ignored state directory.
 const NOT_THE_PROJECT = [".claude/worktrees", "[.]omca/state/**", "[.]omca/evidence/**"].map((path) => ":(top,exclude)" + path);
@@ -15,7 +15,7 @@ async function git(cwd: string, args: readonly string[], env: Record<string, str
     stdin: "ignore",
     stdout: "pipe",
     stderr: "ignore",
-    timeout: GIT_TIMEOUT_MS,
+    timeout: gitLimit.ms,
     windowsHide: true,
   });
   const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);

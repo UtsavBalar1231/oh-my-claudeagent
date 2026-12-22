@@ -5,6 +5,11 @@ import { tmpdir } from "node:os";
 import { command } from "./commands.ts";
 import { hook } from "./hook.ts";
 import { owner, read, type Owner } from "./state.ts";
+import { until } from "../../tests/fixtures/until.ts";
+import { gitLimit } from "../tree-stamp.ts";
+
+// A loaded machine can exceed the 3 s the product gives git before it goes without a stamp.
+gitLimit.ms = 60_000;
 
 let o: Owner;
 const disabled = process.env.OMCA_DISABLED_HOOKS;
@@ -226,18 +231,14 @@ test("a missing executable prevents completion but allows a retry", async () => 
 test("an unresolved check excludes competitors and records its exit even across pause", async () => {
   writeFileSync(join(o.root, "fixture.test.ts"), `
     const state = Bun.file(".omca/state/codex/root.json");
-    const deadline = Date.now() + 5000;
-    while ((await state.json()).runs[0].phase !== "paused") {
-      if (Date.now() >= deadline) process.exit(2);
-      await Bun.sleep(10);
-    }
+    while ((await state.json()).runs[0].phase !== "paused") await Bun.sleep(10);
     process.exit(1);
   `);
   await run("start", "demo", "one");
   await run("begin", "1");
   await run("done", "1", "checked");
   const slow = run("check", "bun").catch((error: Error) => error);
-  for (let i = 0; i < 100 && !current()?.checks.length; i++) await Bun.sleep(5);
+  await until("the check to be recorded", () => current()?.checks.length);
   await expect(run("check", "lint")).rejects.toThrow("unresolved");
   await expect(run("finish", "review")).rejects.toThrow("unresolved");
   await run("pause");

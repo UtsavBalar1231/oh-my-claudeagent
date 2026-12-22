@@ -34,7 +34,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const options = (overrides: Partial<GitOptions> = {}): GitOptions => ({ cacheDir, ttlSeconds: 5, timeoutMs: 3000, ...overrides });
+const options = (overrides: Partial<GitOptions> = {}): GitOptions => ({ cacheDir, ttlSeconds: 3600, timeoutMs: 60_000, ...overrides });
 
 function git(cwd: string, ...args: string[]): void {
   const result = Bun.spawnSync(["git", "-C", cwd, ...args], { env: process.env });
@@ -193,10 +193,10 @@ describe("git info", () => {
   test.skipIf(process.platform === "win32")("a status that outlives the timeout leaves zero counts (skipped on Windows: the fsmonitor hook is a #!/bin/sh script)", async () => {
     const dir = repo("slow");
     const hook = join(root, "slow-hook.sh");
-    writeFileSync(hook, "#!/bin/sh\nexec sleep 5\n", { mode: 0o755 });
+    writeFileSync(hook, "#!/bin/sh\nexec sleep 30\n", { mode: 0o755 });
     git(dir, "config", "core.fsmonitor", hook);
     writeFileSync(join(dir, "new.txt"), "x\n");
-    expect(await getGitInfo(dir, options({ timeoutMs: 300 }))).toMatchObject({ branch: "main", staged: 0, modified: 0, untracked: 0 });
+    expect(await getGitInfo(dir, options({ timeoutMs: 5_000 }))).toMatchObject({ branch: "main", staged: 0, modified: 0, untracked: 0 });
   });
 });
 
@@ -211,7 +211,7 @@ describe("git cache", () => {
 
   test("a stale cache is replaced by a fresh read, which is written back", async () => {
     const dir = repo("stale");
-    seedCache(dir, cached({ branch: "stale-branch" }), 3600);
+    seedCache(dir, cached({ branch: "stale-branch" }), 7200);
     expect((await getGitInfo(dir, options())).branch).toBe("main");
     expect(JSON.parse(readFileSync(cacheFile(), "utf8")).branch).toBe("main");
   });
@@ -233,7 +233,7 @@ describe("git cache", () => {
   test("the remote of a stale cache is reused while it is under a minute old, keeping its timestamp", async () => {
     const dir = repo("remote-young", "git@github.com:acme/real.git");
     const info = cached({ remote: "git@github.com:acme/cached.git", remoteFetchedAt: Date.now() / 1000 - 30 });
-    seedCache(dir, info, 3600);
+    seedCache(dir, info, 7200);
     const result = await getGitInfo(dir, options());
     expect(result.remote).toBe("git@github.com:acme/cached.git");
     expect(result.remoteFetchedAt).toBe(info.remoteFetchedAt);
@@ -242,7 +242,7 @@ describe("git cache", () => {
   test("the remote of a stale cache is read again once it is a minute old", async () => {
     const dir = repo("remote-old", "git@github.com:acme/real.git");
     const before = Date.now() / 1000;
-    seedCache(dir, cached({ remote: "git@github.com:acme/cached.git", remoteFetchedAt: before - 61 }), 3600);
+    seedCache(dir, cached({ remote: "git@github.com:acme/cached.git", remoteFetchedAt: before - 61 }), 7200);
     const result = await getGitInfo(dir, options());
     expect(result.remote).toBe("git@github.com:acme/real.git");
     expect(result.remoteFetchedAt).toBeGreaterThanOrEqual(before);

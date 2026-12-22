@@ -1,9 +1,10 @@
 import type { On, RenderSurface, ToolGroupCall } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
 import { judgeWrite } from "../../src/core/comments.ts";
 import { FORCE_PUSH_REASON, RM_CATASTROPHIC_REASON } from "../../src/core/destructive.ts";
 import { noPassingVerdictReason, noVerdictReason, stayFinalReason } from "../../src/core/refusals.ts";
 import { INVALID_LEDGER_REASON } from "../../src/core/verification.ts";
+import { test } from "./kit.ts";
 import { PLUGIN, POSIX, SESSION, spreadRows, world } from "./world.ts";
 
 const ENGINE_ROW = "engine row";

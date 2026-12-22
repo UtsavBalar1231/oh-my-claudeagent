@@ -320,7 +320,6 @@ describe("fixtures", () => {
       expect(exitCode([bun, "test", "test/"], project)).toBe(0);
       expect(exitCode([tsc, "--noEmit", "-p", "."], project)).toBe(0);
     },
-    30_000,
   );
 
   test.skipIf(!existsSync(tsc))(
@@ -333,6 +332,5 @@ describe("fixtures", () => {
         expect(exitCode([tsc, "--noEmit", "-p", "."], project)).toBe(0);
       }
     },
-    30_000,
   );
 });

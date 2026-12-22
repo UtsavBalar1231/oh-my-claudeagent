@@ -1,5 +1,6 @@
 import type { On } from "claude-code";
-import { type Engine, expect, test } from "claude-code/testing";
+import { type Engine, expect } from "claude-code/testing";
+import { test } from "./kit.ts";
 import { PLUGIN, usage, world } from "./world.ts";
 
 const OPTIONS = { title: "OMCA", key: "agents-done", delayMs: 60_000, untilBack: true };

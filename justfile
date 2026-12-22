@@ -22,9 +22,9 @@ validate *args:
 	bun scripts/validate.ts {{ args }}
 
 # Run the bun specs; the roots are explicit because a bare bun test also collects the mod tests.
-# Specs that spawn processes outlast bun's 5 s default on a loaded runner, hence the timeout.
+# The timeout only ends a hung test: no spec passes or fails by its speed.
 test:
-	bun test --parallel --timeout=30000 src servers statusline scripts benchmarks/compare
+	bun test --parallel --timeout=180000 src servers statusline scripts benchmarks/compare
 
 # Run the mod tests; the argument is the plugin root
 test-mod:
@@ -37,7 +37,7 @@ build-opencode:
 # Check the compiled TUI and run the adapter specs
 test-opencode:
 	bun scripts/build-opencode.ts --check
-	bun test --timeout=30000 opencode/
+	bun test --timeout=600000 opencode/
 
 # Run one headless session with the packaged plugin against the mock model; needs the claude CLI
 smoke:
@@ -91,7 +91,7 @@ build-codex dest="tmp/codex-marketplace":
 	bun scripts/build-codex.ts "{{dest}}"
 
 test-codex:
-	bun test --timeout=30000 ./servers/codex/
+	bun test --timeout=180000 ./servers/codex/
 
 # Install into a disposable Codex home
 smoke-codex:

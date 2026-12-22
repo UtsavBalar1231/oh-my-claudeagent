@@ -1,5 +1,6 @@
-import { expect, test } from "claude-code/testing";
+import { expect } from "claude-code/testing";
 import { dispatch, dispatchStream, featuresFor, type Feature, type Features } from "../../hooks/dispatch.ts";
+import { test } from "./kit.ts";
 
 type Logs = { log: (text: string) => void; lines: string[] };
 type Spawn = { prompt: string; model?: string };

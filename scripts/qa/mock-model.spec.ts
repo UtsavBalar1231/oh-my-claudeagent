@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Script, startServer, type Turn } from "./mock-model.ts";
+import { until } from "../../tests/fixtures/until.ts";
 
 const SCRIPT = join(import.meta.dir, "mock-model.ts");
 const SUBAGENT_SYSTEM = [{ type: "text", text: "x-billing: cc_entrypoint=sdk-cli; cc_is_subagent=true;" }];
@@ -11,7 +12,7 @@ let dir: string;
 let logPath: string;
 let server: Bun.Server<undefined>;
 
-const boot = async (options: { script?: Script; bodyLogPath?: string } = {}) => {
+const boot = async (options: { script?: Script; bodyLogPath?: string; wait?: (ms: number) => Promise<void> } = {}) => {
   await server?.stop(true);
   server = startServer({ port: 0, accessLogPath: logPath, ...options });
 };
@@ -255,17 +256,30 @@ describe("scripted turns", () => {
     expect((frames[7]?.data as { delta: { stop_reason: string } } | undefined)?.delta.stop_reason).toBe("tool_use");
   });
 
+  test("delayMs is a real wait of that length unless a test passes its own", async () => {
+    const timer = spyOn(globalThis, "setTimeout");
+    await boot({ script: { main: [{ content: [{ type: "text", text: "late" }], delayMs: 37 }], subagent: [] } });
+    await postJson();
+    const delays = timer.mock.calls.map(([, ms]) => ms);
+    timer.mockRestore();
+    expect(delays).toContain(37);
+  });
+
   test("holds a turn's reply back for its delayMs and answers the next turn at once", async () => {
-    await boot({ script: { main: [{ content: [{ type: "text", text: "late" }], delayMs: 300 }, { content: [{ type: "text", text: "prompt" }] }], subagent: [] } });
+    const waits: number[] = [];
+    let release = (): void => {};
+    const wait = (ms: number): Promise<void> => (waits.push(ms), new Promise((resolve) => (release = resolve)));
+    await boot({ wait, script: { main: [{ content: [{ type: "text", text: "late" }], delayMs: 300 }, { content: [{ type: "text", text: "prompt" }] }], subagent: [] } });
 
-    const held = performance.now();
-    await postJson();
-    const heldFor = performance.now() - held;
-    const next = performance.now();
-    await postJson();
+    const replies: string[] = [];
+    const held = postJson().then(() => replies.push("held"));
+    await until("the first reply to be held", () => waits.length === 1);
+    await postJson().then(() => replies.push("next"));
+    release();
+    await held;
 
-    expect(heldFor).toBeGreaterThanOrEqual(290);
-    expect(performance.now() - next).toBeLessThan(200);
+    expect(waits).toEqual([300]);
+    expect(replies).toEqual(["next", "held"]);
   });
 
   test("falls back to the fixed ok reply once a queue is exhausted", async () => {
