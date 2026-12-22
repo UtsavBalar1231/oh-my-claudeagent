@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fails again with the same error. `/omca doctor` no longer has an Advisor row. To keep the advisor
   itself, see Claude Code's [advisor page](https://code.claude.com/docs/en/advisor).
 
+### Fixed
+
+- **Delete guard:** the guard lost track of a variable or a directory in some shell commands and let a
+  dangerous `rm -rf` through, for example `echo "step # 1" && cd / && rm -rf usr`. It now reads `#`
+  inside quotes, redirections on `cd` and `rm`, `export NAME+=`, `>|`, arrays, a line break after `&&`
+  and quoted commit message bodies the way bash does. A value it cannot know, such as one set inside a
+  function or by `printf -v`, is still allowed.
+
 ## [4.10.2] - 2026-12-21
 
 ### Added
