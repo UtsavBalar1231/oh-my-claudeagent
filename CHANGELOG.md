@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Delete guard for MCP tools:** a dangerous `rm -rf` that Claude sends through another plugin's
+  command tool, such as context-mode's `ctx_execute`, is refused like one in Bash. None of 5,511
+  real commands sent through such tools was refused by mistake.
+
 ### Changed
 
 - **Runs on Claude Code 2.1.355:** the mod builds against Claude Code 2.1.355's engine types, and
