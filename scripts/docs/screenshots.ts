@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Captures the README screens from real Claude Code sessions against the scripted mock model. Each
-// session runs in tmux, and kitty draws it on a private Xvfb display, so every image is a pixel
-// grab of a real terminal: a PNG still, or a GIF recorded while the scripted keys are typed.
+// session runs in a kitty of its own on a private Xvfb display, so every image is a pixel grab of a
+// real terminal, pictures included.
 //
 // A clip is footage for the video: a denser terminal recorded at a constant 30 fps into a BT.709
 // MP4, with a manifest of the frames at which its states first appeared.
@@ -16,7 +16,7 @@ import type { Subprocess } from "bun";
 import { packageTree } from "../package.ts";
 import { cleanupOnSignal, REPO } from "../qa/lib.ts";
 import { type Script, startServer } from "../qa/mock-model.ts";
-import { exited, mockSessionEnv, quote, reachPrompt, sessionEnv, teardown, TERMINAL_OPTIONS, Tmux, TRUECOLOR_ENV } from "../qa/visual.ts";
+import { mockSessionEnv, quote, reachPrompt, sessionEnv, teardown, Tmux, TRUECOLOR_ENV } from "../qa/visual.ts";
 import type { ClipManifest } from "./clip-manifest.ts";
 import { assertPrivate, machineValues, SCRATCH_PREFIX } from "./privacy.ts";
 
@@ -59,12 +59,9 @@ const CLIP_ENCODE = [
 const CLIP_MODEL_MS = 1_500;
 const LIGHT_TERMINAL = ["-o", "background=#ffffff", "-o", "foreground=#1f1f1f"];
 const FIRST_DISPLAY = 100;
-const RECORD_FPS = 15;
-const GIF_FPS = 10;
 const TYPE_MS = 70;
-const KEY_PAUSE_MS = 1_400;
 const HOLD_MS = 2_500;
-// kitty paints a tmux redraw on its next frame; this covers a few frames at its default 60 Hz.
+// kitty paints a redraw on its next frame; this covers a few frames at its default 60 Hz.
 const PAINT_MS = 400;
 // Recorded clips showed a state up to 3 frames after the poll that first saw it, so a mark this far
 // past the poll never lands on the frame before the state.
@@ -91,7 +88,7 @@ type Scene = {
 };
 
 export type Still = Scene & {
-  format: "png" | "gif";
+  format: "png";
   command: string;
   keys: readonly string[];
   ready: (screen: string) => boolean;
@@ -99,7 +96,7 @@ export type Still = Scene & {
   crop?: "pane";
 };
 
-// A mark is the frame at which its predicate first held on the tmux screen, plus CLIP_PAINT_MS; each
+// A mark is the frame at which its predicate first held on the screen, plus CLIP_PAINT_MS; each
 // target is the text a pattern finds on that screen, followed for as long as it stays put.
 export type Step =
   | { type: string }
@@ -135,6 +132,70 @@ const TASK_SCRIPT: Script = {
   ],
 };
 const NO_SCRIPT: Script = { main: [], subagent: [] };
+
+const WORK_TOOLS = ["Bash", "Read", "Write", "Grep"] as const;
+const after = (delayMs: number, ...content: ReturnType<typeof text | typeof tool>[]) => ({ delayMs, content });
+const write = (file: string, content: string) => tool("Write", { file_path: file, content });
+const read = (file: string) => tool("Read", { file_path: file });
+
+// Three agents whose turns take seconds, over a justfile whose recipes do too, so their traces have something to show.
+const LIVE_SCRIPT: Script = {
+  main: [
+    {
+      content: [
+        text("Three tasks can start now."),
+        START_7,
+        TASK_7,
+        agent("explorer", "Map the validation messages", "Task 8: list every validation message the forms build today."),
+        agent("build-fixer", "Fix the type error in address.ts", "The typecheck fails on src/steps/address.ts:4."),
+      ],
+    },
+    { content: [text("Three agents are on it.")] },
+    { content: [text("The explorer mapped the messages.")] },
+    { content: [text("The build fixer is done as well.")] },
+  ],
+  subagent: [],
+  agents: {
+    "validation message": [after(1_200, read("src/steps/address.ts")), after(1_500, read("src/steps/summary.ts")), after(1_200, read("src/cart/totals.ts")), after(1_200, text("The forms build **seven messages**: four in `address.ts` and three in `card.ts`."))],
+    "typecheck fails": [
+      after(2_500, read("src/steps/address.ts")),
+      after(800, bash("just typecheck", "Check the types")),
+      after(1_500, write("src/steps/address-types.ts", "export {};\n")),
+      after(600, bash("just typecheck", "Check the types")),
+      after(1_500, text("The typecheck still fails: `isResidential` gets a string in `src/forms/address.ts:41`.")),
+    ],
+    "order summary panel": [
+      after(800, read("src/steps/summary.ts")),
+      after(900, read("src/cart/totals.ts")),
+      after(900, read("src/steps/address.ts")),
+      after(2_200, write("src/steps/panel.ts", "export const panel = 1;\n")),
+      after(1_200, bash("just test summary", "Run the summary tests")),
+      after(1_800, write("src/steps/panel.css", ".panel {}\n")),
+      after(700, bash("just test summary", "Run the summary tests")),
+      after(900, WATCH_SUMMARY),
+    ],
+  },
+};
+
+const complete = (id: string) => tool("TaskUpdate", { taskId: id, status: "completed" });
+const FINISH_SCRIPT: Script = {
+  main: [
+    { content: [text("I will finish the plan."), START_7] },
+    after(1_500, agent("executor", "Wire the order summary panel", "Finish the order summary panel."), agent("explorer", "Map the validation messages", "List every validation message.")),
+    after(1_000, bash("just test all", "Run the tests")),
+    after(600, bash("just lint", "Run the linter")),
+    after(900, ...["1", "2", "3", "4", "5", "6"].map(complete)),
+    after(900, ...["7", "8", "9", "11"].map(complete)),
+    after(900, ...["10", "12", "13"].map(complete)),
+    after(900, complete("14")),
+    after(500, text("The checkout redesign is finished: every task is done and the checks pass.")),
+  ],
+  subagent: [],
+  agents: {
+    "order summary panel": [after(900, bash("just test summary", "Run the summary tests")), after(900, bash("just test summary", "Run the summary tests")), after(400, text("The panel is wired."))],
+    "validation message": [after(900, read("src/steps/address.ts")), after(900, text("The forms build seven messages."))],
+  },
+};
 
 // A dock takes at most 45% of the terminal. At 214 columns its body holds a task title on one line.
 const CLIP_COLS = 214;
@@ -231,7 +292,7 @@ const BOARD_STEPS: readonly Step[] = [
   { key: "Enter" },
   { until: has("The executor is on task 7"), hold: 1_200 },
   ...command("/tasklist"),
-  { until: has("Running", "Ready", "Waiting", "Wire the order summary panel"), mark: "board", targets: { "running-row": /#7 +Wire the order summary panel/ } },
+  { until: has("Now", "Ready", "Later", "Wire the order summary panel"), mark: "board", targets: { "running-row": /7 +Wire the order summary panel/ } },
   { key: "Down" },
   // A focus move changes only colors, which the screen text does not show, so the mark is the poll after the key.
   { until: () => true, mark: "focus-moved", hold: 1_400 },
@@ -357,38 +418,22 @@ export const CLIPS: readonly Clip[] = [
     ],
   },
   {
+    // Three kinds of agent at once, filmed while one fails its test, fixes it and runs it again.
     name: "clip-delegate",
     format: "clip",
     cols: CLIP_COLS,
     rows: CLIP_ROWS,
-    script: {
-      main: [
-        {
-          content: [
-            text("Tasks 7, 9 and 11 have their dependencies met. One executor each."),
-            TASK_7,
-            executor("Persist the draft order", "Task 9: save the draft order on every step so a reload keeps it."),
-            executor("Add the checkout feature flag", "Task 11: serve the new checkout to staff first, then to a share of customers."),
-          ],
-        },
-        { content: [text("Three executors are running, on tasks 7, 9 and 11.")] },
-      ],
-      subagent: [
-        { content: [tool("Read", { file_path: "src/steps/summary.ts" })] },
-        { content: [tool("Read", { file_path: "src/cart/totals.ts" })] },
-        { content: [tool("Glob", { pattern: "src/**/*.ts" })] },
-        { content: [WATCH_SUMMARY] },
-        { content: [bash("just watch draft", "Run the draft order tests in watch mode")] },
-        { content: [bash("just watch flags", "Run the feature flag tests in watch mode")] },
-      ],
-    },
+    fixture: "acme-app-live",
+    allow: WORK_TOOLS,
+    script: LIVE_SCRIPT,
     steps: [
       ...command("/oh-my-claudeagent:start-work"),
-      { until: has("Three executors are running"), mark: "spawned" },
+      { until: has("Three agents are on it."), mark: "spawned", hold: 0 },
       { type: "/omca" },
       { key: "Enter" },
-      { until: has("1: Agents"), mark: "pane", hold: 0 },
-      { until: has("just watch summary", "just watch draft", "just watch flags"), mark: "lanes", hold: 6_000, targets: { "tool-row": /\S Bash just watch \w+/, "lane-head": /executor {2,}\S+ running +\d+s/ } },
+      { until: has("1 Agents"), mark: "pane", hold: 0 },
+      // From the fix after its first failed test, so the test is seen to pass.
+      { until: has("editing src/steps/panel.css"), mark: "lanes", hold: 7_000, targets: { "tool-row": /editing src\/steps\/panel\.css/, "lane-head": /executor {2}Wire the order summary panel/ } },
     ],
   },
   { name: "clip-board", format: "clip", cols: CLIP_COLS, rows: CLIP_ROWS, script: TASK_SCRIPT, steps: BOARD_STEPS },
@@ -445,7 +490,7 @@ export const CLIPS: readonly Clip[] = [
     // it opens, so it is opened again once the verdict is logged.
     steps: [
       ...command("/tasklist", "list-typed"),
-      { until: has("#14", "Remove the old checkout page"), mark: "list", hold: 0 },
+      { until: has("Later", "Remove the old checkout page"), mark: "list", hold: 0 },
       { key: "Enter" },
       { until: has("#14 Remove the old checkout page", "final", "No verdict names #14 yet"), mark: "no-verdict", hold: 1_200, targets: { "no-verdict-row": /No verdict names #14 yet/ } },
       { key: "C-x" },
@@ -483,14 +528,14 @@ export const CLIPS: readonly Clip[] = [
         targets: { band: /checkout-redesign [━─]+ \d+\/\d+/, "cost-row": /\$\d+\.\d\d · / },
       },
       ...command("/omca"),
-      { until: has("1: Agents", "Wire the order summary panel"), mark: "agents-tab" },
-      { key: "2", gap: 0 },
-      { until: has("latest runs"), mark: "evidence-tab" },
+      { until: has("1 Agents", "Wire the order summary panel"), mark: "agents-tab" },
       { key: "3", gap: 0 },
-      { until: has("Learnings · "), mark: "notepad-tab", targets: { "notepad-section": /Learnings · \d+ entr[^\n│]*\d\d:\d\d/ } },
+      { until: has("passing"), mark: "evidence-tab" },
+      { key: "4", gap: 0 },
+      { until: has("Learnings"), mark: "notepad-tab", targets: { "notepad-section": /Learnings +\d+ note[^\n│]*ago/ } },
       { key: "Escape", gap: 0 },
       ...command("/omca stats", "stats-typed"),
-      { until: has("delegations in"), mark: "stats-tab", hold: 1_200, targets: { "stats-header": /agent +runs +median +tokens[^\n│]*outcomes/ } },
+      { until: has("Tokens per run"), mark: "stats-tab", hold: 1_200, targets: { "stats-header": /\$[^\n│]*agent runs in \d+ sessions?/ } },
     ],
   },
   {
@@ -514,109 +559,67 @@ export const CLIPS: readonly Clip[] = [
 
 export const SHOTS: readonly Still[] = [
   {
+    // Three agents mid-work: one that failed a test, fixed it and runs on, one that is done, one that gave up.
     name: "hero",
     format: "png",
     cols: 214,
-    rows: 50,
-    command: "Pick up the next task on the plan",
+    rows: 48,
+    command: "Start the open checkout tasks",
     keys: ["/omca", "Enter"],
-    script: TASK_SCRIPT,
-    ready: has("The executor is on task 7", "1: Agents", "Wire the order summary panel"),
+    fixture: "acme-app-live",
+    allow: WORK_TOOLS,
+    script: LIVE_SCRIPT,
+    ready: has("just watch summary", "still fails", "The build fixer is done as well"),
   },
   {
-    name: "transcript",
+    name: "tasks",
+    format: "png",
+    cols: 214,
+    rows: 46,
+    command: "Start the open checkout tasks",
+    keys: ["/tasklist", "Enter"],
+    fixture: "acme-app-live",
+    allow: WORK_TOOLS,
+    script: LIVE_SCRIPT,
+    ready: has("just watch summary", "The build fixer is done as well"),
+    crop: "pane",
+  },
+  {
+    // The turn that completes a run's final task ends in its receipt, whole only for a plan nobody had begun.
+    name: "receipt",
     format: "png",
     cols: 120,
-    rows: 52,
-    command: "Run the tests, then map the validation messages",
+    rows: 40,
+    command: "Finish the plan",
     keys: [],
-    script: {
-      main: [
-        { content: [text("The tests first."), bash("just test", "Run the tests")] },
-        {
-          content: [
-            text("They pass. The explorer and the architect can start."),
-            agent("explorer", "Map the validation messages", "Task 8: list every validation message the forms build today."),
-            agent("architect", "Review the checkout flow", "Review how the draft order and the summary panel share state."),
-          ],
-        },
-        { content: [text("Both agents are on it.")] },
-        { content: [text("The explorer mapped the messages.")] },
-        { content: [text("The architect's review is in.")] },
-      ],
-      subagent: [],
-      agents: {
-        "validation message": [
-          { content: [tool("Grep", { pattern: "error", path: "src/forms" })] },
-          { content: [text("The forms build seven messages: four in src/forms/address.ts and three in src/forms/card.ts.")] },
-        ],
-        "share state": [
-          { content: [tool("Read", { file_path: "src/steps/summary.ts" })] },
-          { content: [text("They share state only through the cart store; keep the draft order out of it.")], delayMs: 2_500 },
-        ],
-      },
-    },
-    // Claude Code's own agent row under the prompt names each agent before it reports, so the
-    // screen is ready on the architect's reply in the transcript.
-    ready: (screen) =>
-      screen.includes("just test · 42 passed") &&
-      /explorer {2}Map the validation messages/.test(screen) &&
-      screen.includes("They share state only through the cart store") &&
-      screen.includes("The architect's review is in."),
+    fixture: "acme-app-fresh",
+    allow: WORK_TOOLS,
+    // The scripted model logs no verdict, so nothing may hold the final task back.
+    env: { OMCA_DISABLED_HOOKS: "stop-gates,final-verification,task-completed" },
+    script: FINISH_SCRIPT,
+    ready: has("finished", "failed on the way"),
   },
   {
     name: "evidence",
     format: "png",
     cols: 214,
-    rows: 32,
+    rows: 38,
     command: "/omca",
-    keys: ["2"],
+    keys: ["3"],
+    fixture: "acme-app-tour",
     script: NO_SCRIPT,
-    ready: (screen) => screen.includes("latest runs") && screen.includes("‹masked›"),
-    crop: "pane",
-  },
-  {
-    name: "mascots",
-    format: "png",
-    cols: 200,
-    rows: 36,
-    command: "Start the open checkout tasks",
-    keys: ["/omca", "Enter"],
-    // Each subagent takes the next scripted turn, and the mock holds its second reply back, so all
-    // three stay running with a call and tokens to show while the pane draws their lanes, each led
-    // by its mini.
-    script: {
-      main: [
-        { content: [text("Three agents can start now."), TASK_7] },
-        { content: [bash("sleep 3", "Let the executor settle")] },
-        { content: [agent("explorer", "Map the validation messages", "Task 8: list every validation message the forms build today.")] },
-        { content: [bash("sleep 3", "Let the explorer settle")] },
-        { content: [agent("architect", "Review the checkout flow", "Review how the draft order and the summary panel share state.")] },
-        { content: [text("The executor, the explorer and the architect are running.")] },
-      ],
-      subagent: [
-        { content: [bash("ls src/steps", "List the checkout steps")] },
-        { content: [bash("ls", "Hold the executor open")], delayMs: 600_000 },
-        { content: [bash("ls src/forms", "List the forms")] },
-        { content: [bash("ls", "Hold the explorer open")], delayMs: 600_000 },
-        { content: [bash("ls src/cart", "List the cart modules")] },
-        { content: [bash("ls", "Hold the architect open")], delayMs: 600_000 },
-      ],
-    },
-    ready: (screen) =>
-      ["executor", "explorer", "architect"].every((name) => new RegExp(`${name} {2,}\\S+ running`).test(screen)) &&
-      (screen.match(/\S+-\d+-\d+ · \w+ · [\d.]+k tokens/g) ?? []).length === 3,
+    ready: has("passing", "‹masked›"),
     crop: "pane",
   },
   {
     name: "doctor",
     format: "png",
     cols: 214,
-    rows: 26,
+    rows: 34,
     command: "Say hello",
     keys: ["/omca doctor", "Enter"],
     script: { main: [{ content: [text("Hello.")] }], subagent: [] },
-    ready: (screen) => screen.includes("checked") && screen.includes("WARN"),
+    ready: has("checks pass", "Effort cap"),
     crop: "pane",
     // An effort cap below the high some agents declare is a real WARN the doctor explains.
     settings: { maxEffortLevel: "medium" },
@@ -647,7 +650,7 @@ export const SHOTS: readonly Still[] = [
       ],
     },
     // Claude Code's own agent row shows a token count once that agent's first reply is in.
-    ready: (screen) => screen.includes("Waiting for executor ×2") && (screen.match(/◯ oh-my-claudeagent:executor .*↓ [\d.]+k? tokens/g) ?? []).length === 2,
+    ready: (screen) => screen.includes("Waiting for executor ×2") && (screen.match(/◯ executor {2}Check the .*\$\d+\.\d\d +\d+s/g) ?? []).length === 2,
   },
 ];
 
@@ -815,7 +818,7 @@ function windowOf(env: Record<string, string>): Window | undefined {
 }
 
 // The docked pane begins at the border column its tab row opens with and ends at the first row
-// without that border. tmux prints one character per cell here, since the rows hold no wide glyphs.
+// without that border. kitty prints one character per cell here, since the rows hold no wide glyphs.
 function paneArea(screen: string, window: Window, shot: Still): Window {
   const rows = screen.split("\n").map((row) => [...row]);
   const column = rows[0]?.indexOf("│") ?? -1;
@@ -834,10 +837,6 @@ function paneArea(screen: string, window: Window, shot: Still): Window {
     width: 2 * PADDING_PX + shot.cols * cellWidth - left,
     height: end * cellHeight,
   };
-}
-
-function clientSize(tmux: Tmux): string | undefined {
-  return tmux.run(["list-clients", "-F", "#{client_width}x#{client_height}"]).trim().split("\n")[0] || undefined;
 }
 
 type Recording = { ffmpeg: Subprocess; stopWatch: () => void; finish: () => Promise<string> };
@@ -878,11 +877,6 @@ function record(area: Window, fps: number, raw: string, display: string, env: Re
   };
 }
 
-function toGif(raw: string, out: string, env: Record<string, string>): void {
-  const palette = `fps=${GIF_FPS},split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`;
-  run(["ffmpeg", "-loglevel", "error", "-y", "-i", raw, "-vf", palette, "-loop", "0", out], env);
-}
-
 function delayed(port: number | undefined, delayMs: number): ReturnType<typeof Bun.serve> {
   return Bun.serve({
     hostname: "127.0.0.1",
@@ -919,13 +913,13 @@ type Followed = { pattern: RegExp; span: Span; from: number; last: number; isMov
 type Played = { marks: Record<string, number>; targets: Record<string, Followed> };
 type Seen = { at: number; screen: string };
 
-async function playClip(shot: Clip, tmux: Tmux): Promise<Played> {
+async function playClip(shot: Clip, session: Kitty): Promise<Played> {
   const played: Played = { marks: {}, targets: {} };
   // Every polled screen, so a state that arrived while an earlier step held is dated when it came.
   const history: Seen[] = [];
   let since = Date.now();
   const follow = setInterval(() => {
-    const screen = tmux.screen();
+    const screen = session.screen();
     history.push({ at: Date.now(), screen });
     const shownAt = Date.now() + CLIP_PAINT_MS;
     for (const target of Object.values(played.targets)) {
@@ -941,20 +935,20 @@ async function playClip(shot: Clip, tmux: Tmux): Promise<Played> {
       if ("type" in step) {
         since = Date.now();
         for (const char of step.type) {
-          tmux.send("-l", char);
+          session.send("-l", char);
           await Bun.sleep(TYPE_MS);
         }
       } else if ("paste" in step) {
         since = Date.now();
-        tmux.send("-l", step.paste);
+        session.send("-l", step.paste);
       } else if ("key" in step) {
         await Bun.sleep(step.gap ?? CLIP_KEY_GAP_MS);
         since = Date.now();
-        tmux.send(step.key);
+        session.send(step.key);
       } else {
         const polled = await until(
           () => {
-            const current = tmux.screen();
+            const current = session.screen();
             if (current.includes("did not load")) throw new Error(`${shot.name}: the plugin snapshot did not load`);
             return step.until(current) ? current : undefined;
           },
@@ -962,7 +956,7 @@ async function playClip(shot: Clip, tmux: Tmux): Promise<Played> {
           READY_TIMEOUT_MS,
           CLIP_POLL_MS,
         ).catch((error: unknown) => {
-          throw new Error(`${error instanceof Error ? error.message : String(error)}; the screen was:\n${tmux.screen()}`);
+          throw new Error(`${error instanceof Error ? error.message : String(error)}; the screen was:\n${session.screen()}`);
         });
         const first = history.find((seen) => seen.at >= since && step.until(seen.screen)) ?? { at: Date.now(), screen: polled };
         const { screen } = first;
@@ -1024,6 +1018,42 @@ function finishClip(shot: Clip, { raw, log, played, window, outDir, scratch, env
   return out;
 }
 
+/** Claude Code in kitty alone, driven over kitty's remote control as `Tmux` drives a tmux pane. */
+class Kitty extends Tmux {
+  readonly address: string;
+  readonly env: Record<string, string>;
+
+  constructor(address: string, env: Record<string, string>) {
+    super(SOCKET);
+    this.address = address;
+    this.env = env;
+  }
+
+  #control(...args: string[]): string {
+    const { stdout, stderr, exitCode } = Bun.spawnSync(["kitten", "@", "--to", this.address, ...args], { env: this.env });
+    if (exitCode !== 0) throw new Error(`kitten @ ${args[0]}: ${stderr.toString().trim()}`);
+    return stdout.toString();
+  }
+
+  override screen(): string {
+    return this.#control("get-text");
+  }
+
+  override send(...keys: string[]): void {
+    const [first = "", literal = ""] = keys;
+    if (first === "-l") this.#control("send-text", "--", literal);
+    else for (const key of keys) this.#control(...(key.length === 1 || key.startsWith("/") ? ["send-text", "--", key] : ["send-key", key.toLowerCase()]));
+  }
+
+  isUp(): boolean {
+    try {
+      return this.screen().trim() !== "";
+    } catch {
+      return false;
+    }
+  }
+}
+
 async function captureShot(shot: Shot, outDir: string): Promise<string> {
   const scratch = mkdtempSync(join(tmpdir(), SCRATCH_PREFIX));
   const home = join(scratch, "home");
@@ -1034,15 +1064,13 @@ async function captureShot(shot: Shot, outDir: string): Promise<string> {
   const env = sessionEnv();
   let mock: ReturnType<typeof startServer> | undefined;
   let proxy: ReturnType<typeof Bun.serve> | undefined;
-  const tmux = new Tmux(SOCKET, ["-f", "/dev/null"]);
+  const address = `unix:${join(scratch, "kitty.sock")}`;
+  const session = new Kitty(address, env);
   const children: Subprocess[] = [];
-  let claudePid: number | undefined;
   let recording: Recording | undefined;
   const stopAll = () =>
     teardown(
       () => recording?.stopWatch(),
-      () => Bun.spawnSync(["tmux", "-L", SOCKET, "-f", "/dev/null", "kill-server"], { env }),
-      () => claudePid !== undefined && exited(claudePid),
       ...[...children].reverse().map((child) => () => stop(child)),
       () => proxy?.stop(true),
       () => mock?.stop(true),
@@ -1065,7 +1093,8 @@ async function captureShot(shot: Shot, outDir: string): Promise<string> {
       join(config, "settings.json"),
       JSON.stringify({
         tui: "fullscreen",
-        prefersReducedMotion: true,
+        // A still waits for a screen that holds still; a clip shows the mascots at work.
+        prefersReducedMotion: shot.format === "png",
         ...(withPlugin && {
           agent: ORCHESTRATOR,
           statusLine: { type: "command", command: statusline("main.ts"), padding: 1, refreshInterval: 5, hideVimModeIndicator: true },
@@ -1086,22 +1115,10 @@ async function captureShot(shot: Shot, outDir: string): Promise<string> {
     const { value: ready } = await xvfb.stdout.getReader().read();
     if (ready === undefined) throw new Error(`Xvfb did not start on ${display}: ${(await new Response(xvfb.stderr).text()).trim()}`);
 
-    tmux.run([
-      ...TERMINAL_OPTIONS,
-      "new-session", "-d", "-s", tmux.target, "-x", String(shot.cols), "-y", String(shot.rows), "-c", project,
-      "-e", `HOME=${home}`,
-      "-e", `CLAUDE_CONFIG_DIR=${config}`,
-      "-e", `TMPDIR=${join(scratch, "tmp")}`,
-      ...mockSessionEnv((proxy ?? mock).port),
-      ...TRUECOLOR_ENV,
-      ...Object.entries({ OMCA_DISABLED_HOOKS: "stop-gates", ...shot.env }).flatMap(([key, value]) => ["-e", `${key}=${value}`]),
-      ["claude", ...(withPlugin ? ["--plugin-dir", quote(plugin)] : []), "--session-id", SESSION_ID, ...(shot.args ?? [])].join(" "),
-      // kitty's attached client would otherwise take a row for the tmux status bar, and Claude Code
-      // shows a hint row when tmux has mouse events off.
-      ";", "set-option", "-g", "status", "off",
-      ";", "set-option", "-g", "mouse", "on",
-    ]);
-    claudePid = Number(tmux.run(["display-message", "-p", "-t", tmux.target, "#{pane_pid}"]).trim());
+    const sessionVars = Object.fromEntries(
+      [...mockSessionEnv((proxy ?? mock).port), ...TRUECOLOR_ENV].filter((arg) => arg !== "-e").map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)] as const),
+    );
+    const claude = ["claude", ...(withPlugin ? ["--plugin-dir", plugin] : []), "--session-id", SESSION_ID, ...(shot.args ?? [])];
 
     const kittyDir = join(scratch, "kitty");
     mkdirSync(kittyDir);
@@ -1121,21 +1138,31 @@ async function captureShot(shot: Shot, outDir: string): Promise<string> {
         // each progress bar into the count beside it.
         "-o", "narrow_symbols=U+25A0-U+25FF 1",
         ...(shot.theme === "light" ? LIGHT_TERMINAL : []),
-        "tmux", "-L", SOCKET, "-f", "/dev/null", "attach-session", "-t", tmux.target,
+        "-o", "allow_remote_control=socket-only", "--listen-on", address, "--directory", project, ...claude,
       ],
       {
-        env: { ...screenEnv, HOME: kittyDir, XDG_CONFIG_HOME: join(kittyDir, "config"), XDG_CACHE_HOME: join(kittyDir, "cache"), FONTCONFIG_FILE: join(kittyDir, "fonts.conf") },
+        env: {
+          ...screenEnv,
+          XDG_CONFIG_HOME: join(kittyDir, "config"),
+          XDG_CACHE_HOME: join(kittyDir, "cache"),
+          FONTCONFIG_FILE: join(kittyDir, "fonts.conf"),
+          ...sessionVars,
+          HOME: home,
+          CLAUDE_CONFIG_DIR: config,
+          TMPDIR: join(scratch, "tmp"),
+          OMCA_DISABLED_HOOKS: "stop-gates",
+          ...shot.env,
+        },
         stdout: "ignore",
         stderr: Bun.file(join(kittyDir, "kitty.log")),
       },
     );
     children.push(kitty);
     const window = await until(() => windowOf(screenEnv), `the kitty window on ${display} (log: ${join(kittyDir, "kitty.log")})`);
-    const size = await until(() => clientSize(tmux), "kitty to attach to the tmux session");
-    if (size !== `${shot.cols}x${shot.rows}`) throw new Error(`${shot.name}: kitty opened a ${size} grid, not ${shot.cols}x${shot.rows}`);
+    await until(() => (session.isUp() ? true : undefined), "Claude Code to draw in kitty");
 
-    await reachPrompt(tmux);
-    const isPrivate = () => assertPrivate(tmux.screen(), forbidden);
+    await reachPrompt(session);
+    const isPrivate = () => assertPrivate(session.screen(), forbidden);
     if (shot.format === "clip") {
       const cell = (window.width - 2 * PADDING_PX) / shot.cols;
       if (cell < CLIP_MIN_CELL_PX) throw new Error(`${shot.name}: a column is ${cell.toFixed(1)} px wide, under ${CLIP_MIN_CELL_PX}`);
@@ -1145,61 +1172,40 @@ async function captureShot(shot: Shot, outDir: string): Promise<string> {
       const raw = join(scratch, `${shot.name}.raw.mkv`);
       recording = record(area, CLIP_FPS, raw, display, screenEnv, isPrivate);
       children.push(recording.ffmpeg);
-      const played = await playClip(shot, tmux);
+      const played = await playClip(shot, session);
       const log = await recording.finish();
       isPrivate();
       return finishClip(shot, { raw, log, played, window, outDir, scratch, env });
     }
-    const raw = join(scratch, `${shot.name}.raw.${shot.format === "gif" ? "mkv" : "png"}`);
-    const out = join(outDir, `${shot.name}.${shot.format}`);
-    const isGif = shot.format === "gif";
-    if (isGif) {
-      isPrivate();
-      recording = record(window, RECORD_FPS, raw, display, screenEnv, isPrivate);
-      children.push(recording.ffmpeg);
-      await Bun.sleep(KEY_PAUSE_MS);
-      for (const char of shot.command) {
-        tmux.send("-l", char);
-        await Bun.sleep(TYPE_MS);
-      }
-    } else {
-      tmux.send("-l", shot.command);
-    }
-    let screen = await tmux.waitFor((current) => current.includes(shot.command.slice(0, 20)), READY_TIMEOUT_MS, "the command to be typed");
-    if (isGif) await Bun.sleep(KEY_PAUSE_MS / 2);
-    tmux.send("Enter");
-    screen = await tmux.settle(screen);
+    const raw = join(scratch, `${shot.name}.raw.png`);
+    const out = join(outDir, `${shot.name}.png`);
+    session.send("-l", shot.command);
+    let screen = await session.waitFor((current) => current.includes(shot.command.slice(0, 20)), READY_TIMEOUT_MS, "the command to be typed");
+    session.send("Enter");
+    screen = await session.settle(screen);
     for (const key of shot.keys) {
-      if (isGif) await Bun.sleep(KEY_PAUSE_MS);
-      tmux.send(key);
-      screen = await tmux.settle(screen);
+      session.send(key);
+      screen = await session.settle(screen);
     }
     await until(
       () => {
-        const current = tmux.screen();
+        const current = session.screen();
         if (current.includes("did not load")) throw new Error(`${shot.name}: the plugin snapshot did not load`);
         return shot.ready(current) ? true : undefined;
       },
       `${shot.name} to reach its state`,
       READY_TIMEOUT_MS,
     ).catch((error: unknown) => {
-      throw new Error(`${error instanceof Error ? error.message : String(error)}; the screen was:\n${tmux.screen()}`);
+      throw new Error(`${error instanceof Error ? error.message : String(error)}; the screen was:\n${session.screen()}`);
     });
 
-    if (recording !== undefined) {
-      await Bun.sleep(HOLD_MS);
-      await recording.finish();
-      isPrivate();
-      toGif(raw, out, env);
-    } else {
-      await Bun.sleep(PAINT_MS);
-      const shown = tmux.screen();
-      assertPrivate(shown, forbidden);
-      const area = shot.crop === "pane" ? paneArea(shown, window, shot) : window;
-      run(["import", "-silent", "-window", "root", "-crop", `${area.width}x${area.height}+${area.x}+${area.y}`, "+repage", raw], screenEnv);
-      assertPrivate(tmux.screen(), forbidden);
-      run(["magick", raw, "-strip", "-define", "png:compression-level=9", "-define", "png:exclude-chunks=date,time", out], env);
-    }
+    await Bun.sleep(PAINT_MS);
+    const shown = session.screen();
+    assertPrivate(shown, forbidden);
+    const area = shot.crop === "pane" ? paneArea(shown, window, shot) : window;
+    run(["import", "-silent", "-window", "root", "-crop", `${area.width}x${area.height}+${area.x}+${area.y}`, "+repage", raw], screenEnv);
+    assertPrivate(session.screen(), forbidden);
+    run(["magick", raw, "-strip", "-define", "png:compression-level=9", "-define", "png:exclude-chunks=date,time", out], env);
     return out;
   } finally {
     release();

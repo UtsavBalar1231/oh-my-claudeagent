@@ -79,6 +79,18 @@ const withCost = (cost: NonNullable<Payload["cost"]>, context: NonNullable<Paylo
 });
 
 describe("environment", () => {
+  test("NO_COLOR draws the same words with no color codes, and an empty value changes nothing", () => {
+    const data = withCost({ total_cost_usd: 1.5, total_duration_ms: 125_000 });
+    const drawn = render(data, ON_BRANCH, ASCII, NOW);
+    const bare = render(data, ON_BRANCH, { ...ASCII, NO_COLOR: "1" }, NOW);
+
+    expect(drawn).toContain("\x1b[");
+    expect(bare).not.toMatch(/\x1b\[[\d;]*m/);
+    expect(bare).toBe(drawn.replace(/\x1b\[[\d;]*m/g, ""));
+    expect(bare).toContain("$1.50");
+    expect(render(data, ON_BRANCH, { ...ASCII, NO_COLOR: "" }, NOW)).toBe(drawn);
+  });
+
   test.each<[Record<string, string>, GlyphTier]>([
     [{ OMCA_GLYPHS: "nerd" }, "nerd"],
     [{ OMCA_GLYPHS: " Unicode " }, "unicode"],

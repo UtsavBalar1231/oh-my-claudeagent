@@ -1,10 +1,12 @@
-import type { CommandRunResult, RenderElement, Space, Timer } from "claude-code";
+import type { CommandRunResult, RenderElement, Space, Timer, UiPressArgument } from "claude-code";
 import type { Platform } from "../src/core/path.ts";
-import { COLUMN_GAP, displayWidth, fitEnd, type Glyphs, glyphs, padEnd, usableColumns } from "../src/core/ui-kit.ts";
-import { notice, TONE_KEYS, type ViewState, type WidthTier, widthTier } from "../src/core/visual.ts";
+import { latestByType } from "../src/core/evidence.ts";
+import { displayWidth, type Glyphs, glyphs, usableColumns } from "../src/core/ui-kit.ts";
+import { notice, ON_SURFACE, type Piece, piecesWidth, TONE_KEYS, type ViewState, type WidthTier, widthTier } from "../src/core/visual.ts";
 import { reconcile } from "./agents-tracker.ts";
 import type { Features, Input } from "./dispatch.ts";
-import { type Host, reason, resolvedSession, sessionOf, type State, update } from "./host.ts";
+import * as doctorChecks from "./doctor.ts";
+import { type Host, isSpoken, reason, resolvedSession, sessionOf, type State, update } from "./host.ts";
 import * as mascots from "./mascot-player.ts";
 import { commitLayout, committedLayout, hasOverflow, type Layout, newLayout, scrollAt, scrollKeyed } from "./regions.ts";
 import type { Subcommand } from "./omca-router.ts";
@@ -13,10 +15,13 @@ import * as doctor from "./tabs/doctor.ts";
 import * as evidence from "./tabs/evidence.ts";
 import * as notepad from "./tabs/notepad.ts";
 import * as stats from "./tabs/stats.ts";
-import { isDrawable, isRemote, type Kit, kitOf, ROW_GAP, Rule, rowsAtLeast, sizeOf } from "./ui.ts";
+import * as tasks from "./tabs/tasks.ts";
+import { sync as syncTasks } from "./task-list.ts";
+import { GUTTER } from "./regions.ts";
+import { isDrawable, isRemote, type Kit, kitOf, Line, ROW_GAP, rowsAtLeast, sizeOf } from "./ui.ts";
 
 export const PANE = "omca";
-// The Agents tab's elapsed clocks tick each second, only while a terminal draws them: on Desktop every
+// The clocks and traces of the Agents and Tasks tabs tick each second, only while a terminal draws them: on Desktop every
 // state write already redraws every site. Files are read again every second tick.
 const TICK_MS = 1000;
 const READ_EVERY = 2;
@@ -32,16 +37,18 @@ const DOCK_MIN_COLUMNS = 56;
 const DOCK_MAX_COLUMNS = 96;
 const DOCK_WIDE_MAX_COLUMNS = 120;
 const DOCK_TRANSCRIPT_COLUMNS = 100;
-// Below this many body rows a dock gives the rule under the tab bar to the tab.
-const RULE_MIN_ROWS = 30;
+// Below this many body rows the line under the tab bar and the blank row after it go to the tab.
+const RULE_MIN_ROWS = 20;
 
 type Pane = State["pane"];
 type Tab = Pane["tab"];
-export type Press = (work: () => unknown) => () => Promise<void>;
+export type Press = (work: (press: UiPressArgument) => unknown) => (press: UiPressArgument) => Promise<void>;
 export type View = {
   kit: Kit;
   g: Glyphs;
   isAscii: boolean;
+  /** A screen reader reads the terminal: no bars, mascots or ticking clocks, and what they would show in words. */
+  isSpoken: boolean;
   width: number;
   tier: WidthTier;
   rows: number;
@@ -57,12 +64,12 @@ export type TabView = (host: Host, view: View) => Promise<readonly RenderElement
 
 const TABS: readonly (readonly [Tab, string])[] = [
   ["agents", "Agents"],
+  ["tasks", "Tasks"],
   ["evidence", "Evidence"],
-  ["notepad", "Notepad"],
+  ["notepad", "Notes"],
+  ["stats", "Stats"],
+  ["doctor", "Doctor"],
 ];
-
-// Reached by `/omca stats` and `/omca doctor`; the bar names the one shown after the tabs.
-const PAGES: Readonly<Partial<Record<Tab, string>>> = { stats: "Stats", doctor: "Doctor" };
 
 // Resolved at call time: the tab modules import this one, so whichever loads first would
 // otherwise read the other's exports before they exist.
@@ -70,6 +77,8 @@ function viewOf(tab: Tab): TabView {
   switch (tab) {
     case "agents":
       return agents.view;
+    case "tasks":
+      return tasks.view;
     case "evidence":
       return evidence.view;
     case "notepad":
@@ -91,16 +100,6 @@ let ticks = 0;
 let now = 0;
 let inlineRows = INLINE_ROWS;
 let viewportRows = 0;
-// The tabs whose trees the engine scrolls with no cue of its own, and the height the engine last
-// reported for the tree drawn as `shape`; ui.scroll carries it, the render event does not.
-const CUED: readonly Tab[] = ["notepad", "stats"];
-let drawnShape = "";
-let measured: { shape: string; rows: number } | undefined;
-
-// A tree's content as data: closures and the press handles the runtime stamps change every draw.
-const shapeOf = (children: readonly RenderElement[]): string =>
-  JSON.stringify(children, (key, value: unknown) => (key === "press" || typeof value === "function" ? undefined : value));
-
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 export function patchPane(host: Host, change: (pane: Pane) => Pane): Promise<void> {
@@ -119,7 +118,7 @@ export function patchPane(host: Host, change: (pane: Pane) => Pane): Promise<voi
 async function refresh(host: Host, tab?: Tab): Promise<void> {
   const root = await host.session.root();
   if ((await host.state.pane.get()).value === undefined) notepad.reset();
-  const [, pad] = await Promise.all([evidence.sync(host, root), notepad.read(host, root)]);
+  const [, pad] = await Promise.all([evidence.sync(host, root), notepad.read(host, root), syncTasks(host)]);
   if (tab === undefined && pad === undefined) return;
   const readAt = await host.clock.now();
   await patchPane(host, (pane) => ({
@@ -141,8 +140,9 @@ async function tick(host: Host): Promise<void> {
   }
   const [pane, rows] = await Promise.all([host.state.pane.get(), host.state.agents.get()]);
   const isRunning = Object.values(rows.value ?? {}).some((row) => row.status === "running");
-  if (pane.value?.tab !== "agents" || !isRunning) return;
-  if ((await host.session.surfaces()).includes("terminal")) host.ui.invalidate();
+  if (!isRunning || (pane.value?.tab !== "agents" && pane.value?.tab !== "tasks")) return;
+  // A clock that redraws each second makes a screen reader start over each second.
+  if (!(await isSpoken(host)) && (await host.session.surfaces()).includes("terminal")) host.ui.invalidate();
 }
 
 export const isPaused = (): boolean => isIdle || isBlurred;
@@ -196,13 +196,18 @@ function stop(): void {
   mascots.stop();
 }
 
-export const dockColumns = (terminal: number): number =>
+const dockColumns = (terminal: number): number =>
   Math.max(clamp(Math.round(terminal * DOCK_SHARE), DOCK_MIN_COLUMNS, DOCK_MAX_COLUMNS), Math.min(DOCK_WIDE_MAX_COLUMNS, terminal - DOCK_TRANSCRIPT_COLUMNS));
 
-export const INLINE_REQUEST_ROWS = INLINE_ROWS;
+// Narrower than this the engine seats no dock, and the rows left above the prompt are too few to work in.
+const DOCK_FROM_COLUMNS = 110;
 
-/** The seat the `full` argument asks for: the whole window in the fullscreen layout; elsewhere the engine seats the pane inline and its props say so. */
-export const seatOf = (isFull: boolean): { placement?: "full" } => (isFull ? { placement: "full" } : {});
+/**
+ * The whole window for the `full` argument, and on a terminal too narrow to dock in the fullscreen
+ * layout; elsewhere the engine seats the pane inline and its props say so.
+ */
+const seatOf = (isFull: boolean, { isFullscreen, columns }: Input<"command.run">["presentation"]): { placement?: "full" } =>
+  isFull || (isFullscreen && columns < DOCK_FROM_COLUMNS) ? { placement: "full" } : {};
 
 export async function open(host: Host, e: Input<"command.run">, tab: Tab, isFull = false): Promise<CommandRunResult> {
   await sessionOf(host);
@@ -212,7 +217,7 @@ export async function open(host: Host, e: Input<"command.run">, tab: Tab, isFull
   const columns = dockColumns(e.presentation.columns);
   // The first drawing must already know whether the person prefers reduced motion.
   await mascots.ensure(host);
-  const opened = await host.ui.open({ id: PANE, title: "OMCA", focus: true, closeOnEscape: true, backgroundColor: "transparent", rows: INLINE_ROWS, columns, ...seatOf(isFull) });
+  const opened = await host.ui.open({ id: PANE, title: "OMCA", focus: true, closeOnEscape: true, backgroundColor: "transparent", rows: INLINE_ROWS, columns, ...seatOf(isFull, e.presentation) });
   isOpen = true;
   await start(host);
   if (opened.isPlaced) return {};
@@ -244,14 +249,8 @@ export function keyButton(view: View, hotkey: string, label: string, work: () =>
   });
 }
 
-export const rule = (view: View): RenderElement => Rule(view.kit, view.width, view.g, view.isAscii);
-
 /** A row of Buttons wraps on a remote surface, whose native buttons are wider than the cells counted for them. */
 export const buttonRow = (view: View): { flexWrap?: "wrap"; rowGap?: Space } => (isRemote(view.kit) ? { flexWrap: "wrap", rowGap: ROW_GAP } : {});
-
-/** A dim line of `width` cells, a blank row when the text is empty. */
-export const edge = (view: View, text: string, width = view.width): RenderElement =>
-  view.kit.Text({ dimColor: true, children: [text === "" ? " " : fitEnd(text, width, view.g.ellipsis)] });
 
 export const blanks = (view: View, count: number): RenderElement[] =>
   Array.from({ length: Math.max(0, count) }, () => view.kit.Text({ children: [" "] }));
@@ -292,26 +291,105 @@ export function refocusRemote(host: Host, view: View, key: string, tab: Tab): vo
   if (isRemote(view.kit)) refocus(host, key, tab);
 }
 
-const selectTab = (host: Host, tab: Tab): Promise<void> => patchPane(host, (pane) => (pane.tab === tab ? pane : { ...pane, tab }));
+async function selectTab(host: Host, tab: Tab): Promise<void> {
+  await patchPane(host, (pane) => (pane.tab === tab ? pane : { ...pane, tab }));
+  // These two read more than a tick should, so they read as their tab is shown.
+  if (tab === "stats") await stats.load(host);
+  if (tab === "doctor" && (await host.state.doctor.get()).value === undefined) await doctorChecks.run(host);
+}
 
 // Desktop's scrollbar takes two cells from the tab bar whenever the body is taller than the pane.
 const SCROLLBAR_CELLS = 2;
 
-type TabCell = readonly [Tab, string, string];
+type TabCell = { id: Tab; hotkey: string; label: string; badge: Piece | undefined };
 
-// One row: the full labels when they fit, else only the active tab keeps its label and the rest shrink to their initial, which no two tabs share.
-function tabBar(width: number, active: Tab): { gap: number; cells: TabCell[]; page: string | undefined } {
-  const page = PAGES[active];
-  const full = TABS.map(([id, label], index): TabCell => [id, label, String(index + 1)]);
-  const across = (cells: readonly TabCell[], gap: number) =>
-    cells.reduce((sum, [, label, key]) => sum + displayWidth(`${key}: ${label}`), 0) + gap * (cells.length - 1 + (page === undefined ? 0 : 1)) + displayWidth(page ?? "");
-  const gap = [COLUMN_GAP, 1].find((candidate) => across(full, candidate) <= width);
-  if (gap !== undefined) return { gap, cells: full, page };
-  const cells = full.map(([id, label, key]): TabCell => [id, id === active ? label : label.charAt(0), key]);
-  return { gap: across(cells, COLUMN_GAP) <= width ? COLUMN_GAP : 1, cells, page };
+const muted = (text: string): Piece => ({ text, color: TONE_KEYS.muted });
+
+// What each tab would say if it were open: the agents at work, the plan's progress, the checks and the setup that fail now.
+async function badgesOf(host: Host, g: Glyphs): Promise<Partial<Record<Tab, Piece>>> {
+  const [agentRows, list, ledger, setup] = await Promise.all([host.state.agents.get(), host.state.tasks.get(), host.state.ledger.get(), host.state.doctor.get()]);
+  const working = Object.values(agentRows.value ?? {}).filter((row) => row.status === "running").length;
+  const progress = tasks.progressOf(list.value?.tasks ?? []);
+  const failing = latestByType(ledger.value?.entries ?? []).filter((latest) => !latest.isPassing).length;
+  const broken = (setup.value?.checks ?? []).filter((check) => check.level === "fail").length;
+  // A Nerd Font icon can run into the cell after it, so there a space parts it from its count.
+  const counted = (glyph: string, count: number) => `${glyph}${g.tier === "nerd" ? " " : ""}${count}`;
+  return {
+    ...(working > 0 ? { agents: { text: counted(g.running, working), color: TONE_KEYS.active } } : {}),
+    ...(progress === undefined ? {} : { tasks: muted(`${progress.done}/${progress.total}`) }),
+    ...(failing > 0 ? { evidence: { text: counted(g.cross, failing), color: TONE_KEYS.fail } } : {}),
+    ...(broken > 0 ? { doctor: { text: counted(g.cross, broken), color: TONE_KEYS.fail } } : {}),
+  };
 }
 
-export function bodyRows(host: Host, e: Input<"ui.render Pane">, isInline: boolean): number {
+type TabLook = { gap: number; hasKeys: boolean; isShort: boolean; isBare?: boolean };
+
+const TAB_LOOKS: readonly TabLook[] = [
+  { gap: 3, hasKeys: true, isShort: false },
+  { gap: 2, hasKeys: true, isShort: false },
+  { gap: 2, hasKeys: false, isShort: false },
+  { gap: 2, hasKeys: true, isShort: true },
+  { gap: 1, hasKeys: false, isShort: true },
+  { gap: 1, hasKeys: false, isShort: true, isBare: true },
+];
+
+const tabName = ({ id, label }: TabCell, active: Tab, { isShort }: TabLook): string => (isShort && id !== active ? label.slice(0, 1) : label);
+
+// A remote surface draws the hotkey and a colon before every label, in every look.
+const remoteLabel = (cell: TabCell, active: Tab, look: TabLook): string => `${tabName(cell, active, look)}${cell.badge === undefined || look.isBare ? "" : ` ${cell.badge.text}`}`;
+
+function tabPieces(cell: TabCell, active: Tab, look: TabLook): Piece[] {
+  const { id, hotkey, badge } = cell;
+  const { hasKeys, isBare } = look;
+  const isActive = id === active;
+  const text = tabName(cell, active, look);
+  return [
+    ...(hasKeys ? [{ text: `${hotkey} `, color: isActive ? TONE_KEYS.info : TONE_KEYS.muted }] : []),
+    isActive ? { text, color: ON_SURFACE, bold: true as const } : muted(text),
+    ...(badge === undefined || isBare ? [] : [{ text: " " }, badge]),
+  ];
+}
+
+/**
+ * The tabs in one row, each a card whose focus bar takes the column before it, and under them a line that
+ * thickens beneath the open one. The look with the most room that fits is drawn; every tab keeps its place.
+ */
+function tabBar(kit: Kit, g: Glyphs, width: number, active: Tab, cells: readonly TabCell[], hasRule: boolean, press: (cell: TabCell) => (e: UiPressArgument) => Promise<void>): RenderElement[] {
+  const drawn = (look: TabLook) => cells.map((cell) => tabPieces(cell, active, look));
+  const cellsOf = (look: TabLook) => (isRemote(kit) ? cells.map((cell) => displayWidth(`${cell.hotkey}: ${remoteLabel(cell, active, look)}`)) : drawn(look).map(piecesWidth));
+  const across = (look: TabLook) => cellsOf(look).reduce((sum, one) => sum + one, look.gap * (cells.length - 1));
+  const look = TAB_LOOKS.find((one) => across(one) <= width) ?? { gap: 1, hasKeys: false, isShort: true, isBare: true };
+  const pieces = drawn(look);
+  if (isRemote(kit)) {
+    const button = (cell: TabCell) =>
+      kit.Button({
+        key: cell.hotkey,
+        hotkey: cell.hotkey,
+        label: remoteLabel(cell, active, look),
+        plain: true,
+        ...(cell.id === active ? {} : { dimColor: true }),
+        onPress: press(cell),
+      });
+    return [kit.Box({ key: "tabs-0", flexDirection: "row", columnGap: look.gap, children: cells.map(button) })];
+  }
+  const bar = kit.Box({
+    key: "tabs-0",
+    flexDirection: "row",
+    marginLeft: -GUTTER,
+    columnGap: look.gap - GUTTER,
+    children: cells.map((cell, at) => kit.Button({ key: cell.hotkey, hotkey: cell.hotkey, label: cell.label, onPress: press(cell), children: [kit.Box({ key: `tab-${cell.id}`, children: [Line(kit, pieces[at] ?? [])] })] })),
+  });
+  if (!hasRule) return [bar];
+  const heavy = g.tier === "ascii" ? "=" : "━";
+  const line = pieces.flatMap((tab, at): Piece[] => {
+    const cellsWide = piecesWidth(tab);
+    const isActive = cells[at]?.id === active;
+    return [isActive ? { text: heavy.repeat(cellsWide), color: TONE_KEYS.info } : { text: g.rule.repeat(cellsWide), color: TONE_KEYS.rule }, { text: g.rule.repeat(at === pieces.length - 1 ? 0 : look.gap), color: TONE_KEYS.rule }];
+  });
+  return [bar, Line(kit, [...line, { text: g.rule.repeat(Math.max(0, width - piecesWidth(line))), color: TONE_KEYS.rule }]), kit.Text({ children: [" "] })];
+}
+
+function bodyRows(host: Host, e: Input<"ui.render Pane">, isInline: boolean): number {
   const shown = e.props.scroll.bodyRows;
   const rows = e.viewport?.rows ?? 0;
   if (rows !== viewportRows) {
@@ -326,53 +404,39 @@ export function bodyRows(host: Host, e: Input<"ui.render Pane">, isInline: boole
 
 async function draw(host: Host, e: Input<"ui.render Pane">): Promise<RenderElement> {
   const { home, platform, glyphTier } = resolvedSession();
-  const kit = kitOf(host.ui.resolve(e), e.surface, { tier: glyphTier, isStill: mascots.still() });
-  const { Box, Text, Button } = kit;
-  const width = usableColumns(e.props.bodyColumns);
+  const spoken = await isSpoken(host);
+  const kit = kitOf(host.ui.resolve(e), e.surface, { tier: glyphTier, isStill: mascots.still(), isBare: spoken });
+  const { Box, Text } = kit;
+  // A remote surface scrolls the whole tree itself and draws its own focus, so its drawings need no gutter and leave the terminal's windows as they are.
+  const isTerminal = !isRemote(kit);
+  const gutter = isTerminal ? GUTTER : 0;
+  const width = Math.max(0, usableColumns(e.props.bodyColumns) - gutter);
   const isInline = e.props.placement === "inline";
   const rows = bodyRows(host, e, isInline);
   const pane = await host.state.pane.get();
   const g = glyphs(glyphTier);
   const isAscii = g.tier === "ascii";
   const active = pane.value?.tab ?? "agents";
-  const press: Press = (work) => async () => {
+  const press: Press = (work) => async (pressed) => {
     try {
-      await work();
+      await work(pressed);
     } catch (error) {
       host.log(`omca pane action failed: ${reason(error)}`);
     }
   };
-  const bar = tabBar(width - (isRemote(kit) ? SCROLLBAR_CELLS : 0), active);
-  const tabs = [
-    Box({
-      key: "tabs-0",
-      flexDirection: "row",
-      columnGap: bar.gap,
-      children: [
-        ...bar.cells.map(([id, label, key]) =>
-          Button({
-            key,
-            hotkey: key,
-            label,
-            plain: true,
-            ...(id === active ? {} : { dimColor: true }),
-            onPress: press(async () => {
-              await selectTab(host, id);
-              if (isRemote(kit)) refocus(host, key, id);
-            }),
-          }),
-        ),
-        ...(bar.page === undefined ? [] : [Text({ bold: true, children: [bar.page] })]),
-      ],
+  const badges = await badgesOf(host, g);
+  const cells = TABS.map(([id, label], index): TabCell => ({ id, hotkey: String(index + 1), label, badge: badges[id] }));
+  const hasRule = isTerminal && rows >= RULE_MIN_ROWS;
+  const tabs = tabBar(kit, g, width - (isTerminal ? 0 : SCROLLBAR_CELLS), active, cells, hasRule, (cell) =>
+    press(async () => {
+      await selectTab(host, cell.id);
+      if (!isTerminal) refocus(host, cell.hotkey, cell.id);
     }),
-  ];
-  const hasRule = !isInline && rows >= RULE_MIN_ROWS;
-  const chrome = tabs.length + (hasRule ? 1 : 0);
+  );
+  const chrome = tabs.length;
   const tier = widthTier(e.props.bodyColumns);
-  const layout = newLayout(chrome, e.props.scroll.offset);
-  const view: View = { kit, g, isAscii, width, tier, rows: Math.max(0, rows - chrome), isInline, home, platform, now, press, layout, viewing: e.props.view.agentId };
-  // A remote surface scrolls the whole tree itself, so its drawings leave the terminal's windows as they are.
-  const isTerminal = !isRemote(kit);
+  const layout = newLayout(chrome, e.props.scroll.offset, gutter);
+  const view: View = { kit, g, isAscii, isSpoken: spoken, width, tier, rows: Math.max(0, rows - chrome), isInline, home, platform, now, press, layout, viewing: e.props.view.agentId };
   let body: readonly RenderElement[];
   try {
     body = await viewOf(active)(host, view);
@@ -380,28 +444,19 @@ async function draw(host: Host, e: Input<"ui.render Pane">): Promise<RenderEleme
     host.log(`omca ${active} tab failed: ${reason(error)}`);
     body = [Text({ color: TONE_KEYS.fail, children: [`${g.cross} The ${active} tab failed: ${reason(error)}`] })];
   }
-  if (!isTerminal) {
-    const above = [...tabs, ...(hasRule ? [rule(view)] : [])];
-    return remoteTree(host, kit, { width, above, body, label: `${active} tab`, cross: g.cross, surface: e.surface });
-  }
-  const drawnRows = [...tabs, ...body].reduce((sum, child) => sum + rowsAtLeast(child), hasRule ? 1 : 0);
+  if (!isTerminal) return remoteTree(host, kit, { width, above: tabs, body, label: `${active} tab`, cross: g.cross, surface: e.surface });
+  const drawnRows = [...tabs, ...body].reduce((sum, child) => sum + rowsAtLeast(child), 0);
   // The engine raises the wheel only over a tree taller than the body, so a tab that fits but holds
   // a region with more to show gets rows past the body, and those rows never scroll the pane.
   const isPadded = hasOverflow(layout) && drawnRows <= rows;
   if (isPadded) body = [...body, ...blanks(view, rows + 1 - drawnRows)];
   commitLayout(PANE, { ...layout, isPadded, treeRows: isPadded ? rows + 1 : drawnRows });
-  const children = [...tabs, ...(hasRule ? [rule(view)] : []), ...body];
-  drawnShape = CUED.includes(active) && !isPadded ? shapeOf(children) : "";
-  const cues =
-    drawnShape === ""
-      ? []
-      : [lessCue(view, e.props.scroll.offset), moreCue(view, e.props.scroll, isInline ? rows : 0, children)].filter((cue) => cue !== undefined);
-  return Box({ flexDirection: "column", width, ...(isInline ? { minHeight: rows } : {}), children: [...children, ...cues] });
+  return Box({ flexDirection: "column", width: width + gutter, paddingLeft: gutter, ...(isInline ? { minHeight: rows } : {}), children: [...tabs, ...body] });
 }
 
 // A remote surface refuses a tree past its size cap whole, which would leave the pane blank. The
 // largest elements go first, so the small ones a view steers by (its header, Find field and keys) stay.
-export function remoteTree(
+function remoteTree(
   host: Host,
   kit: Kit,
   { width, above, body, label, cross, surface }: { width: number; above: readonly RenderElement[]; body: readonly RenderElement[]; label: string; cross: string; surface: string },
@@ -433,51 +488,12 @@ export function remoteTree(
   return Box({ flexDirection: "column", width, children: [...above, noticeText, ...kept.map(({ element }) => element)] });
 }
 
-// Drawn over the window's first row once the engine has scrolled past the tree's top.
-function lessCue({ g, width, kit }: View, offset: number): RenderElement | undefined {
-  if (offset <= 0) return undefined;
-  const text = fitEnd(`  ${g.up} more`, width, g.ellipsis);
-  return kit.Box({
-    key: "less-cue",
-    position: "absolute",
-    top: offset,
-    left: 0,
-    width,
-    children: [kit.Text({ dimColor: true, children: [padEnd(text, width)] })],
-  });
-}
-
-// Drawn over the window's last row while the tree runs past it: the engine's exact height once a
-// scroll has reported it for this very tree, else the fewest rows the tree can take.
-function moreCue(
-  view: View,
-  { offset, bodyRows }: Input<"ui.render Pane">["props"]["scroll"],
-  minHeight: number,
-  children: readonly RenderElement[],
-): RenderElement | undefined {
-  const rows =
-    measured?.shape === drawnShape
-      ? measured.rows
-      : Math.max(minHeight, children.reduce((sum, child) => sum + rowsAtLeast(child), 0));
-  if (bodyRows <= 0 || offset + bodyRows >= rows) return undefined;
-  const { g, width, kit } = view;
-  const text = fitEnd(`  ${g.down} more ${g.dot} ${g.up}${g.down} scroll`, width, g.ellipsis);
-  return kit.Box({
-    key: "more-cue",
-    position: "absolute",
-    top: offset + bodyRows - 1,
-    left: 0,
-    width,
-    children: [kit.Text({ dimColor: true, children: [padEnd(text, width)] })],
-  });
-}
-
 export const pane: Features = {
   "session.start": {
     async post(host) {
       await host.command.register({
         name: "omca",
-        description: "Open the OMCA pane: agents, evidence and notepad, or its stats and doctor pages; full takes the whole window",
+        description: "Open the OMCA pane: agents, tasks, evidence, notes, stats and doctor; full takes the whole window",
         argumentHint: "[full] [stats|doctor]",
         immediate: true,
       });
@@ -519,6 +535,7 @@ export const pane: Features = {
       if (e.id === PANE) {
         isOpen = false;
         stop();
+        tasks.reset();
       }
       return undefined;
     },
@@ -527,8 +544,10 @@ export const pane: Features = {
     async pre(host, e) {
       if (e.component !== "Pane" || e.requestId !== PANE) return undefined;
       const tab = (await host.state.pane.get()).value?.tab;
-      if (tab === "agents") agents.focus(e);
-      if (tab === "notepad") notepad.focus(e);
+      if (tab === "agents") agents.focus(host, e);
+      if (tab === "tasks") tasks.focus(host, e);
+      if (tab === "evidence") evidence.focus(host, e);
+      if (tab === "notepad") notepad.focus(host, e);
       return undefined;
     },
   },
@@ -538,7 +557,6 @@ export const pane: Features = {
       // A remote surface has already moved its own scroll container and sends no pointer; any other
       // answer than the engine's own snaps the pane back.
       if (!(await host.session.surfaces()).includes("terminal")) return undefined;
-      if (drawnShape !== "") measured = { shape: drawnShape, rows: e.contentRows };
       if (e.origin.kind !== "person") return undefined;
       const layout = committedLayout(PANE);
       // The wheel moves only what is under it. Over nothing, the engine gets the tick only while the
@@ -552,6 +570,8 @@ export const pane: Features = {
       }
       const tab = (await host.state.pane.get()).value?.tab;
       if (tab === "agents" && agents.scroll(host, e)) return { answer: {} };
+      if (tab === "tasks" && tasks.scroll(host, e)) return { answer: {} };
+      if (tab === "notepad" && notepad.scroll(host, e)) return { answer: {} };
       if (tab === "evidence") return evidence.scroll(host, e) ? { answer: {} } : undefined;
       // A key no tab took moves a region: a page key asks for `bodyRows`, Home and End for `contentRows`.
       const step = Math.abs(e.by) === e.bodyRows ? "page" : Math.abs(e.by) === e.contentRows ? "end" : "row";
@@ -559,9 +579,7 @@ export const pane: Features = {
         host.ui.invalidate();
         return { answer: {} };
       }
-      if (tab !== "doctor" || !doctor.scroll(e.by, e.contentRows)) return layout.isPadded ? { answer: {} } : undefined;
-      host.ui.invalidate();
-      return { answer: {} };
+      return layout.isPadded ? { answer: {} } : undefined;
     },
   },
   "ui.render Pane": {

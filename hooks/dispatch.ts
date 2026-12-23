@@ -41,6 +41,7 @@ type Sites = {
   "ui.render ToolUse": [RenderInput<"ToolUse">, RenderElement];
   "ui.render ToolResult": [RenderInput<"ToolResult">, RenderElement];
   "ui.render ToolGroup": [RenderInput<"ToolGroup">, RenderElement];
+  "ui.render AgentRow": [RenderInput<"AgentRow">, RenderElement];
   "ui.render taskrow": [Extract<PluginRenderInput, { component: "taskrow" }>, RenderElement];
   "ui.render StatusLine": [RenderInput<"StatusLine">, RenderElement];
   "session.state": [Args<"session.state">, EventResult<"session.state">];

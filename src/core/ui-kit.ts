@@ -290,6 +290,18 @@ export function formatUsd(usd: number): string {
 
 export const two = (value: number) => String(value).padStart(2, "0");
 
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/** How long ago something was, in its largest unit alone. */
+export function sinceText(ms: number): string {
+  if (ms < MINUTE_MS) return "just now";
+  if (ms < HOUR_MS) return `${Math.floor(ms / MINUTE_MS)}m ago`;
+  if (ms < DAY_MS) return `${Math.floor(ms / HOUR_MS)}h ago`;
+  return `${Math.floor(ms / DAY_MS)}d ago`;
+}
+
 export function formatWhen(at: number | string): string {
   const date = new Date(at);
   return `${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`;

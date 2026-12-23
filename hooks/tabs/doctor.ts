@@ -1,129 +1,87 @@
 import type { RenderElement } from "claude-code";
 import type { Fix } from "../../src/core/doctor-checks.ts";
-import { lastStart, stepStart, windowEnd } from "../../src/core/list-window.ts";
 import { tildePath } from "../../src/core/path.ts";
 import { clockOf, displayWidth, fitEnd, KEYS, padEnd, wrapText } from "../../src/core/ui-kit.ts";
-import { chip, fitPieces, levelMark, type Piece, piecesWidth, type ThemeKey, TONE_KEYS } from "../../src/core/visual.ts";
+import { fitPieces, levelMark, type Piece, piecesWidth, type ThemeKey, TONE_KEYS } from "../../src/core/visual.ts";
 import * as doctor from "../doctor.ts";
 import { fillPrompt, type Host, type State } from "../host.ts";
 import type { Subcommand } from "../omca-router.ts";
-import { blanks, edge, keyButton, noticeRow, open, type TabView, type View } from "../pane.ts";
-import { isRemote, Line } from "../ui.ts";
+import { boxOf, keyOf, show } from "../mascot-player.ts";
+import { blanks, keyButton, noticeRow, open, type TabView, type View, wrapAt } from "../pane.ts";
+import type { Unit } from "../regions.ts";
+import { type Key, Keys, label, muted, Page, Section, spaced, spaces } from "../rows.ts";
+import { boxSize, Line } from "../ui.ts";
 
 type Check = State["doctor"]["checks"][number];
 type Applied = NonNullable<State["doctor"]["applied"]>;
 
-const LABEL = 14;
-const GAP = 3;
-// The widest chip, `! WARN` padded in Unicode or bracketed in ASCII, and the space after it.
-const CHIP = 9;
-const WORDS: Readonly<Record<Check["level"], string>> = { ok: "OK", warn: "WARN", fail: "FAIL", info: "INFO" };
+const INDENT = 2;
+const NAME_GAP = 3;
+const GAP = 2;
+const VERDICT_ROWS = 3;
+const MASCOT_FROM_ROWS = 14;
+const MIN_TITLE = 24;
+const FIXER = "oh-my-claudeagent:build-fixer";
+const BODY = "doctor-body";
+const WORDS: Readonly<Record<Check["level"], string>> = { ok: "works", warn: "worth a look", fail: "broken", info: "for your information" };
 // One key per check that names a command to run; r, i and o are taken, and digits switch tabs.
 const PROMPT_KEYS: Readonly<Record<string, string>> = { server: "m", style: "y", agent: "g", statusline: "s", installs: "p" };
 const PASSING_KEY = "o";
-// Below this a detail column would be too narrow for the longest variable name it quotes.
-const MIN_DETAIL = 50;
 const DIFF_ROWS = 16;
-const EDGE_ROWS = 2;
 const SEVERITY: Readonly<Record<Check["level"], number>> = { fail: 0, warn: 1, info: 2, ok: 3 };
 const FIXES: Readonly<Record<Fix, { key: string; label: string; done: string }>> = {
   "add-refresh-interval": { key: "i", label: "Add refreshInterval 5", done: "Added refreshInterval 5 to statusLine in" },
 };
 
-let first = 0;
 let isPassingShown = false;
-let laid: { heights: readonly number[]; room: number } | undefined;
-
-// Home and End ask for the drawn tree's whole height, which is one window here, so they jump to the ends.
-export function scroll(by: number, contentRows: number): boolean {
-  if (laid === undefined) return false;
-  const rows = Math.abs(by) >= contentRows ? Math.sign(by) * laid.heights.reduce((sum, height) => sum + height, 0) : by;
-  first = stepStart(laid.heights, first, rows, laid.room);
-  return true;
-}
 
 export const command: Subcommand = async (host, e, _args, isFull) => {
-  first = 0;
   isPassingShown = false;
   const answer = await open(host, e, "doctor", isFull);
   await doctor.run(host);
   return answer;
 };
 
-function summary(checks: readonly Check[], g: View["g"]): Piece[] {
-  return (["fail", "warn", "info", "ok"] as const)
-    .map((level) => [level, checks.filter((check) => check.level === level).length] as const)
-    .filter(([, count]) => count > 0)
-    .flatMap(([level, count], index) => {
-      const { glyph, color } = levelMark(level, g);
-      return [...(index === 0 ? [] : [{ text: "  " }]), { text: glyph, color }, { text: ` ${count} ${level}` }];
-    });
-}
+const line = (view: View, pieces: readonly Piece[]): Unit => ({ element: Line(view.kit, fitPieces(pieces, view.width, view.g.ellipsis)), rows: 1 });
 
-type Rows = { element: RenderElement; height: number };
-
-function checkRows(host: Host, view: View, check: Check): Rows {
-  const { Box, Button, Text } = view.kit;
-  const { glyph } = levelMark(check.level, view.g);
-  const isStacked = view.width - CHIP - LABEL < MIN_DETAIL;
-  const indent = isStacked ? 2 : CHIP + LABEL;
-  const badge = chip(`${glyph} ${WORDS[check.level]}`, check.level, view.isAscii);
-  const lead: Piece[] = [badge, { text: " ".repeat(Math.max(1, CHIP - displayWidth(badge.text))) }];
-  const detail = wrapText(check.detail, view.width - indent);
-  const line = (pieces: readonly Piece[]) => Line(view.kit, pieces);
-  const lines = isStacked
-    ? [line([...lead, { text: check.label, bold: true }]), ...detail.map((text) => line([{ text: `  ${text}` }]))]
-    : detail.map((text, index) =>
-        line(index === 0 ? [...lead, { text: padEnd(check.label, LABEL), bold: true }, { text }] : [{ text: `${" ".repeat(indent)}${text}` }]),
-      );
-  const room = Math.max(1, view.width - indent - displayWidth("x: "));
+/** A check that needs a look: its mark and name, what it found in full, then the key that mends it. */
+function problemUnits(host: Host, view: View, check: Check): Unit[] {
+  const { kit, width, g } = view;
+  const { glyph, color } = levelMark(check.level, g);
   const { fix, prompt } = check;
   const actions = [
     ...(fix === undefined ? [] : [keyButton(view, FIXES[fix].key, FIXES[fix].label, () => doctor.fix(host, fix))]),
     ...(prompt === undefined
       ? []
       : [
-          Button({
+          kit.Button({
             key: `prompt-${check.id}`,
             ...(PROMPT_KEYS[check.id] === undefined ? {} : { hotkey: PROMPT_KEYS[check.id] }),
-            label: fitEnd(`Use ${prompt}`, room, view.g.ellipsis),
+            label: fitEnd(`Use ${prompt}`, Math.max(1, width - INDENT - displayWidth("x: ")), g.ellipsis),
             plain: true,
             onPress: view.press(() => fillPrompt(host, prompt)),
           }),
         ]),
   ];
-  const children = [
-    ...lines,
-    ...actions.map((action, index) => Box({ key: `action-${check.id}-${index}`, flexDirection: "row", children: [Text({ children: [" ".repeat(indent)] }), action] })),
+  return [
+    line(view, [{ text: `${glyph} `, color }, label(check.label), muted(`  ${WORDS[check.level]}`)]),
+    ...wrapText(check.detail, width - INDENT).map((text) => line(view, [spaces(INDENT), { text }])),
+    ...actions.map((action, index) => ({ element: kit.Box({ key: `action-${check.id}-${index}`, flexDirection: "row", children: [kit.Text({ children: [" ".repeat(INDENT)] }), action] }), rows: 1 })),
   ];
-  return {
-    element: Box({ key: `check-${check.id}`, flexDirection: "column", hover: { backgroundColor: TONE_KEYS.focus }, children }),
-    height: children.length,
-  };
 }
 
-function passingRow(host: Host, view: View, passes: readonly Check[]): Rows {
-  const { Box } = view.kit;
-  const toggle = () => {
-    isPassingShown = !isPassingShown;
-    host.ui.invalidate();
-  };
-  const button = keyButton(view, PASSING_KEY, isPassingShown ? "Hide passing" : "Show passing", toggle);
-  const { glyph, color } = levelMark("ok", view.g);
-  const room = view.width - displayWidth(`${PASSING_KEY}: Show passing`) - GAP;
-  const folded: Piece[] = [
-    { text: glyph, color },
-    { text: ` ${passes.length} ok ${view.g.dot} ${passes.map((check) => check.label).join(", ")}`, dimColor: true },
-  ];
-  return {
-    element: Box({
-      key: "passing",
-      flexDirection: "row",
-      columnGap: GAP,
-      children: [button, ...(isPassingShown ? [] : [Line(view.kit, fitPieces(folded, room, view.g.ellipsis))])],
-    }),
-    height: 1,
-  };
+// The checks that pass, named on as few rows as they take, or each with its detail once unfolded.
+function passingUnits(view: View, passes: readonly Check[]): Unit[] {
+  const { g, width } = view;
+  if (passes.length === 0) return [];
+  const { glyph, color } = levelMark("ok", g);
+  const heading: Unit = { element: Section(view, "Working", String(passes.length)), rows: 1 };
+  if (!isPassingShown) {
+    const names = passes.map((check): Piece[] => [{ text: `${glyph} `, color }, { text: check.label }]);
+    return [heading, ...wrapAt(names, width, NAME_GAP, piecesWidth).map((row) => line(view, row.flatMap((name, at) => [...(at === 0 ? [] : [spaces(NAME_GAP)]), ...name])))];
+  }
+  const cells = Math.max(...passes.map((check) => displayWidth(check.label)));
+  return [heading, ...passes.map((check) => line(view, [{ text: `${glyph} `, color }, { text: padEnd(check.label, cells + 2) }, muted(check.detail)]))];
 }
 
 function diffColor(line: string, index: number): { color?: ThemeKey; dimColor?: boolean } {
@@ -133,85 +91,78 @@ function diffColor(line: string, index: number): { color?: ThemeKey; dimColor?: 
   return {};
 }
 
-function appliedRows(view: View, applied: Applied): { elements: RenderElement[]; height: number } {
-  const { Text } = view.kit;
-  const ellipsis = view.g.ellipsis;
+/** What a fix just changed: the file, its backup and the diff. */
+function appliedUnits(view: View, applied: Applied): Unit[] {
+  const { g, width, kit } = view;
   const lines = applied.diff.split("\n");
   const shown = lines.slice(0, DIFF_ROWS);
-  const { glyph, color } = levelMark("ok", view.g);
-  const done = `${FIXES[applied.fix].done} ${tildePath(view.platform, applied.path, view.home)}`;
-  const backup = `Backup: ${tildePath(view.platform, applied.backupPath, view.home)}`;
-  const more = lines.length > shown.length;
-  return {
-    elements: [
-      Text({ wrap: "wrap", children: [Text({ color, children: [`${glyph} `] }), done] }),
-      Text({ dimColor: true, wrap: "wrap", children: [`  ${backup}`] }),
-      ...shown.map((line, index) =>
-        Text({ ...diffColor(line, index), children: [`  ${fitEnd(line, view.width - 2, ellipsis)}`] }),
-      ),
-      ...(more ? [Text({ dimColor: true, children: [`  ${ellipsis} ${lines.length - shown.length} more diff lines`] })] : []),
-    ],
-    height: wrapText(`${glyph} ${done}`, view.width).length + wrapText(backup, view.width - 2).length + shown.length + (more ? 1 : 0),
-  };
+  const { glyph, color } = levelMark("ok", g);
+  const said = (text: string, isMuted: boolean) => wrapText(text, width - INDENT).map((row): Unit => line(view, [spaces(INDENT), isMuted ? muted(row) : { text: row }]));
+  return [
+    line(view, [{ text: `${glyph} `, color }, label(FIXES[applied.fix].done)]),
+    ...said(tildePath(view.platform, applied.path, view.home), false),
+    ...said(`Backup: ${tildePath(view.platform, applied.backupPath, view.home)}`, true),
+    ...shown.map((text, index): Unit => ({ element: kit.Text({ ...diffColor(text, index), children: [`  ${fitEnd(text.replaceAll("\t", "  "), width - INDENT, g.ellipsis)}`] }), rows: 1 })),
+    ...(lines.length > shown.length ? [line(view, [spaces(INDENT), muted(`${g.ellipsis} ${lines.length - shown.length} more diff lines`)])] : []),
+  ];
+}
+
+/** The verdict on the whole setup, beside a mascot that wears it. */
+function verdict(host: Host, view: View, checks: readonly Check[], status: string): { element: RenderElement; rows: number } {
+  const { kit, g, width } = view;
+  const count = (level: Check["level"]) => checks.filter((check) => check.level === level).length;
+  const [failed, warned] = [count("fail"), count("warn")];
+  const title = failed > 0 ? `${failed} ${failed === 1 ? "thing is" : "things are"} broken` : warned > 0 ? `${warned} ${warned === 1 ? "thing needs" : "things need"} a look` : "Everything works";
+  const state = failed > 0 ? "failed" : warned > 0 ? "working" : "done";
+  const box = boxOf(VERDICT_ROWS);
+  const { columns, rows } = boxSize(box);
+  const hasRoom = view.rows >= MASCOT_FROM_ROWS && width - columns - GAP >= MIN_TITLE;
+  const mascot = hasRoom ? kit.mascot(FIXER, state, keyOf("doctor"), 0, box) : null;
+  show(host, kit, mascot === null ? [] : [{ id: "doctor", type: FIXER, state, box }]);
+  const room = mascot === null ? width : width - columns - GAP;
+  const words = [Line(kit, fitPieces([label(title)], room, g.ellipsis)), Line(kit, fitPieces([muted(status)], room, g.ellipsis))];
+  if (mascot === null) return { element: kit.Box({ flexDirection: "column", children: words }), rows: words.length };
+  return { element: kit.Box({ key: "verdict", flexDirection: "row", columnGap: GAP, children: [kit.Box({ width: columns, flexShrink: 0, children: [mascot] }), kit.Box({ flexDirection: "column", width: room, children: words })] }), rows };
 }
 
 export const view: TabView = async (host, view) => {
-  const { Box, Text } = view.kit;
   const state = (await host.state.doctor.get()).value;
-  const runKey = (label: string) =>
-    keyButton(view, KEYS.reload, label, () => {
+  const run: Key = {
+    hotkey: KEYS.reload,
+    label: "Run again",
+    work: () => {
       isPassingShown = false;
       return doctor.run(host);
-    });
-  const words = { loading: "Running the checks", empty: "The doctor checks have not run in this session." };
-  const isTerminal = !isRemote(view.kit);
-  if (isTerminal) laid = undefined;
-  if (state === undefined) return [noticeRow(view, { kind: "empty" }, words), runKey("Run checks")];
+    },
+  };
+  const words = { loading: "Running the checks", empty: "The checks have not run in this session." };
+  const alone = (key: Key) => Keys(view, "doctor-keys", [key]);
+  if (state === undefined) return [noticeRow(view, { kind: "empty" }, words), alone({ ...run, label: "Run the checks" })];
   if (state.checks.length === 0) {
     if (state.isRunning) return [noticeRow(view, { kind: "loading" }, words)];
-    if (state.error !== null) return [noticeRow(view, { kind: "error", reason: state.error }, words), runKey("Run again")];
-    return [noticeRow(view, { kind: "empty" }, words), runKey("Run checks")];
+    if (state.error !== null) return [noticeRow(view, { kind: "error", reason: state.error }, words), alone(run)];
+    return [noticeRow(view, { kind: "empty" }, words), alone({ ...run, label: "Run the checks" })];
   }
-  const button = runKey("Run again");
-  const room = view.width - displayWidth(`${KEYS.reload}: Run again`) - GAP;
-  const counts = summary(state.checks, view.g);
-  const checked: Piece = { text: `  checked ${clockOf(state.ranAt)}`, color: TONE_KEYS.muted };
-  const status: Piece[] = state.isRunning
-    ? [{ text: `Running the checks${view.g.ellipsis}`, color: TONE_KEYS.muted }]
-    : [...counts, ...(piecesWidth([...counts, checked]) <= room ? [checked] : [])];
-  const error = state.error === null ? undefined : `${view.g.cross} ${state.error}`;
-  const applied = state.applied === null ? undefined : appliedRows(view, state.applied);
-  const head = [
-    Box({ key: "head", flexDirection: "row", columnGap: GAP, children: [button, Line(view.kit, fitPieces(status, room, view.g.ellipsis))] }),
-    ...(error === undefined ? [] : [Text({ color: TONE_KEYS.fail, wrap: "wrap", children: [error] })]),
-    ...(applied?.elements ?? []),
-  ];
-  const headHeight = 1 + (error === undefined ? 0 : wrapText(error, view.width).length) + (applied?.height ?? 0);
-  const sorted = state.checks.toSorted((a, b) => SEVERITY[a.level] - SEVERITY[b.level]);
-  const passes = sorted.filter((check) => check.level === "ok");
-  const checks = [
-    ...sorted.filter((check) => check.level !== "ok").map((check) => checkRows(host, view, check)),
-    ...(passes.length === 0 ? [] : [passingRow(host, view, passes)]),
-    ...(isPassingShown ? passes.map((check) => checkRows(host, view, check)) : []),
-  ];
-  const heights = checks.map(({ height }) => height);
-  const space = view.rows - headHeight;
-  if (!isTerminal || heights.reduce((sum, height) => sum + height, 0) <= space) return [...head, ...checks.map(({ element }) => element)];
-  const windowRows = Math.max(1, space - EDGE_ROWS);
-  first = Math.min(first, lastStart(heights, windowRows));
-  laid = { heights, room: windowRows };
-  const capacity = first > 0 ? windowRows : Math.max(1, space - 1);
-  const end = windowEnd(heights, first, capacity);
-  const shown = heights.slice(first, end).reduce((sum, height) => sum + height, 0);
-  view.layout.lists.push({ left: 0, top: headHeight, width: view.width, height: (first > 0 ? 1 : 0) + capacity + 1, move: (by) => (first = stepStart(heights, first, by, windowRows)) });
-  // The engine raises ui.scroll only for a tree taller than the body, so this one row past the
-  // window is what brings the arrows and the wheel to `scroll`.
-  return [
-    ...head,
-    ...(first > 0 ? [edge(view, `  ${view.g.up} ${first} more`)] : []),
-    ...checks.slice(first, end).map(({ element }) => element),
-    ...blanks(view, capacity - shown),
-    edge(view, end < checks.length ? `  ${view.g.down} ${checks.length - end} more ${view.g.dot} ${view.g.up}${view.g.down} scroll` : ""),
-    ...blanks(view, 1),
-  ];
+  const { g, width } = view;
+  const passes = state.checks.filter((check) => check.level === "ok");
+  const problems = state.checks.filter((check) => check.level !== "ok").toSorted((a, b) => SEVERITY[a.level] - SEVERITY[b.level]);
+  const status = state.isRunning ? `Checking again${g.ellipsis}` : `${passes.length} of ${state.checks.length} checks pass ${g.dot} checked at ${clockOf(state.ranAt)}`;
+  const head = verdict(host, view, state.checks, status);
+  const error = state.error === null ? [] : wrapText(`${g.cross} ${state.error}`, width).map((text) => line(view, [{ text, color: TONE_KEYS.fail }]));
+  const toggle: Key = {
+    hotkey: PASSING_KEY,
+    label: isPassingShown ? "Hide details" : "Show what works",
+    short: "Details",
+    work: () => {
+      isPassingShown = !isPassingShown;
+      host.ui.invalidate();
+    },
+  };
+  return Page(view, {
+    key: BODY,
+    head: [head.element, ...blanks(view, view.rows >= MASCOT_FROM_ROWS ? 1 : 0)],
+    headRows: head.rows + (view.rows >= MASCOT_FROM_ROWS ? 1 : 0),
+    units: spaced(view, [error, state.applied === null ? [] : appliedUnits(view, state.applied), ...problems.map((check) => problemUnits(host, view, check)), passingUnits(view, passes)]),
+    keys: [Keys(view, "doctor-keys", [run, ...(passes.length === 0 ? [] : [toggle])])],
+  });
 };

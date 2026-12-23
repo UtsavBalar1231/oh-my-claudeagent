@@ -11,6 +11,9 @@ import { CodeBlock, isRemote, type Kit, Line } from "./ui.ts";
  */
 export type Unit = { element: RenderElement; rows: number };
 
+/** The column a terminal pane leaves free at its left edge, where the engine draws the bar of the row that holds the focus. */
+export const GUTTER = 1;
+
 /** Where a region sits in its tab's own rows and columns. */
 type Region = { key: string; left: number; top: number; width: number; height: number };
 
@@ -22,7 +25,7 @@ type Pinned = Rect & { move: (by: number) => unknown };
 
 /**
  * What one terminal drawing laid out: its regions and lists in the tab's rows and columns, the
- * pane's rows above the tab, the engine's offset it drew at, whether the pane padded the tree past
+ * pane's rows above the tab and columns before it, the engine's offset it drew at, whether the pane padded the tree past
  * the body only for a region's sake, and the rows the tree takes at least.
  */
 export type Layout = {
@@ -30,12 +33,13 @@ export type Layout = {
   regions: (Region & { max: number })[];
   lists: Pinned[];
   chromeRows: number;
+  chromeColumns: number;
   shownOffset: number;
   isPadded: boolean;
   treeRows: number;
 };
 
-const EMPTY: Layout = { seq: 0, regions: [], lists: [], chromeRows: 0, shownOffset: 0, isPadded: false, treeRows: 0 };
+const EMPTY: Layout = { seq: 0, regions: [], lists: [], chromeRows: 0, chromeColumns: 0, shownOffset: 0, isPadded: false, treeRows: 0 };
 
 // Each region's offset, in units, outlives a drawing; a pane's layout is its latest committed
 // drawing's only, since two panes can be open at once and each scrolls by its own.
@@ -47,9 +51,9 @@ let aimed: string | undefined;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 /** A drawing's own layout, numbered in the order the drawings start. */
-export function newLayout(chromeRows: number, shownOffset: number): Layout {
+export function newLayout(chromeRows: number, shownOffset: number, chromeColumns = 0): Layout {
   drawings += 1;
-  return { seq: drawings, regions: [], lists: [], chromeRows, shownOffset, isPadded: false, treeRows: 0 };
+  return { seq: drawings, regions: [], lists: [], chromeRows, chromeColumns, shownOffset, isPadded: false, treeRows: 0 };
 }
 
 /**
@@ -97,7 +101,7 @@ const isIn = ({ left, top, width, height }: Rect, { column, row }: Cell) => colu
  * wheel over it never moves what is around it.
  */
 export async function scrollAt(layout: Layout, pointer: Cell, by: number): Promise<boolean> {
-  const cell = { column: pointer.column, row: pointer.row + layout.shownOffset - layout.chromeRows };
+  const cell = { column: pointer.column - layout.chromeColumns, row: pointer.row + layout.shownOffset - layout.chromeRows };
   const region = layout.regions.find((one) => isIn(one, cell));
   if (region !== undefined) {
     offsets.set(region.key, clamp((offsets.get(region.key) ?? 0) + by, 0, region.max));
@@ -167,8 +171,11 @@ export function ScrollRegion({ kit, g, units, layout, ...region }: Spec): Render
       ...(isAbove ? [cue(`${g.up} ${offset} more`)] : []),
       // The units sit in a box that keeps its full height, so the clip cuts the last one rather than
       // the layout shrinking one of them to nothing.
+      // The clip takes in the gutter, where a row that presses draws the bar of its focus.
       kit.Box({
-        width,
+        width: width + GUTTER,
+        marginLeft: -GUTTER,
+        paddingLeft: GUTTER,
         flexDirection: "column",
         overflow: "hidden",
         ...(isOver ? { height: inner } : {}),

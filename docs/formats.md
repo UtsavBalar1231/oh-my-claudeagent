@@ -32,7 +32,7 @@ OMCA reads these fields of a task file: `id`, `subject`, `description`, `activeF
 
 On a run's final task, `metadata.worktree` names the git worktree the run works in, which `/oh-my-claudeagent:start-work --worktree` sets. The final verification then records that worktree's code, and completing the task compares against it. A path git does not list as a worktree of the repository is refused.
 
-Any other `metadata` key is shown as plain text on the task's page in the Tasks pane.
+Any other `metadata` key is shown as plain text on the task's page in the Tasks tab.
 
 ### Open, closed and blocked
 

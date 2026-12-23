@@ -2,15 +2,15 @@ import type { On } from "claude-code";
 import { type Engine, expect, type Plugin } from "claude-code/testing";
 import { displayWidth } from "../../src/core/ui-kit.ts";
 import { test } from "./kit.ts";
-import { PLUGIN, POSIX, spreadRows, textOf, world, write, type World } from "./world.ts";
+import { childrenOf, isAscii, LEDGER, type Node, nodeByKey, PLUGIN, POSIX, spreadRows, textOf, world, write, type World } from "./world.ts";
 
 const LIST = `${POSIX.home}/.claude/tasks/run-list`;
 const RUN = "dotman-rewrite";
 
-type Fields = { id: string; status?: string; metadata?: Record<string, unknown> };
+type Fields = { id: string; status?: string; blockedBy?: string[]; metadata?: Record<string, unknown> };
 
-const stored = ({ id, status = "pending", metadata = {} }: Fields) =>
-  JSON.stringify({ id, subject: `Task ${id}`, description: "", activeForm: "", status, blocks: [], blockedBy: [], metadata: { run: RUN, ...metadata } });
+const stored = ({ id, status = "pending", blockedBy = [], metadata = {} }: Fields) =>
+  JSON.stringify({ id, subject: `Task ${id}`, description: "", activeForm: "", status, blocks: [], blockedBy, metadata: { run: RUN, ...metadata } });
 
 const put = (w: World, ...tasks: readonly Fields[]) => {
   for (const task of tasks) write(w, `${LIST}/${task.id}.json`, stored(task));
@@ -147,15 +147,221 @@ test("a subagent's turn appends nothing", async ($, on) => {
   expect(appending.rows).toEqual([]);
 });
 
-test("the turn that completes the final task says final done", { plugins: [DRAW] }, async ($, on) => {
+const finishFinal = async ($: Engine, w: World) => {
+  put(w, { id: "10", status: "completed", metadata: { final: true } });
+  await update($, "10");
+};
+
+test("the turn that completes the final task says final done in the row's text", async ($, on) => {
   const { w, appending } = setup(on);
   put(w, ...SEEDED.map((task) => (task.id === "10" ? task : { id: task.id, status: "completed" })));
   await start($);
+  await turn($, () => finishFinal($, w));
+  expect(appending.rows.map((row) => row.content)).toEqual([[{ type: "text", text: "◆ dotman-rewrite  10/10 · ◆ final done · /tasklist" }]]);
+});
+
+const spent = (on: On) => {
+  const session = { usd: 1 };
+  on("session.usage", () => ({ value: { cost: { usd: session.usd }, rateLimits: [] } }) as never);
+  return session;
+};
+
+const spawned = (on: On) => {
+  let count = 0;
+  on("agent.spawn", () => ({ model: "claude-sonnet-5-5", agentId: `a-${++count}` }));
+};
+
+const spawn = ($: Engine) =>
+  $.agent.spawn({ tool_use_id: "toolu_1", prompt: "Go.", description: "Port", subagentType: "oh-my-claudeagent:executor", provider: { plugin: "oh-my-claudeagent", tier: "user" }, parentModel: "claude-opus-5-5", background: true, fork: false });
+
+const check = (type: string, exit_code: number, timestamp: string) => ({ type, command: `just ${type}`, exit_code, output_snippet: "", timestamp });
+
+// A run of two tasks in a row, one given up on, and the final task.
+const PLAN: readonly Fields[] = [
+  { id: "1" },
+  { id: "2", blockedBy: ["1"] },
+  { id: "3", metadata: { blocked: "no git" } },
+  { id: "4", blockedBy: ["2"], metadata: { final: true } },
+];
+
+const PLAN_DONE: readonly Fields[] = [
+  { id: "1", status: "completed" },
+  { id: "2", status: "completed", blockedBy: ["1"] },
+  { id: "4", status: "completed", blockedBy: ["2"], metadata: { final: true } },
+];
+
+test("the row that says the run is done keeps its receipt, counted from the turn that first started one of its tasks", async ($, on) => {
+  const { w, appending } = setup(on);
+  const session = spent(on);
+  spawned(on);
+  await start($);
+  await spawn($);
+  await w.clock.advance(1000);
   await turn($, async () => {
-    put(w, { id: "10", status: "completed", metadata: { final: true } });
-    await update($, "10");
+    put(w, ...PLAN, { id: "1", status: "in_progress" });
+    await create($);
   });
-  expect(await rowOf($, dataOf(appending.rows[0]))).toEqual(["◆ dotman-rewrite  10/10 · ◆ final done · /tasklist"]);
+  await w.clock.advance(90_000);
+  await spawn($);
+  write(
+    w,
+    LEDGER,
+    JSON.stringify({
+      entries: [
+        check("build", 0, "2026-10-02T11:59:00Z"),
+        check("test", 0, "2026-10-02T12:00:30Z"),
+        check("test", 1, "2026-10-02T12:00:40Z"),
+        check("lint", 0, "2026-10-02T12:00:50Z"),
+        check("final_verification", 0, "2026-10-02T12:01:00Z"),
+      ],
+    }),
+  );
+  session.usd = 1.75;
+  await turn($, async () => {
+    put(w, ...PLAN_DONE);
+    await update($, "4");
+  });
+
+  expect(appending.rows.map((row) => (row.data as { receipt?: unknown }).receipt)).toEqual([
+    undefined,
+    { stages: [1, 1], blocked: 1, checks: { passed: 2, failed: 1 }, agents: 1, durationMs: 90_000, costUsd: 0.75 },
+  ]);
+});
+
+test("a run already under way when this process first saw it keeps a receipt without what it took", async ($, on) => {
+  const { w, appending } = setup(on);
+  put(w, ...PLAN, { id: "1", status: "completed" });
+  await start($);
+  await turn($, async () => {
+    put(w, ...PLAN_DONE);
+    await update($, "4");
+  });
+  expect((dataOf(appending.rows[0]) as { receipt?: unknown } | undefined)?.receipt).toEqual({ stages: [1, 1], blocked: 1, checks: null, agents: null, durationMs: null, costUsd: null });
+});
+
+test("one turn that finishes a run and moves another on appends a row for each", async ($, on) => {
+  const { w, appending } = setup(on);
+  const beta = { run: "beta-run" };
+  put(w, ...PLAN, { id: "7", metadata: beta }, { id: "8", blockedBy: ["7"], metadata: { ...beta, final: true } });
+  await start($);
+  await turn($, async () => {
+    put(w, { id: "1", status: "in_progress" }, { id: "7", status: "completed", metadata: beta }, { id: "8", status: "completed", metadata: { ...beta, final: true } });
+    await update($, "1");
+    await update($, "8");
+  });
+  const rows = appending.rows.map((row) => row.data as { summary: { name: string }; receipt?: unknown });
+  expect(rows.map(({ summary, receipt }) => [summary.name, receipt !== undefined])).toEqual([[RUN, false], ["beta-run", true]]);
+});
+
+test("a session whose cost cannot be read keeps a receipt without one, and says why", async ($, on) => {
+  on("session.usage", () => ({ deny: "no usage here" }));
+  const { w, appending } = setup(on);
+  put(w, ...PLAN);
+  await start($);
+  await turn($, async () => {
+    put(w, ...PLAN_DONE);
+    await update($, "4");
+  });
+
+  expect((dataOf(appending.rows[0]) as { receipt?: unknown } | undefined)?.receipt).toEqual({ stages: [1, 1], blocked: 1, checks: { passed: 0, failed: 0 }, agents: 0, durationMs: 0, costUsd: null });
+  expect(w.logs).toContain("task-rows: cannot read the session's cost: no usage here");
+});
+
+const RECEIPT = { stages: [2, 3], blocked: 1, checks: { passed: 4, failed: 0 }, agents: 3, durationMs: 754_000, costUsd: 1.5 };
+const finished = (receipt: unknown) => ({
+  summary: { name: RUN, done: 6, total: 7, running: [], blocked: ["3"], isOpen: false },
+  changes: { created: 0, completed: [], started: [], blocked: [], isFinalDone: true },
+  receipt,
+});
+
+async function cardOf($: Engine, columns = 120, data: unknown = finished(RECEIPT)) {
+  const props = { text: "plain text", data };
+  const mounted = await $.ui.mount({ plugin: PLUGIN, surface: "terminal", component: "Placed", requestId: "row:t-1", viewport: { columns, rows: 40 }, props: { id: JSON.stringify(props), plugin: PLUGIN } });
+  const card = nodeByKey(await mounted.drawn(), "omca-receipt");
+  await mounted.unmount();
+  const parts = childrenOf(card ?? { type: "Box" }) as Node[];
+  const words = parts.at(-1) ?? { type: "Box" };
+  return { card, face: parts.length === 2 ? parts[0] : undefined, cells: words.props?.["width"], rows: childrenOf(words).map(textOf) };
+}
+
+test("a finished run draws a card from its row's data alone: the name, the plan as a full bar, then what it took", { plugins: [DRAW] }, async ($, on) => {
+  setup(on);
+  await start($);
+  const { card, face, cells, rows } = await cardOf($);
+  expect([card?.props?.["width"], card?.props?.["borderStyle"], card?.props?.["borderColor"]]).toEqual([96, "round", "planMode"]);
+  expect([face?.type, face?.props?.["key"]]).toEqual(["Image", "omca-receipt-face"]);
+  expect(rows).toEqual([
+    `${RUN}${" ".repeat(Number(cells) - RUN.length - "✓ finished".length)}✓ finished`,
+    "▆▆▆▆▆▆ ▆▆▆▆▆▆  ▆▆▆▆▆▆ ▆▆▆▆▆▆ ▆▆▆▆▆▆  ◆",
+    "6 tasks · 1 blocked · 4 checks passed · 3 agents · 12m34s · ~$1.50",
+  ]);
+});
+
+test("the card narrows with the terminal, and leaves the face out where the facts would get under 40 cells", { plugins: [DRAW] }, async ($, on) => {
+  setup(on);
+  await start($);
+  for (const [columns, width, hasFace] of [
+    [200, 96, true],
+    [80, 77, true],
+    [44, 41, false],
+    [30, 27, false],
+  ] as const) {
+    const { card, face, cells, rows } = await cardOf($, columns);
+    expect([columns, card?.props?.["width"], face !== undefined]).toEqual([columns, width, hasFace]);
+    for (const row of rows) expect(displayWidth(row)).toBeLessThanOrEqual(Number(cells));
+    // Facts too long for one row wrap, so the last of them, the cost, is always there to read.
+    expect(rows.at(-1)).toMatch(/~\$1\.50$/);
+  }
+});
+
+test("a screen reader gets the card in words, with no bar and no face", { plugins: [DRAW] }, async ($, on) => {
+  on("session.info", () => ({ value: { transcriptPath: "", isScreenReader: true } as never }));
+  setup(on);
+  await start($);
+  const { face, rows } = await cardOf($);
+  expect(face).toBeUndefined();
+  expect(rows[0]).toMatch(/^dotman-rewrite .* finished$/);
+  expect(rows[1]).toMatch(/^6 tasks · 1 blocked · 4 checks passed/);
+  expect(rows).toHaveLength(2);
+});
+
+test("the ASCII tier draws the card in ASCII, with no face", { plugins: [DRAW] }, async ($, on) => {
+  setup(on, { OMCA_GLYPHS: "ascii" });
+  await start($);
+  const { card, face, rows } = await cardOf($);
+  expect(card?.props?.["borderStyle"]).toBe("classic");
+  expect(face).toBeUndefined();
+  expect(rows[1]).toBe("###### ######  ###### ###### ######  =");
+  for (const row of rows) expect(isAscii(row)).toBe(true);
+});
+
+test("a terminal that draws no pictures gets the card without a face, once a probe has said so", { plugins: [DRAW] }, async ($, on) => {
+  const { w } = setup(on);
+  w.blitDeny = "the Image draws its alt";
+  await start($);
+  expect((await cardOf($)).face?.type).toBe("Image");
+  await w.clock.advance(300);
+  expect((await cardOf($)).face).toBeUndefined();
+});
+
+test("a row whose receipt has the wrong shape is drawn as its change line", { plugins: [DRAW] }, async ($, on) => {
+  setup(on);
+  await start($);
+  for (const receipt of [
+    undefined,
+    null,
+    "text",
+    {},
+    { ...RECEIPT, stages: 5 },
+    { ...RECEIPT, stages: [1, -1] },
+    { ...RECEIPT, blocked: "1" },
+    { ...RECEIPT, checks: { passed: 4 } },
+    { ...RECEIPT, agents: "3" },
+    { ...RECEIPT, durationMs: -1 },
+    { ...RECEIPT, costUsd: "1.5" },
+  ]) {
+    expect(await rowOf($, finished(receipt))).toEqual(["◆ dotman-rewrite  6/7 · ◆ final done · /tasklist"]);
+  }
 });
 
 test("the row keeps every part at 200 columns and drops whole parts from the end as it narrows", { plugins: [DRAW] }, async ($, on) => {
@@ -213,6 +419,7 @@ test("a remote surface is passed on, drawing nothing of OMCA's", { plugins: [DRA
   setup(on);
   await start($);
   expect(await rowOf($, VALID, 120, "desktop")).toEqual([]);
+  expect(await rowOf($, finished(RECEIPT), 120, "desktop")).toEqual([]);
 });
 
 test("a refused append is logged and the turn goes on", async ($, on) => {

@@ -269,19 +269,20 @@ function buildFrames(name: MascotName, state: MascotState): Frame[] {
 
 const hex = (rgb: Rgb) => `#${rgb.toString(16).padStart(6, "0")}`;
 
-export function rects(frame: Frame): string {
-  let out = "";
+/** A frame as one path a color: a run of pixels a step, so a character's whole loop stays a few kilobytes. */
+export function paths(frame: Frame): string {
+  const byColor = new Map<Rgb, string>();
   frame.forEach((row, y) => {
     let x = 0;
     while (x < row.length) {
       const color = row[x] ?? null;
       let end = x + 1;
       while (end < row.length && (row[end] ?? null) === color) end++;
-      if (color !== null) out += `<rect x="${x}" y="${y}" width="${end - x}" height="1" fill="${hex(color)}"/>`;
+      if (color !== null) byColor.set(color, `${byColor.get(color) ?? ""}M${x} ${y}h${end - x}v1h${x - end}z`);
       x = end;
     }
   });
-  return out;
+  return [...byColor].map(([color, d]) => `<path fill="${hex(color)}" d="${d}"/>`).join("");
 }
 
 const svgCache = new WeakMap<readonly Frame[], Map<number, string>>();
@@ -301,13 +302,13 @@ function buildSvg(frames: readonly Frame[], frameMs: number): string {
   const height = frames[0]?.length ?? SIZE;
   const width = frames[0]?.[0]?.length ?? SIZE;
   const head = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">`;
-  if (frames.length === 1) return `${head}${rects(frames[0] ?? [])}</svg>`;
+  if (frames.length === 1) return `${head}${paths(frames[0] ?? [])}</svg>`;
   const n = frames.length;
   const keyTimes = Array.from({ length: n }, (_, i) => (i / n).toFixed(4)).join(";");
   const groups = frames
     .map((frame, i) => {
       const values = Array.from({ length: n }, (_, j) => (j === i ? "1" : "0")).join(";");
-      return `<g opacity="${i === 0 ? 1 : 0}"><animate attributeName="opacity" values="${values}" keyTimes="${keyTimes}" calcMode="discrete" dur="${n * frameMs}ms" repeatCount="indefinite"/>${rects(frame)}</g>`;
+      return `<g opacity="${i === 0 ? 1 : 0}"><animate attributeName="opacity" values="${values}" keyTimes="${keyTimes}" calcMode="discrete" dur="${n * frameMs}ms" repeatCount="indefinite"/>${paths(frame)}</g>`;
     })
     .join("");
   return `${head}${groups}</svg>`;

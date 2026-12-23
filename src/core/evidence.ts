@@ -139,6 +139,19 @@ export function latestByType(entries: readonly Evidence[]): Latest[] {
   });
 }
 
+export type History = { type: EvidenceType; runs: readonly boolean[]; command: string; at: number };
+
+/** Each proving type's runs in order with its newest one, the types that fail now first, then the ones run last. */
+export function historyByType(entries: readonly Evidence[]): History[] {
+  return latestByType(entries)
+    .flatMap(({ type }): History[] => {
+      const runs = entries.filter((entry) => entry.type === type);
+      const last = runs.at(-1);
+      return last === undefined ? [] : [{ type, runs: runs.map((entry) => entry.exitCode === 0), command: last.command, at: last.at }];
+    })
+    .sort((a, b) => Number(a.runs.at(-1)) - Number(b.runs.at(-1)) || b.at - a.at);
+}
+
 /** The type filter after `current`, through the types the ledger holds in ledger type order, then none. */
 export function nextTypeFilter(entries: readonly Evidence[], current: EvidenceType | null): EvidenceType | null {
   const present = EVIDENCE_TYPES.filter((type) => entries.some((entry) => entry.type === type));

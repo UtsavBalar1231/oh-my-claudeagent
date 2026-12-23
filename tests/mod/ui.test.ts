@@ -1,9 +1,10 @@
 import type { ElementConstructor, ElementTable, On, RenderElement, RenderSurface } from "claude-code";
 import { type Engine, expect } from "claude-code/testing";
 import { framesOf, rasterCells, svgOf } from "../../src/core/mascots.ts";
+import { LOOP_MS, spriteBox, spritePng, spritePoses } from "../../src/core/sprites.ts";
 import { type GlyphTier, glyphs } from "../../src/core/ui-kit.ts";
-import { chip, type Paint } from "../../src/core/visual.ts";
-import { Card, CodeBlock, Field, type Kit, kitOf, Row, ROW_GAP, Rule, rowsAtLeast, Run, ScopedCard } from "../../hooks/ui.ts";
+import { chip, type Paint, type Piece } from "../../src/core/visual.ts";
+import { CodeBlock, Field, type Kit, kitOf, Line, type MascotBox, Pieces, ROW_GAP, rowsAtLeast, Run } from "../../hooks/ui.ts";
 import { codeUnits, commitLayout, committedLayout, newLayout, scrollAt, ScrollRegion, scrollKeyed, type Unit } from "../../hooks/regions.ts";
 import { test } from "./kit.ts";
 import { childrenOf, isNode, PLUGIN } from "./world.ts";
@@ -31,11 +32,13 @@ function gallery($: Engine, on: On) {
   let draw: Draw = (kit) => kit.Text({ children: [""] });
   let tier: GlyphTier = "nerd";
   let isStill = false;
-  on("ui.render", { component: "Pane", requestId: "gallery" }, (engine, e) => draw(kitOf(engine.ui.resolve(e), e.surface, { tier, isStill })));
-  return async (next: Draw, surface: RenderSurface = "terminal", glyphTier: GlyphTier = "nerd", still = false) => {
+  let isBare = false;
+  on("ui.render", { component: "Pane", requestId: "gallery" }, (engine, e) => draw(kitOf(engine.ui.resolve(e), e.surface, { tier, isStill, isBare })));
+  return async (next: Draw, surface: RenderSurface = "terminal", glyphTier: GlyphTier = "nerd", still = false, bare = false) => {
     draw = next;
     tier = glyphTier;
     isStill = still;
+    isBare = bare;
     const ui = await $.ui.mount({
       plugin: PLUGIN,
       surface,
@@ -59,16 +62,16 @@ const stamp = <T extends object>(tree: T) => ({ ...tree, part: { plugin: "test" 
 const text = element("Text");
 const box = element("Box");
 
-test("a rule draws its pieces as runs of one line", async ($, on) => {
+const HEAD: readonly Piece[] = [{ text: "--", color: "subtle" }, { text: " " }, { text: "Tasks", color: "text", bold: true }, { text: " 1/2 " }];
+
+test("a line is one row of spans cut at its end", async ($, on) => {
   const drawn = gallery($, on);
-  expect(await drawn((kit) => Rule(kit, 16, glyphs("ascii"), true, "Tasks", { done: 1, total: 2 }))).toEqual(
+  expect(await drawn((kit) => Line(kit, HEAD))).toEqual(
     stamp(text(
       { wrap: "truncate-end" },
       text({ color: "subtle" }, "--"),
       text({}, " "),
       text({ color: "text", weight: "semibold" }, "Tasks"),
-      text({}, " "),
-      text({ color: "subtle" }, "--"),
       text({}, " 1/2 "),
     )),
   );
@@ -76,7 +79,7 @@ test("a rule draws its pieces as runs of one line", async ($, on) => {
 
 test("on a remote surface a line is a clipped row around one box that does not shrink, so no span wraps or turns to an ellipsis", async ($, on) => {
   const drawn = gallery($, on);
-  expect(await drawn((kit) => Rule(kit, 16, glyphs("ascii"), true, "Tasks", { done: 1, total: 2 }), "desktop")).toEqual(
+  expect(await drawn((kit) => Line(kit, HEAD), "desktop")).toEqual(
     stamp(box(
       { flexDirection: "row", overflow: "hidden" },
       box(
@@ -86,8 +89,6 @@ test("on a remote surface a line is a clipped row around one box that does not s
           text({ color: "subtle", mono: true }, "--"),
           text({ mono: true }, " "),
           text({ color: "text", weight: "semibold", bold: true, mono: true }, "Tasks"),
-          text({ mono: true }, " "),
-          text({ color: "subtle", mono: true }, "--"),
           text({ mono: true }, " 1/2 "),
         ),
       ),
@@ -119,40 +120,13 @@ test("code is one block a remote surface wraps itself, and a row per block on th
   expect(await sources("terminal")).toEqual(["first", "line of", "output", "second"]);
 });
 
-test("a card is a round border in its tone with a bold title, filled when raised", async ($, on) => {
-  const drawn = gallery($, on);
-  const body = (kit: Kit) => [kit.Text({ children: ["Done when: just ci exits 0"] })];
-  expect(await drawn((kit) => Card(kit, { key: "c", title: "Task 43", tone: "active", isAscii: false, isRaised: true, width: 40, children: body(kit) }))).toEqual({
-    type: "Box",
-    props: { key: "c", flexDirection: "column", borderStyle: "round", borderColor: "claude", paddingX: 1, width: 40, backgroundColor: "userMessageBackground" },
-    children: [text({ weight: "semibold", color: "text", wrap: "truncate-end" }, "Task 43"), text({}, "Done when: just ci exits 0")],
-    part: { plugin: "test" },
-  });
-  expect(await drawn((kit) => Card(kit, { key: "c", title: "Plan", tone: "planMode", isAscii: false, children: [] }))).toEqual({
-    type: "Box",
-    props: { key: "c", flexDirection: "column", borderStyle: "round", borderColor: "planMode", paddingX: 1 },
-    children: [text({ weight: "semibold", color: "text", wrap: "truncate-end" }, "Plan")],
-    part: { plugin: "test" },
-  });
-});
-
-test("in ASCII mode every card draws the engine's classic border", async ($, on) => {
-  const drawn = gallery($, on);
-  const lines = (kit: Kit) => [kit.Text({ children: ["3 proving entries"] })];
-  const classic = { props: { borderStyle: "classic" } };
-  expect(await drawn((kit) => Card(kit, { key: "c", title: "Plan", tone: "plan", isAscii: true, children: [] }))).toMatchObject(classic);
-  expect(
-    await drawn((kit) => ScopedCard(kit, { key: "s", scope: "lane", title: "executor", tone: "plan", isAscii: true, lines: lines(kit), top: 0, left: 2, width: 30 })),
-  ).toMatchObject(classic);
-});
-
 test("a tree's fewest rows: one per text or markdown, code by line, a border two, a row its tallest, nothing out of the flow", async ($, on) => {
   const drawn = gallery($, on);
   const tree = await drawn((kit) =>
     kit.Box({
       flexDirection: "column",
       children: [
-        Card(kit, { key: "c", title: "Learnings", tone: "info", isAscii: false, children: [kit.Markdown({ text: "a long paragraph" }), kit.Markdown({ text: " " })] }),
+        kit.Box({ borderStyle: "round", flexDirection: "column", children: [kit.Markdown({ text: "a long paragraph" }), kit.Markdown({ text: " " })] }),
         kit.Box({ flexDirection: "row", children: [kit.Text({ children: ["a"] }), kit.Box({ flexDirection: "column", children: [kit.Text({ children: ["b"] }), kit.Text({ children: ["c"] })] })] }),
         CodeBlock(kit, { source: "one\ntwo" }),
         kit.Box({ position: "absolute", top: 0, children: [kit.Text({ children: ["over"] })] }),
@@ -160,35 +134,20 @@ test("a tree's fewest rows: one per text or markdown, code by line, a border two
       ],
     }),
   );
-  expect(rowsAtLeast(tree)).toBe(4 + 2 + 2);
+  expect(rowsAtLeast(tree)).toBe(3 + 2 + 2);
 });
 
-test("a row lights selectionBg on hover, holds it bold when focused, and dims when done; a chip and a state mark keep their colors", async ($, on) => {
+test("a row's plain text turns text on hover, holds bold when focused and dims when done; a chip and a state mark keep their colors", async ($, on) => {
   const drawn = gallery($, on);
   const pieces = [{ text: "✓ ", color: "success" as const }, { text: "42 Port tabs " }, chip("PROVEN", "ok", false)];
   const proven = text({ color: "inverseText", backgroundColor: "success", weight: "semibold" }, " PROVEN ");
-  const row = (...children: unknown[]) =>
-    stamp(box({ key: "r", flexDirection: "row", hover: { backgroundColor: "selectionBg" } }, text({ wrap: "truncate-end" }, ...children)));
+  const row = (...children: unknown[]) => stamp(box({ key: "r" }, text({ wrap: "truncate-end" }, ...children)));
+  const drawRow = (spec?: Parameters<typeof Pieces>[2]) => drawn((kit) => kit.Box({ key: "r", children: [Pieces(kit, pieces, spec)] }));
 
-  expect(await drawn((kit) => Row(kit, { key: "r", pieces }))).toEqual(
-    row(text({ color: "success" }, "✓ "), text({ hover: { color: "text" } }, "42 Port tabs "), proven),
-  );
-  expect(await drawn((kit) => Row(kit, { key: "r", pieces, isFocused: true }))).toEqual(
-    stamp(box(
-      { key: "r", flexDirection: "row", hover: { backgroundColor: "selectionBg" }, backgroundColor: "selectionBg" },
-      text({ wrap: "truncate-end" }, text({ color: "success", weight: "semibold" }, "✓ "), text({ color: "text", weight: "semibold" }, "42 Port tabs "), proven),
-    )),
-  );
-  expect(await drawn((kit) => Row(kit, { key: "r", pieces, isDone: true }))).toEqual(
-    row(text({ color: "inactive", hover: { color: "text" } }, "✓ "), text({ color: "inactive", hover: { color: "text" } }, "42 Port tabs "), proven),
-  );
-  const focused = await drawn((kit) => Row(kit, { key: "r", pieces, isFocused: true, isDone: true }));
-  expect(focused).toEqual(
-    stamp(box(
-      { key: "r", flexDirection: "row", hover: { backgroundColor: "selectionBg" }, backgroundColor: "selectionBg" },
-      text({ wrap: "truncate-end" }, text({ color: "text", weight: "semibold" }, "✓ "), text({ color: "text", weight: "semibold" }, "42 Port tabs "), proven),
-    )),
-  );
+  expect(await drawRow()).toEqual(row(text({ color: "success" }, "✓ "), text({ hover: { color: "text" } }, "42 Port tabs "), proven));
+  expect(await drawRow({ isFocused: true })).toEqual(row(text({ color: "success", weight: "semibold" }, "✓ "), text({ color: "text", weight: "semibold" }, "42 Port tabs "), proven));
+  expect(await drawRow({ isDone: true })).toEqual(row(text({ color: "inactive", hover: { color: "text" } }, "✓ "), text({ color: "inactive", hover: { color: "text" } }, "42 Port tabs "), proven));
+  expect(await drawRow({ isFocused: true, isDone: true })).toEqual(row(text({ color: "text", weight: "semibold" }, "✓ "), text({ color: "text", weight: "semibold" }, "42 Port tabs "), proven));
 });
 
 test("code is highlighted by language, and drawn as a diff only when its hunk counts hold", async ($, on) => {
@@ -224,28 +183,38 @@ test("a field is an Input where the surface has one and its value as text on mob
 });
 
 const MASCOT_STATES = ["working", "done", "failed", "idle"] as const;
-const mascotOrNothing = (type: string, state: (typeof MASCOT_STATES)[number], frame: number) => (kit: Kit) =>
-  kit.mascot(type, state, "m", frame) ?? kit.Text({ children: ["none"] });
+const BOX = spriteBox(3, { width: 10, height: 20 });
+const mascotOrNothing = (type: string, state: (typeof MASCOT_STATES)[number], frame: number, place: MascotBox = BOX) => (kit: Kit) =>
+  kit.mascot(type, state, "m", frame, place) ?? kit.Text({ children: ["none"] });
 
-test("a terminal mascot is a 16 by 8 Raster of the frame index wrapped to the state's frames, the first frame when not working", async ($, on) => {
+test("a terminal mascot is a picture that fills its box, its frame moving only while it works", async ($, on) => {
   const drawn = gallery($, on);
-  const raster = (cells: string) => ({ type: "Raster", props: { key: "m", columns: 16, rows: 8, cells } });
+  const picture = (png: string) => ({ type: "Image", props: { key: "m", source: { png }, columns: BOX.columns, rows: BOX.rows, alt: " " } });
   for (const state of MASCOT_STATES) {
-    const frames = framesOf("executor", state);
+    const at = state === "working" ? 5 : 0;
+    expect(await drawn(mascotOrNothing("oh-my-claudeagent:executor", state, 5))).toMatchObject(picture(spritePng("executor", state, at, BOX)));
+  }
+  expect(spritePng("executor", "working", 5, BOX)).not.toBe(spritePng("executor", "working", 0, BOX));
+});
+
+test("a terminal that draws no picture gets the 15 by 4 mini, at half the picture's frame rate", async ($, on) => {
+  const drawn = gallery($, on);
+  const raster = (cells: string) => ({ type: "Raster", props: { key: "m", columns: 15, rows: 4, cells } });
+  for (const state of MASCOT_STATES) {
+    const frames = framesOf("executor", state, "mini");
     const moves = state === "working";
-    expect(await drawn(mascotOrNothing("oh-my-claudeagent:executor", state, 0))).toMatchObject(raster(rasterCells(frames[0]!)));
-    expect(await drawn(mascotOrNothing("executor", state, frames.length + 1))).toMatchObject(raster(rasterCells(frames[moves ? 1 : 0]!)));
-    expect(await drawn(mascotOrNothing("executor", state, 1))).toMatchObject(raster(rasterCells(frames[moves ? 1 : 0]!)));
+    const at = (frame: number) => raster(rasterCells(frames[moves ? Math.floor(frame / 2) % frames.length : 0]!));
+    for (const frame of [0, 1, 3, 2 * frames.length + 2]) expect(await drawn(mascotOrNothing("executor", state, frame, "blocks"))).toMatchObject(at(frame));
   }
 });
 
-test("a remote mascot is an Svg with its alt, interactive only while working outside the desktop, and the same props for every frame", async ($, on) => {
+test("a remote mascot is an Svg with its alt, sized by its box, interactive only while working outside the desktop, and the same props for every frame", async ($, on) => {
   const drawn = gallery($, on);
   for (const surface of ["desktop", "mobile", "vscode"] as const) {
     for (const state of MASCOT_STATES) {
-      const frames = framesOf("planner", state);
       const moves = state === "working" && surface !== "desktop";
-      const props = { source: svgOf(moves ? frames : [frames[0]!]), alt: `planner ${state}`, width: 64, height: 64, ...(moves ? { isInteractive: true } : {}) };
+      const poses = spritePoses("planner", state);
+      const props = { source: svgOf(poses, LOOP_MS, !moves), alt: `planner ${state}`, width: 72, height: 72, ...(moves ? { isInteractive: true } : {}) };
       const first = await drawn(mascotOrNothing("planner", state, 0), surface);
       expect(first).toMatchObject({ type: "Svg", props });
       expect(Object.keys((first as { props: object }).props)).toEqual(Object.keys(props));
@@ -253,29 +222,33 @@ test("a remote mascot is an Svg with its alt, interactive only while working out
       expect(JSON.stringify(later)).toBe(JSON.stringify(first));
     }
   }
+  const tall = await drawn(mascotOrNothing("planner", "done", 0, spriteBox(6, undefined)), "desktop");
+  expect(tall).toMatchObject({ props: { width: 144, height: 144 } });
 });
 
 test("a still kit draws a working mascot as frame 0 on the terminal and as a one-frame Svg without isInteractive elsewhere", async ($, on) => {
   const drawn = gallery($, on);
-  const frames = framesOf("executor", "working");
-  expect(await drawn(mascotOrNothing("executor", "working", 3), "terminal", "nerd", true)).toMatchObject({ type: "Raster", props: { cells: rasterCells(frames[0]!) } });
-  const svg = (await drawn(mascotOrNothing("executor", "working", 3), "desktop", "nerd", true)) as { props: Record<string, unknown> };
-  expect(svg.props["source"]).toBe(svgOf([frames[0]!]));
+  expect(await drawn(mascotOrNothing("executor", "working", 3), "terminal", "nerd", true)).toMatchObject({ type: "Image", props: { source: { png: spritePng("executor", "working", 0, BOX) } } });
+  const svg = (await drawn(mascotOrNothing("executor", "working", 3), "mobile", "nerd", true)) as { props: Record<string, unknown> };
+  expect(svg.props["source"]).toBe(svgOf(spritePoses("executor", "working"), LOOP_MS, true));
   expect("isInteractive" in svg.props).toBe(false);
 });
 
-test("a mascot draws nothing for an unknown agent or the ASCII tier", async ($, on) => {
+test("a mascot draws nothing for an unknown agent, the ASCII tier or a screen reader", async ($, on) => {
   const drawn = gallery($, on);
   const mascot = (type: string) => mascotOrNothing(type, "working", 0);
-  expect(await drawn(mascot("nobody"))).toEqual(stamp(text({}, "none")));
-  expect(await drawn(mascot("executor"), "terminal", "ascii")).toEqual(stamp(text({}, "none")));
-  expect(await drawn(mascot("executor"), "desktop", "ascii")).toEqual(stamp(text({}, "none")));
+  const none = stamp(text({}, "none"));
+  expect(await drawn(mascot("nobody"))).toEqual(none);
+  expect(await drawn(mascot("executor"), "terminal", "ascii")).toEqual(none);
+  expect(await drawn(mascot("executor"), "desktop", "ascii")).toEqual(none);
+  expect(await drawn(mascot("executor"), "terminal", "nerd", false, true)).toEqual(none);
+  expect(await drawn(mascot("executor"), "desktop", "nerd", false, true)).toEqual(none);
 });
 
 test("a Raster counts as its own rows", async ($, on) => {
   const drawn = gallery($, on);
-  const tree = await drawn((kit) => kit.Box({ flexDirection: "row", children: [kit.mascot("executor", "idle", "m", 0) ?? kit.Text({ children: [""] }), kit.Text({ children: ["name"] })] }));
-  expect(rowsAtLeast(tree)).toBe(8);
+  const tree = await drawn((kit) => kit.Box({ flexDirection: "row", children: [kit.mascot("executor", "idle", "m", 0, "blocks") ?? kit.Text({ children: [""] }), kit.Text({ children: ["name"] })] }));
+  expect(rowsAtLeast(tree)).toBe(4);
 });
 
 // Every `height` a drawing sets, and its text in drawing order.
@@ -324,6 +297,17 @@ test("of two overlapping drawings the one that started later is the layout scrol
   expect(committedLayout("p").regions.map((region) => region.key)).toEqual(["new"]);
   expect(await scrollAt(committedLayout("p"), { column: 5, row: 1 }, 1)).toBe(false);
   expect(await scrollAt(committedLayout("p"), { column: 45, row: 1 }, 1)).toBe(true);
+});
+
+test("a pointer's column is taken from the tab's own, past the columns drawn before it", async ($, on) => {
+  const drawn = gallery($, on);
+  const units = (kit: Kit): Unit[] => Array.from({ length: 10 }, (_, n) => ({ element: kit.Text({ children: [`line ${n + 1}`] }), rows: 1 }));
+  const layout = newLayout(1, 0, 1);
+  await drawn((kit) => ScrollRegion({ kit, g: glyphs("unicode"), key: "r", left: 0, top: 0, width: 30, height: 3, units: units(kit), layout }));
+  expect(await scrollAt(layout, { column: 0, row: 1 }, 1)).toBe(false);
+  expect(await scrollAt(layout, { column: 1, row: 1 }, 1)).toBe(true);
+  expect(await scrollAt(layout, { column: 30, row: 1 }, 1)).toBe(true);
+  expect(await scrollAt(layout, { column: 31, row: 1 }, 1)).toBe(false);
 });
 
 test("each pane scrolls by its own committed layout, whichever drew last", async ($, on) => {

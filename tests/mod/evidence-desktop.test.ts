@@ -21,7 +21,7 @@ async function openEvidence($: Engine, on: On, entries: unknown[]) {
   w.surfaces = ["desktop"];
   await $.command.run(run(""));
   const ui = await $.ui.mount(pane("desktop"));
-  await ui.press({ key: "2" });
+  await ui.press({ key: "3" });
   await ui.redraw();
   return ui;
 }
@@ -86,13 +86,17 @@ test("Evidence on desktop ends its tree with the key row, with no blank padding 
   const rows = topRows(await ui.drawn());
   const last = rows.at(-1);
   expect(isNode(last) ? last.props?.["key"] : undefined).toBe("keys-0");
-  expect(rows.filter((row) => isNode(row) && row.type === "Text" && textOf(row).trim() === "")).toEqual([]);
+  // The one blank row closes the history, under the tab bar and the one check's row.
+  expect(rows.flatMap((row, at) => (textOf(row).trim() === "" ? [at] : []))).toEqual([2]);
   await ui.unmount();
 });
 
 test("Evidence on desktop keeps the cap's entries on separate days, with their opened entry, under the 2,000 nodes Desktop accepts", async ($, on) => {
   const ui = await openEvidence($, on, eachDay(ENTRY_CAP + 1));
-  expect(nodesIn(await ui.drawn())).toBeLessThan(2000);
+  const tree = await ui.drawn();
+  expect(drawnIds(tree)).toHaveLength(ENTRY_CAP);
+  expect(nodeByKey(tree, "detail-40")).toBeDefined();
+  expect(nodesIn(tree)).toBeLessThan(2000);
   await ui.unmount();
 });
 
@@ -103,7 +107,7 @@ test("Evidence on desktop puts the focus on the paging Button that stays drawn a
   w.surfaces = ["desktop"];
   await $.command.run(run(""));
   const ui = await $.ui.mount(pane("desktop"));
-  await ui.press({ key: "2" });
+  await ui.press({ key: "3" });
   await ui.redraw();
   const turn = async (key: string) => {
     await ui.press({ key });
@@ -117,5 +121,17 @@ test("Evidence on desktop puts the focus on the paging Button that stays drawn a
   expect(await turn("newer")).toBe("newer");
   expect(await turn("newer")).toBe("older");
   expect(nodeByKey(await ui.drawn(), "newer")).toBeUndefined();
+  await ui.unmount();
+});
+
+test("Evidence on desktop draws each check's history and a day heading above its entries, and opens the pressed entry under its row", async ($, on) => {
+  const ui = await openEvidence($, on, [entry(0, 1, new Date(2026, 9, 1, 8, 0, 0)), entry(1, 0, new Date(2026, 9, 2, 8, 0, 0))]);
+  const rows = topRows(await ui.drawn()).map(textOf);
+  expect(rows.find((row) => row.startsWith("test "))).toMatch(/^test    ▂ ▆  ✓ passing   just check-1 /);
+  expect(rows.filter((row) => /^(Today|Thu 2026-10-01) ─/.test(row)).map((row) => row.slice(0, row.indexOf(" ─")))).toEqual(["Today", "Thu 2026-10-01"]);
+  expect(nodeByKey(await ui.drawn(), "detail-0")).toBeUndefined();
+  await ui.press({ key: "entry-0" });
+  expect(JSON.stringify(nodeByKey(await ui.drawn(), "detail-0"))).toContain('"source":"ran 0"');
+  expect(nodeByKey(await ui.drawn(), "detail-1")).toBeUndefined();
   await ui.unmount();
 });

@@ -8,7 +8,7 @@ file is listed in the [reference](references.md).
 ### Install
 
 Install the plugin with the command in the [README](../README.md#install). OMCA needs Claude
-Code 2.1.336 or later and bun 1.4.2 or later. `ast-grep` (or `sg`) is optional: without it the
+Code 2.1.337 or later and bun 1.4.2 or later. `ast-grep` (or `sg`) is optional: without it the
 `ast_*` tools return an error and everything else works.
 
 Inside a session, run `/plugin marketplace add UtsavBalar1231/oh-my-claudeagent`, then
@@ -369,6 +369,11 @@ the work happens:
   `◆ final done`, then `/tasklist`. A list names three ids, then how many more. As the window
   narrows, whole parts leave from the end; the run's name and the ids are never cut. A subagent's
   turn adds no row.
+- **A finished run.** The turn that completes a run's final task gets a card in place of that row:
+  the plan as a full bar, how many tasks and checks it took and how many checks failed on the way,
+  how many agents worked on it, how long it ran and what the session estimates it cost. The time, the
+  checks, the agents and the cost are counted from the turn that first started one of its tasks, so they
+  are left out when the run was already under way before you resumed the session.
 - **A call OMCA refused or held.** In the normal view, a refusal OMCA issues draws as a row of its
   own in place of Claude Code's error text, which names every plugin with a check hook:
   - `OMCA guard refused · <title>`, with what to do instead beneath it, for a command the guard
@@ -386,7 +391,12 @@ the work happens:
   a client that does not report which view it draws, and a remote surface keep Claude Code's own
   text. The Stop-hook holds and the comment gate's advice have no row. `OMCA_DISABLED_HOOKS=blocker-rows`
   turns the rows off.
-Running agents are listed by Claude Code itself, under the prompt. A session without a terminal
+- **The agents at work.** Claude Code lists running agents under the prompt. OMCA draws what stands
+  after each one's bullet: the agent's short name, its task, its trace, what it does now, and its cost
+  and time. The arrow keys and Enter work on the list as before. A narrow window keeps the name, the
+  task and the time.
+
+A session without a terminal
 gets the turn's figures as one text row beneath the answer instead.
 
 ### When the agents finish
@@ -418,123 +428,107 @@ Set the `showBand` option to `false` to hide OMCA's.
 
 ### The pane
 
-`/omca` opens the OMCA pane on its Agents tab. Add `full`, as in `/omca full` or
-`/omca full stats`, to open it over the whole window in the fullscreen layout; Escape closes it,
-and typing text sends the pane back to its usual place and the text to the prompt. Outside the
-fullscreen layout `full` opens the pane as usual. `/tasklist full` does the same for the Tasks
-pane. Each tab has a digit key:
+`/omca` opens the OMCA pane beside the conversation, `/tasklist` opens it on its Tasks tab, and
+`/omca stats` and `/omca doctor` on those. It opens only when you ask. In the fullscreen layout a
+terminal narrower than 110 columns gives it the whole window, and `full`, as in `/omca full` or
+`/tasklist full`, does so at any width. Escape closes it, and so do the close mark in its corner and
+Ctrl+X then X. A digit opens a tab, and each tab carries what you would want to know without opening
+it: how many agents are working, how far the plan is, how many checks fail now.
 
-1. **Agents**: a lane for each running subagent. When the pane has room for every one, a lane
-   opens with the agent's mini mascot beside four rows: its name, state and elapsed time; its
-   task; the tool it runs now and how many tool calls it has made; and its model, effort, tokens
-   and cost, with a blank row before the next lane. Under a Finished label, the latest wave's
-   finished agents keep their lanes while the rows allow, each mascot smiling or sweating beside
-   the first line of its result, and older finished agents shrink to one line with their task,
-   their result where room is left, and their duration. In a shorter pane each lane takes two rows
-   and no mascot: the agent's icon, name, task, model, effort and elapsed time, then its tool and
-   call count, with a blank row between lanes while the rows allow. The key row counts the running and
-   finished agents and the tokens they spent. Point at a lane, or press `d`, to see its prompt,
-   last output, tool calls and tokens. Press Enter on a lane, or click its name, to open the
-   agent's page: its full brief, each tool call with its outcome and duration, its latest reply and its
-   cost, shown as `~$` because it is estimated. On the page `b` goes back, `c` copies the brief,
-   `r` reads the page again and `v` shows the agent's transcript in the main view; while that
-   transcript is in view the same key reads Back to main. A teammate in a team has a lane too; it
-   waits between messages instead of finishing. When the lanes run past the pane, a cue above and
-   below counts the lanes out of view, the mouse wheel scrolls them, and Up and Down step the
-   focus a lane at a time with the lanes following.
+1. **Agents**: a lane for each agent, with its mascot, its task, its cost and time, and a trace of
+   what it did. All traces share one time axis, so you see who worked while who waited, and the legend
+   under them says what each bar is: a low bar for reading, a taller one for an edit, a tall one for
+   a command that ran, a full one for a failure and a thin line while the agent thinks. The third row
+   says what it does now and for how long, or how it ended. An agent that has made no call for two
+   minutes reads `quiet for 2m`. A command that runs for a long time never does. Under the lanes you
+   see the latest calls of the agent in focus, each with its outcome and duration, and its reply once
+   it ends. Agents of earlier waves take one line each.
 
-   The brief and the reply on the agent page are drawn as markdown and scroll a row at a time,
-   and a shell command, on the page and in a lane's tool row, is highlighted as code.
-   The one-line results,
-   prompts and outputs in the lanes, the details rows and the card keep their markdown styles:
-   code in the code color, bold, italics and links, with the markers dropped.
-2. **Evidence**: the proof ledger, below.
-3. **Notepad**: one row per section of a run's notepad (learnings, issues, decisions and
-   problems), each with its entry count and the date of its newest entry. Enter or a click on a
-   row opens that section's page, every entry under its date, which the mouse wheel scrolls a
-   row at a time; `b` goes back to the rows. `f` finds text in the entries on either view, `w`
-   clears the search, and `l` picks another plan's notepad from the rows.
-Two pages have no digit key. `/omca stats` and `/omca doctor` open them, the tab bar names the
-one shown after the tabs, and a digit goes back to a tab:
+   Enter or a click opens the agent's page: its reply, every call, and the brief it was given. There
+   `n` and `p` step to the next and previous agent, `c` copies the brief, `r` reads the page again,
+   `v` shows the agent's transcript in the main view, and `b` goes back.
+2. **Tasks**: Claude's task list, [below](#the-tasks-tab).
+3. **Evidence**: the checks that ran, [below](#the-proof-ledger).
+4. **Notes**: what agents wrote down for a plan, by section, with the notes of the section in focus
+   under the list. Enter opens a section on its own, `f` finds text in the notes, `w` clears the
+   search and `l` picks another plan.
+5. **Stats**: what each agent cost in this project, as a bar and a figure, with how many runs that
+   took and how long one usually lasts. Where Claude Code reported no price at all, the bars show
+   tokens. Under them, OMCA says what the records suggest you look at: runs that ended on a failing
+   check or were sent back, runs that finished without logging a check, runs that were stopped or came
+   back with nothing. A `+` after a figure means runs without a price are left out of it. `r` reads the
+   records again.
+6. **Doctor**: whether the setup works, [below](#the-doctor).
 
-- **Stats**: runs per agent type, the evidence rate of executor and build-fixer, the agents that
-  run checks, how often their work held, tokens per finished delegation, and the cost by agent as
-  Claude Code estimates it, across the project's recorded sessions. The `held` column is the share
-  of an agent's finished delegations that ran at least one check, whose last check passed and whose
-  task was not reopened afterwards (moved from completed back to in progress); it reads `n/a` where no delegation ran a check,
-  and records from before the column existed are left out of the share. Runs for which Claude Code reported no cost are counted
-  as excluded rather than estimated. `r` reloads the records.
-- **Doctor**: the checks described below.
+As you type, the prompt's typeahead offers the `/omca` subcommands. Press Ctrl+X then Tab, or click
+the pane, to focus it. The row or lane in focus has a bar at its left edge. Every key letter works
+only while its tab is shown and its key is drawn.
 
-As you type, the prompt's typeahead offers the `/omca` subcommands. Press Ctrl+X then Tab,
-or click the pane, to focus it. Esc, the close mark in the pane's corner, or Ctrl+X then X close
-it. Every key letter below works only while its tab is shown and its key is drawn.
+Each tab fits the pane it gets. A short pane drops blank rows first, then the traces' axis and the
+preview, then the mascots, and what is still too long scrolls under a cue with the keys in view. When
+the tab labels do not fit on one row, the tabs other than the open one show their initial.
 
-Each tab fits the pane it gets. A short pane keeps the tab's header, any filter, at least one row
-of content with a cue above or below it, and the keys; spare rows go to wrapped text and the
-keys. When the tab labels do not fit on one row, the tabs other than the shown one show their
-initial. A wide terminal gives the docked pane up to 120 columns while the transcript keeps 100.
+A toast appears when a verification fails. It sits on the notification bar under the key
+`verification-failed`, prefixed `OMCA: `, and a newer failure replaces the older one.
 
-The pane opens only when you ask for it; the transcript reports each agent as it finishes.
-
-A toast appears when a verification fails. It sits on the notification bar under the key `verification-failed`, prefixed `OMCA: `, and a newer
-failure replaces the older one.
-
-OMCA's finished-agent rows, the Agents tab's lanes and agent pages come back after `--resume`,
-a fork, a rewind and compaction. The per-turn task rows, and which runs the conversation took on,
-come back after `--resume`. An agent still running when the session exited reads as gone after a
-resume.
+OMCA's finished-agent rows, the lanes and the agent pages come back after `--resume`, a fork, a rewind
+and compaction. The per-turn task rows, and which runs the conversation took on, come back after
+`--resume`. An agent still running when the session exited reads as gone after a resume.
 
 #### Mascots
 
-Each agent has a mascot. On the Agents tab a lane opens with its agent's mini, the full-size
-figure's face and tool at 15 by 8 pixels, while the agent runs and after it finishes until the next wave starts, and the agent page shows the
-full-size mascot in its header. A mascot moves only while its
-agent works, smiles when the agent finishes, sweats when it fails and dozes while the agent waits. The terminal draws them in half-block characters and Desktop draws a still SVG.
-`OMCA_GLYPHS=ascii` draws none. With Claude Code's `prefersReducedMotion` setting on, the mascots hold
-still: a working mascot shows its first frame and Desktop draws a single frame.
+Each agent is an 8-bit character with a tool of its own. While the agent works the character does
+too: the executor hammers, the reviewer stamps, the planner ticks off its list. It smiles when the
+agent finishes, winces when it fails and sleeps while the agent waits.
+
+A terminal that draws pictures, such as kitty or Ghostty, gets them as pictures, sharp at any cell
+size. In tmux that takes `allow-passthrough` and `focus-events`. Every other terminal draws a
+smaller figure from block characters, and Desktop draws a still picture. `OMCA_GLYPHS=ascii` draws
+none. With Claude Code's `prefersReducedMotion` setting on they hold still.
 
 A fork is a copy of the agent that started it, so its lane wears that agent's mascot and color
-under the name `fork`, with a fork icon in place of the agent's own. A fork of the main
-conversation wears the main agent's, which is the orchestrator unless your `agent` setting names
-another; with no main agent set, a fork draws no mascot.
+under the name `fork`. A fork of the main conversation wears the main agent's, which is the
+orchestrator when your `agent` setting names it; with no main agent set, a fork draws no mascot.
 
-The transcript rows, the band and the pane draw every color from your Claude Code theme, so a custom theme in
-`~/.claude/themes/` applies to them too. Each state also carries a glyph, and a word where the
-row has room for it beside the agent's name, so nothing depends on color alone. Secrets in
-commands, output and notes, such as API keys, tokens, `password=` values and the password in a
-URL like `postgres://user:pass@host`, are drawn as `‹masked›`, and your home folder as `~`.
+#### Colors, screen readers and secrets
 
-### The Tasks pane
+The transcript rows, the band and the pane draw every color from your Claude Code theme, so a custom
+theme in `~/.claude/themes/` applies to them too; the mascots alone have colors of their own. Every
+state also has a shape and a word, so nothing depends on color. In Claude Code's screen reader mode
+the bars, traces and mascots give way to words, such as `3 reads, 2 edits, 1 failure`, and nothing
+redraws on a timer. The status line has no color when `NO_COLOR` is set.
 
-`/tasklist` opens the Tasks pane, separate from the OMCA pane. It shows Claude's own task list,
-the one Ctrl+T toggles under the prompt, whole. That checklist stops at five rows and drops
-finished ones; the pane lists every task and updates while Claude works. Claude Code deletes a list
-seconds after its last task completes, and the pane keeps the finished tasks until `/clear`.
+Secrets in commands, output and notes, such as API keys, tokens, `password=` values and the password
+in a URL like `postgres://user:pass@host`, are drawn as `‹masked›`, and your home folder as `~`.
 
-The top of the pane names the run with work left and how many of its tasks are done, then a
-progress bar and a count of each state. The tasks follow in the order the work runs, each section
-under its own rule:
+### The Tasks tab
+
+`/tasklist` opens the Tasks tab. It shows Claude's own task list, the one Ctrl+T toggles under the
+prompt, whole. That checklist stops at five rows and drops finished ones; the tab lists every task
+and updates while Claude works. Claude Code deletes a list seconds after its last task completes, and
+the tab keeps the finished tasks until `/clear`.
+
+The bar at the top is the plan: one segment a task, with a gap wherever the next tasks had to wait
+for the ones before. Done and running tasks stand tall and the rest lie low, and the flag at the end
+is the final task. The tasks follow in the order the work runs:
 
 | Section | Mark | Holds |
 | --- | --- | --- |
-| Running | `◐` | Tasks in progress, with the agent that owns each |
+| Now | `◐` | Tasks in progress, with the trace of the agent at work on each |
 | Ready | `○` | Tasks nothing holds back |
 | Blocked | `⊗` | Tasks closed as blocked, with the reason on the row below |
-| Waiting | `·` | Tasks that wait on another, with the first open one (`← #6 +1`) |
+| Later | `·` | Tasks that wait on others, and which (`after 7, 8`) |
 | Done | `✓` | Finished tasks, folded to one row with their count |
 
-The final task carries `◆` and sits last in its section; while it waits, it shows how many tasks
-are still open. Done opens by itself once nothing else is left. Other runs, and tasks that belong
-to no run, fold to one row each under the open run; a click opens one. The marks follow
-`OMCA_GLYPHS`, so the Nerd Font and ASCII tiers draw their own. When the pane is short, the blank
-rows between sections go first, then the count row, and a list still too long scrolls under
-`↑ n more` and `↓ n more`.
+The final task carries `◆` and sits last. Done opens by itself once nothing else is left. Other runs,
+and tasks that belong to no run, fold to one row each under the open run; a click opens one. The
+marks follow `OMCA_GLYPHS`, so the Nerd Font and ASCII tiers draw their own. Under the list you read
+the brief of the task in focus.
 
 Enter or a click opens a task's page: its state and owner, the full reason a blocked task was given
-up, the tasks it waits on and holds up, then its description and metadata. Each linked task is a
-row you can open. The final task's page also shows the newest `final_verification` entry that names
-it, passed or failed, with its exit code, time and first line of output.
+up, the tasks it waits for and the ones it unlocks, then its brief. Each linked task is a row you can
+open. The final task's page also shows the newest `final_verification` entry that names it, passed or
+failed, with its exit code, time and first line of output.
 
 | Key | Where | Action |
 | --- | --- | --- |
@@ -544,31 +538,28 @@ it, passed or failed, with its exit code, time and first line of output.
 | `b` | Page | Back to the list, on that task's row |
 | `n`, `p` | Page | The next or previous task, in list order |
 | Up, Down, wheel | Page | Scroll the page |
-| Esc | Both | Close the pane |
 
 A subagent running in the background has no task tools, so only the main session and foreground
 subagents change the list. Every agent can read it with OMCA's `task_list` and `task_get` tools. The
-pane reads the session's list or the one `CLAUDE_CODE_TASK_LIST_ID` names; an agent team's shared list is not covered.
+tab reads the session's list or the one `CLAUDE_CODE_TASK_LIST_ID` names; an agent team's shared list is not covered.
 
 ### The proof ledger
 
-The Evidence tab opens on a checklist that says whether the newest build, test, lint and manual
-run each passed.
+The Evidence tab opens on each check's history: a tall bar for a run that passed and a low one for a
+run that failed, the newest at the right, with whether it passes now, what ran and how long ago. A
+check that fails now comes first, and a flaky one looks flaky.
 
 Below it the runs are grouped by day, newest first, each with its outcome, time, type, command
-and the agent that logged it. Up and Down move the focus, and the focused run opens to show its
-command, output and exit code. In a wide pane it opens in a card beside the list, titled with
-whether it passed, that shows the exit code, when it ran and who logged it, which task a final
-verification closed, and the whole
-command and output, wrapped rather than cut. When they run taller than the card, a cue on its
-last row says so and the mouse wheel over the card scrolls it. The wheel over the list moves the
-focus, and a click anywhere on a run's row focuses that run (on Desktop, a click on its time does).
+and the agent that logged it. The run in focus opens under its row with its command and output, or
+beside the list in a wide pane, wrapped rather than cut. When it runs taller than its place, a cue
+says so and the mouse wheel over it scrolls it. A click anywhere on a run's row opens it (on VS Code
+and mobile, a click on its time does).
 
 | Key | Action |
 | --- | --- |
 | `t` | Step through the types the log holds, one at a time, then back to all |
-| `x` | Show failed runs only |
-| `f` | Find runs by their command |
+| `x` | Show failed runs only, or all runs again |
+| `f` | Find runs by command, agent or type |
 | `c` | Copy the focused command as drawn, secrets masked |
 | `r` | Fill the prompt to run the focused command again |
 
@@ -660,7 +651,7 @@ server's whole normalized name followed by `__*`. A shorter prefix such as
 
 `/omca doctor` opens the Doctor page and runs its checks:
 
-- the OMCA version that is loaded, and whether Claude Code meets the 2.1.336 floor;
+- the OMCA version that is loaded, and whether Claude Code meets the 2.1.337 floor;
 - whether bun 1.4.2 or later is on the session's `PATH`;
 - when a hook last reached the `omca` server;
 - whether `ast-grep` or `sg` is on `PATH`;
@@ -736,8 +727,8 @@ missing. Make bun reachable from the app's `PATH`, for example
 by linking it into a directory the app searches, and restart the app.
 
 The Code tab in Desktop runs its own bundled copy of Claude Code, and OMCA loads there only when
-that copy is 2.1.336 or later; `/status` in a Code-tab session shows its version. A copy from
-2.1.323 to 2.1.335 lists OMCA as not loaded. An older copy loads the agents, skills, MCP tools and
+that copy is 2.1.337 or later; `/status` in a Code-tab session shows its version. A copy from
+2.1.323 to 2.1.336 lists OMCA as not loaded. An older copy loads the agents, skills, MCP tools and
 stop gates without the mod (the guard, transcript rows, band, pane and toasts). Desktop for Linux is a beta for
 Debian and Ubuntu that updates through the package manager, so a newer bundled copy arrives with
 the app's own update. When `/plugin` in a Desktop session does not list OMCA, name the plugin's
@@ -793,7 +784,7 @@ the tool again; do not skip the evidence.
 **The band, the pane and the guard are gone.** The mod is not running. On the first prompt of a
 session the `omca` server shows a message once when that happens, saying the Bash guard, band and
 pane are off. Run `/plugin` and check that OMCA is listed under mods active. A Claude Code older
-than 2.1.323 loads OMCA without its mod; from 2.1.323 to 2.1.335 it does not load OMCA at all.
+than 2.1.323 loads OMCA without its mod; from 2.1.323 to 2.1.336 it does not load OMCA at all.
 Mods are off when `disableAllHooks` is set in any settings file, when
 Claude Code starts with `--safe-mode` or `--bare`, when your organization sets
 `allowManagedModsOnly` or `allowManagedHooksOnly`, when Anthropic turns them off remotely, or

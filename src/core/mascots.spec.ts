@@ -11,6 +11,7 @@ import {
   MINI_LAYERS,
   MINIS,
   paletteOf,
+  paths,
   PLAIN_FRAME,
   rasterCells,
   SIZE,
@@ -200,6 +201,12 @@ test("mascotOf resolves this plugin's agents only", () => {
   expect(mascotOf("other:executor")).toBeUndefined();
   expect(mascotOf("unknown")).toBeUndefined();
   expect(mascotOf("toString")).toBeUndefined();
+});
+
+test("a frame draws as one path a color, each run of pixels a step of it", () => {
+  expect(paths([[0xff0000, 0xff0000, null, 0x00ff00], [null, 0xff0000, null, null]])).toBe(
+    '<path fill="#ff0000" d="M0 0h2v1h-2zM1 1h1v1h-1z"/><path fill="#00ff00" d="M3 0h1v1h-1z"/>',
+  );
 });
 
 test("repeated calls return the identical value", () => {

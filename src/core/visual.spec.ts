@@ -6,9 +6,9 @@ import { displayWidth, glyphs } from "./ui-kit.ts";
 import {
   AGENT_KEYS,
   agentKey,
-  bar,
   CHIP_TONES,
   chip,
+  columnRows,
   DRAWN_PAIRS,
   fitPieces,
   isValidDiff,
@@ -17,9 +17,6 @@ import {
   type Piece,
   redact,
   ROSTER,
-  rule,
-  spark,
-  stack,
   THEME_KEYS,
   type ThemeKey,
   themeKey,
@@ -104,51 +101,6 @@ describe("chip", () => {
   });
 });
 
-describe("bar", () => {
-  test("seams segments with eighth blocks, the left color over the right", () => {
-    expect(bar({ done: 59, active: 2, failed: 1, todo: 6 }, 10, false)).toEqual([
-      { text: "████████", color: "success" },
-      { text: "▊", color: "success", backgroundColor: "claude" },
-      { text: "▏", color: "error", backgroundColor: "subtle" },
-    ]);
-    expect(bar({ done: 3, todo: 4 }, 8, false)).toEqual([
-      { text: "███", color: "success" },
-      { text: "▍", color: "success", backgroundColor: "subtle" },
-      { text: "████", color: "subtle" },
-    ]);
-  });
-
-  test("draws an empty plan as all track and a zero width as nothing", () => {
-    expect(bar({ done: 0, todo: 0 }, 4, false)).toEqual([{ text: "████", color: "subtle" }]);
-    expect(bar({ done: 3, todo: 1 }, 0, false)).toEqual([]);
-  });
-
-  test("ASCII is bracketed, one character per segment, and a non-zero segment keeps a cell", () => {
-    expect(bar({ done: 59, active: 2, failed: 1, todo: 6 }, 12, true)).toEqual([
-      { text: "[" },
-      { text: "#######", color: "success" },
-      { text: "=", color: "claude" },
-      { text: "x", color: "error" },
-      { text: ".", color: "subtle" },
-      { text: "]" },
-    ]);
-    expect(bar({ done: 4, todo: 4 }, 2, true)).toEqual([
-      { text: "#", color: "success" },
-      { text: ".", color: "subtle" },
-    ]);
-  });
-
-  test("is exactly its width for every split", () => {
-    for (const ascii of [false, true]) {
-      for (let width = 0; width <= 30; width += 1) {
-        for (const parts of [{ done: 0, todo: 0 }, { done: 1, active: 1, failed: 1, todo: 100 }, { done: 68, todo: 0 }, { done: 7, active: 3, todo: 2 }]) {
-          expect({ ascii, width, parts, cells: cellsOf(bar(parts, width, ascii)) }).toEqual({ ascii, width, parts, cells: width });
-        }
-      }
-    }
-  });
-});
-
 describe("fitPieces", () => {
   const a: Piece = { text: "abc", color: "success" };
   const b: Piece = { text: "def", color: "error" };
@@ -166,99 +118,36 @@ describe("fitPieces", () => {
   });
 });
 
-describe("stack", () => {
-  const green = { color: "green_FOR_SUBAGENTS_ONLY", ascii: "#" } as const;
-  const blue = { color: "blue_FOR_SUBAGENTS_ONLY", ascii: "=" } as const;
-  const track = { color: "subtle", ascii: "." } as const;
+describe("columnRows", () => {
+  const green: ThemeKey = "green_FOR_SUBAGENTS_ONLY";
+  const blue: ThemeKey = "blue_FOR_SUBAGENTS_ONLY";
+  const drawn = (values: readonly number[], height: number, ascii = false) =>
+    columnRows(values.map((value) => ({ value, color: green })), height, ascii).map((row) => row.map((piece) => piece.text).join(""));
 
-  test("shares whole cells by value, each segment one run in its own key", () => {
-    expect(stack([{ ...green, value: 3 }, { ...blue, value: 1 }], 8, false)).toEqual([
-      { text: "██████", color: "green_FOR_SUBAGENTS_ONLY" },
-      { text: "██", color: "blue_FOR_SUBAGENTS_ONLY" },
-    ]);
-    expect(stack([{ ...green, value: 1 }, { ...track, value: 99 }], 10, false)).toEqual([
-      { text: "█", color: "green_FOR_SUBAGENTS_ONLY" },
-      { text: "█████████", color: "subtle" },
-    ]);
+  test("columns are as tall as their values are large, the largest filling the height, in eighths of a row", () => {
+    expect(drawn([8, 7, 6, 5, 4, 3, 2, 1], 1)).toEqual(["█ ▇ ▆ ▅ ▄ ▃ ▂ ▁"]);
+    expect(drawn([16, 12, 8, 4], 2)).toEqual(["█ ▄    ", "█ █ █ ▄"]);
+    expect(drawn([300, 150, 100], 3)).toEqual(["█    ", "█ ▄  ", "█ █ █"]);
   });
 
-  test("ASCII is bracketed in each segment's own character, and a zero width is nothing", () => {
-    expect(stack([{ ...green, value: 2 }, { ...blue, value: 0 }, { ...track, value: 2 }], 6, true)).toEqual([
-      { text: "[" },
-      { text: "##", color: "green_FOR_SUBAGENTS_ONLY" },
-      { text: "..", color: "subtle" },
-      { text: "]" },
-    ]);
-    expect(stack([{ ...green, value: 2 }], 0, false)).toEqual([]);
-  });
-
-  test("is exactly its width for every split", () => {
-    for (const ascii of [false, true]) {
-      for (let width = 0; width <= 20; width += 1) {
-        for (const values of [[0, 0], [5, 0, 1], [1, 1, 1, 100]]) {
-          const pieces = stack(values.map((value) => ({ ...green, value })), width, ascii);
-          expect({ ascii, width, values, cells: cellsOf(pieces) }).toEqual({ ascii, width, values, cells: width });
-        }
-      }
-    }
-  });
-});
-
-describe("spark", () => {
-  test("a spark scales from zero to the largest value", () => {
-    expect(spark([0, 1, 2, 4, 8], false)).toBe("▁▂▃▅█");
-    expect(spark([0, 1, 2, 4, 8], true)).toBe(".:-+@");
-    expect(spark([0, 0], false)).toBe("▁▁");
-    expect(spark([], false)).toBe("");
-  });
-});
-
-describe("rule", () => {
-  const line = (text: string): Piece => ({ text, color: "subtle" });
-  const label = (text: string): Piece => ({ text, color: "text", bold: true });
-
-  test("carries a label, a mini bar and its tally when they fit", () => {
-    expect(rule(40, U, false, "Milestone 5b", { done: 6, total: 7 })).toEqual([
-      line("──"),
-      { text: " " },
-      label("Milestone 5b"),
-      { text: " " },
-      line("──"),
-      { text: " " },
-      { text: "██████", color: "success" },
-      { text: "▉", color: "success", backgroundColor: "subtle" },
-      { text: "█", color: "subtle" },
-      { text: " 6/7 " },
-      line("────────"),
+  test("each column is one cell in its own color, one blank cell from the next", () => {
+    expect(columnRows([{ value: 2, color: green }, { value: 1, color: blue }], 1, false)).toEqual([
+      [{ text: "█", color: green }, { text: " " }, { text: "▄", color: blue }],
     ]);
   });
 
-  test("drops the mini bar, then the tally, then shortens the label as the width shrinks", () => {
-    expect(rule(24, U, false, "Milestone 5b", { done: 6, total: 7 })).toEqual([
-      line("──"),
-      { text: " " },
-      label("Milestone 5b"),
-      { text: " " },
-      line("──"),
-      { text: " 6/7 " },
-      line("─"),
-    ]);
-    expect(rule(16, U, false, "Milestone 5b", { done: 6, total: 7 })).toEqual([line("──"), { text: " " }, label("Milestone 5b"), { text: " " }]);
-    expect(rule(10, U, false, "Milestone 5b")).toEqual([line("──"), { text: " " }, label("Miles…"), { text: " " }]);
-    expect(rule(3, U, false, "Plan", { done: 1, total: 2 })).toEqual([line("───")]);
+  test("a value above none is never blank, and none stays blank", () => {
+    expect(drawn([1_000_000, 1, 0], 3)).toEqual(["█    ", "█    ", "█ ▁  "]);
   });
 
-  test("without a label it is a plain line, or the tally alone", () => {
-    expect(rule(10, U, false)).toEqual([line("──────────")]);
-    expect(rule(12, A, true, "", { done: 3, total: 4 })).toEqual([line("--"), { text: " 3/4 " }, line("-----")]);
+  test("all zeros draw blank rows of the same width, and no values draw empty rows", () => {
+    expect(drawn([0, 0, 0], 2)).toEqual(["     ", "     "]);
+    expect(drawn([], 2)).toEqual(["", ""]);
   });
 
-  test("is exactly its width", () => {
-    for (let width = 0; width <= 50; width += 1) {
-      for (const [name, tally] of [["", undefined], ["Milestone 5b", { done: 6, total: 7 }], ["日本語のマイルストーン", { done: 0, total: 3 }]] as const) {
-        expect({ width, name, cells: cellsOf(rule(width, U, false, name, tally)) }).toEqual({ width, name, cells: width });
-      }
-    }
+  test("ASCII marks a cell more than half full with #, and any less with a dot", () => {
+    expect(drawn([8, 5, 4, 1, 0], 1, true)).toEqual(["# # . .  "]);
+    expect(drawn([16, 13, 12, 1], 2, true)).toEqual(["# # .  ", "# # # ."]);
   });
 });
 

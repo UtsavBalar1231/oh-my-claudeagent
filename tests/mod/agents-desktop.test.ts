@@ -33,7 +33,7 @@ function engine(on: On): void {
   on("turn.complete", (_$, e) => ({ text: e.answer }));
 }
 
-test("the Agents tab mounts on desktop with a running lane and a finished agent's block", async ($, on) => {
+test("on desktop a running lane and a finished one each draw a still picture beside one Button of their rows, with no axis and no preview", async ($, on) => {
   const w = world(on, {});
   w.surfaces = ["desktop"];
   engine(on);
@@ -47,9 +47,15 @@ test("the Agents tab mounts on desktop with a running lane and a finished agent'
   const ui = await $.ui.mount(pane("desktop"));
   const drawn = rows(await ui.drawn()).join("\n");
 
-  expect(drawn).toContain("executor · Fix the heading parser");
-  expect(drawn).toContain("Mapped 14 callers.");
-  expect(drawn).toContain("1 running · 1 finished");
+  expect(drawn).toContain("executor  Fix the heading parser");
+  expect(drawn).toContain("explorer  Map the router callers");
+  expect(drawn).toContain("✓ Mapped 14 callers.");
+  expect(drawn).toContain("1 working · 1 finished");
+  expect(drawn).not.toContain("▂ reads");
+  expect(drawn).not.toContain("No tool calls yet.");
+  expect((await ui.find({ type: "Svg" }))?.props["alt"]).toBe("executor working");
+  expect((await ui.find({ type: "Svg" }))?.props["isInteractive"]).toBeUndefined();
+  expect((await ui.find({ key: "open-a-1" }))?.props["label"]).toBe("executor: Fix the heading parser");
   await ui.unmount();
 });
 

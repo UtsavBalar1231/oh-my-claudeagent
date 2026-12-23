@@ -64,11 +64,10 @@ under `servers/hooks/`. Every file is TypeScript on bun.
   leaving host packages external. `just build-opencode` writes `opencode/tui.generated.js`;
   `--check` refuses an artifact that differs from its sources. Git/package installs
   load this artifact because source transformation excludes `node_modules`.
-- `docs/`: the capture pipeline. `screenshots.ts` runs real Claude Code sessions in tmux against
-  the mock model and attaches kitty to each one on a private Xvfb display. With no name it writes
-  the README shots to `.github/assets/`: a PNG still per scene (ImageMagick `import`, optimized
-  with `magick`), or a GIF for a scene whose format is `gif` (`ffmpeg` x11grab, then palettegen
-  and paletteuse). `clips` writes the video footage to `video/public/footage/`: per clip a BT.709
+- `docs/`: the capture pipeline. `screenshots.ts` runs real Claude Code sessions against the mock model,
+  each in a kitty of its own on a private Xvfb display, driven over kitty's remote control. With no
+  name it writes the README shots to `.github/assets/`: a PNG still per scene (ImageMagick `import`,
+  optimized with `magick`). `clips` writes the video footage to `video/public/footage/`: per clip a BT.709
   MP4 at 30 fps, a `<clip>.json` manifest of the frames at which its states first appeared
   (`clip-manifest.ts`, which `video/src/footage.ts` mirrors) and a `<clip>.sheet.png` contact sheet
   of those frames. Each session gets a scratch HOME and config directory with the built-in `dark`
@@ -77,10 +76,11 @@ under `servers/hooks/`. Every file is TypeScript on bun.
   and after each still and throughout each recording, and refuses the capture when it shows the
   username, the home path, the hostname or the scratch directory's name, except the public slug
   `UtsavBalar1231/oh-my-claudeagent`, which it blanks on one row before matching. It needs Xvfb, kitty,
-  tmux, xdotool, ImageMagick, ffmpeg and ffprobe, and a JetBrains Mono font that fontconfig
+  xdotool, ImageMagick, ffmpeg and ffprobe, and a JetBrains Mono font that fontconfig
   (`fc-list`) finds. An interrupted run tears its sessions and scratch directory down.
   `just screenshots` runs it. `lottie.ts` writes the OMCA mark and
-  agent ident as Lottie to `video/public/lottie/` from `src/core/mascots.ts`.
+  agent ident as Lottie to `video/public/lottie/` from `src/core/mascots.ts`. `characters.ts` writes
+  the README's animated mascots to `.github/assets/mascots.webp` from `src/core/sprites.ts`.
 - `qa/`: the QA harness and the checks CI shares with it. `just qa` is the manual pre-release
   run. `ci-smoke.ts` is the CI smoke job and `just smoke`: one `claude -p` session with the
   packaged plugin loaded, in which the guard must deny a recursive removal (through PowerShell

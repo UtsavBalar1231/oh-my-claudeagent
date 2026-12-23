@@ -3,7 +3,8 @@ import {
   dayLabel,
   type EvidenceType,
   type Filter,
-  latestByType,
+  type History,
+  historyByType,
   nextTypeFilter,
   parseLedger,
   placeEntries,
@@ -12,37 +13,44 @@ import {
   TYPE_WORDS,
 } from "../../src/core/evidence.ts";
 import { LEDGER } from "../../src/core/omca-paths.ts";
-import { agentGlyph, clockOf, COLUMN_GAP, dayOf, displayWidth, fitEnd, fitMiddle, oneLine, padEnd, shortType, wrapText } from "../../src/core/ui-kit.ts";
-import { agentKey, chip, fitPieces, ON_SURFACE, type Piece, piecesWidth, redact, rule, TONE_KEYS } from "../../src/core/visual.ts";
+import { agentGlyph, clockOf, COLUMN_GAP, dayOf, displayWidth, fitEnd, fitMiddle, oneLine, padEnd, shortType, sinceText, wrapText } from "../../src/core/ui-kit.ts";
+import { agentKey, chip, fitPieces, ON_SURFACE, type Piece, piecesWidth, redact, TONE_KEYS } from "../../src/core/visual.ts";
 import type { Input } from "../dispatch.ts";
 import { fillPrompt, type Host, reason, type State } from "../host.ts";
-import { blanks, buttonRow, noticeRow, refocus, type TabView, type View, wrapAt } from "../pane.ts";
+import { blanks, noticeRow, refocus, type TabView, type View } from "../pane.ts";
 import { codeUnits, resetOffset, ScrollRegion, type Unit } from "../regions.ts";
-import { BUTTON_CHROME_CELLS, Card, Field, hasRowButtons, isRemote, Line, Pieces } from "../ui.ts";
+import { type Key, Keys, label, muted, pressRow, rowCells, sectionPieces, spaces } from "../rows.ts";
+import { Field, hasRowButtons, isRemote, Line, Pieces } from "../ui.ts";
+import { Empty } from "./empty.ts";
 
 type Ledger = State["ledger"];
 type Entry = Ledger["entries"][number];
 type Block = { element: RenderElement; height: number };
 
-const POINTER_CELLS = 2;
 const MARK_CELLS = 1;
 const CLOCK_CELLS = 5;
 const TYPE_CELLS = 6;
 const AGENT_CELLS = 12;
 const SEARCH = "search";
-const FIXED_CELLS = POINTER_CELLS + MARK_CELLS + COLUMN_GAP + CLOCK_CELLS + COLUMN_GAP + TYPE_CELLS + COLUMN_GAP;
+const ENTRY = "entry-";
+const FIXED_CELLS = MARK_CELLS + COLUMN_GAP + CLOCK_CELLS + COLUMN_GAP + TYPE_CELLS + COLUMN_GAP;
 const MIN_COMMAND = 28;
 const MASTER_SHARE = 0.53;
 const DETAIL_INDENT = 4;
 const OPENED_REGION = "evidence-opened";
-const CARD_CHROME_ROWS = 3;
-const CARD_INSET = 2;
+// The open run beside the list: its heading, then what scrolls.
+const HEADING_ROWS = 1;
 // An entry with its two cue rows; the latest runs, the filter state and the key row each give way before it.
 const MIN_TIMELINE_ROWS = 3;
 const NEIGHBOURS = 2;
-// The card's chrome and enough rows inside it to carry both scroll cues and some content.
-const MIN_CARD_ROWS = CARD_CHROME_ROWS + 5;
+// The heading and enough rows under it to carry both scroll cues and some content.
+const MIN_CARD_ROWS = HEADING_ROWS + 5;
 const MIN_OPENED_ROWS = 2;
+// Each check's history takes a row of its own and a blank one closes them, where that leaves the list most of the pane.
+const HISTORY_SHARE = 0.4;
+const RUN_CELLS = 2;
+const MAX_RUNS = 20;
+const STATE_CELLS = 9;
 const NO_LIMIT = Number.POSITIVE_INFINITY;
 // Desktop refuses a tree of more than 2,000 nodes. Counting every element and every text leaf, an entry
 // row is 28 nodes (39 with a day heading of its own) and the rest of the pane about 50, so 40 entries
@@ -56,7 +64,6 @@ let focused: number | undefined;
 let cardFor: number | undefined;
 let first = 0;
 let pageStart = 0;
-let note = "";
 let laid: { shown: readonly number[]; perPage: number } | undefined;
 
 async function stamp(host: Host, path: string): Promise<string> {
@@ -88,13 +95,11 @@ export async function sync(host: Host, root: string): Promise<void> {
 function resetWindow(host: Host): void {
   first = 0;
   pageStart = 0;
-  note = "";
   host.ui.invalidate();
 }
 
 function select(host: Host, index: number): void {
   focused = index;
-  note = "";
   resetOffset(OPENED_REGION);
   host.ui.invalidate();
 }
@@ -108,13 +113,19 @@ export function scroll(host: Host, e: Input<"ui.scroll">): boolean {
   const isEnd = !isPage && Math.abs(e.by) >= e.contentRows;
   moveFocus(shown, isEnd ? Math.sign(e.by) * shown.length : isPage ? Math.sign(e.by) * Math.max(1, perPage) : e.by);
   host.ui.invalidate();
+  if (focused !== undefined) refocus(host, `${ENTRY}${focused}`, "evidence");
   return true;
+}
+
+/** Opens the entry whose row takes the ring. */
+export function focus(host: Host, e: Input<"ui.focus">): void {
+  const index = e.element?.startsWith(ENTRY) ? Number(e.element.slice(ENTRY.length)) : Number.NaN;
+  if (Number.isInteger(index) && index !== focused) select(host, index);
 }
 
 function moveFocus(shown: readonly number[], by: number): void {
   const at = Math.max(0, shown.indexOf(focused ?? -1));
   focused = shown[Math.max(0, Math.min(shown.length - 1, at + by))];
-  note = "";
 }
 
 const masked = (view: View, text: string) => redact(text, view.home, view.g.mask);
@@ -171,25 +182,36 @@ function wrapGroups(groups: readonly (readonly Piece[])[], room: number, sep: Pi
   return lines;
 }
 
-// Each proving type's newest run as a checklist, so a reader sees what is broken now.
-function latestGroups(view: View, entries: readonly Entry[]): Piece[][] {
-  return latestByType(entries).map(({ type, isPassing }): Piece[] => [outcome(view, isPassing ? 0 : 1), { text: ` ${TYPE_WORDS[type]}` }]);
+const HISTORY_BARS = { pass: "▆", fail: "▂" } as const;
+const HISTORY_ASCII = { pass: "#", fail: "x" } as const;
+
+// A check's runs as bars, the newest at the right end: a pass stands tall and a failure lies low, so a flaky check looks it.
+function historyRow(view: View, { type, runs, command, at }: History, runsShown: number): Piece[] {
+  const { g, width } = view;
+  const bars = view.isAscii ? HISTORY_ASCII : HISTORY_BARS;
+  const isPassing = runs.at(-1) === true;
+  if (view.isSpoken) return fitPieces([label(TYPE_WORDS[type]), { text: `: ${isPassing ? "passing" : "failing"}, ${runs.filter(Boolean).length} of ${words(runs.length, "run")} passed` }], width, g.ellipsis);
+  const shown = runs.slice(-runsShown).flatMap((isPass): Piece[] => [isPass ? { text: bars.pass, color: TONE_KEYS.ok } : { text: bars.fail, color: TONE_KEYS.fail }, { text: " " }]);
+  const state: Piece[] = [outcome(view, isPassing ? 0 : 1), { text: ` ${padEnd(isPassing ? "passing" : "failing", STATE_CELLS)}`, color: isPassing ? TONE_KEYS.ok : TONE_KEYS.fail }];
+  const left: Piece[] = [label(padEnd(TYPE_WORDS[type], TYPE_CELLS + COLUMN_GAP)), ...shown, spaces((runsShown - Math.min(runsShown, runs.length)) * RUN_CELLS + 1), ...state];
+  const since = muted(sinceText(view.now - at));
+  const room = width - piecesWidth(left) - piecesWidth([since]) - 2 * COLUMN_GAP;
+  const ran = fitEnd(oneLine(masked(view, command).text), Math.max(0, room), g.ellipsis);
+  return fitPieces([...left, { text: " " }, muted(ran), spaces(width - piecesWidth(left) - 1 - displayWidth(ran) - piecesWidth([since])), since], width, g.ellipsis);
 }
 
-function header(view: View, ledger: Ledger): Block | undefined {
-  const latest = latestGroups(view, ledger.entries);
-  if (latest.length === 0) return undefined;
-  const pieces: Piece[] = [{ text: "latest runs", color: TONE_KEYS.muted }];
-  const more = { text: ` ${view.g.ellipsis}`, color: TONE_KEYS.muted };
-  for (const group of latest) {
-    const next = [gap, ...group];
-    if (piecesWidth(pieces) + piecesWidth(next) > view.width) {
-      if (piecesWidth(pieces) + piecesWidth([more]) <= view.width) pieces.push(more);
-      break;
-    }
-    pieces.push(...next);
+// How each check stands now, in one row where the pane is short.
+function header(view: View, ledger: Ledger): Block[] {
+  const history = historyByType(ledger.entries);
+  if (history.length === 0) return [];
+  if (history.length + 1 <= view.rows * HISTORY_SHARE) {
+    const fixed = TYPE_CELLS + COLUMN_GAP + STATE_CELLS + 4;
+    const longest = Math.max(...history.map(({ runs }) => runs.length));
+    const runsShown = Math.max(1, Math.min(MAX_RUNS, longest, Math.floor((view.width - fixed) / 2 / RUN_CELLS)));
+    return [...history.map((one) => ({ element: Line(view.kit, historyRow(view, one, runsShown)), height: 1 })), { element: view.kit.Text({ children: [" "] }), height: 1 }];
   }
-  return { element: line(view, pieces, view.width), height: 1 };
+  const pieces = history.flatMap(({ type, runs }, at): Piece[] => [...(at === 0 ? [] : [gap]), outcome(view, runs.at(-1) === true ? 0 : 1), { text: ` ${TYPE_WORDS[type]}` }]);
+  return [{ element: line(view, pieces, view.width), height: 1 }];
 }
 
 type Layout = { command: number; agent: number };
@@ -211,7 +233,7 @@ function fitCommand(view: View, entry: Entry, layout: Layout): { fitted: string;
 function remoteEntryRow(host: Host, view: View, entry: Entry, index: number, layout: Layout, isFocused: boolean): RenderElement {
   const { Box, Button } = view.kit;
   const { fitted } = fitCommand(view, entry, layout);
-  const lead: Piece[] = [{ text: isFocused ? `${view.g.pointer} ` : "  " }, outcome(view, entry.exitCode), gap];
+  const lead: Piece[] = [outcome(view, entry.exitCode), gap];
   const rest: Piece[] = [
     gap,
     typePiece(entry.type),
@@ -222,7 +244,7 @@ function remoteEntryRow(host: Host, view: View, entry: Entry, index: number, lay
   ];
   const room = layout.command + FIXED_CELLS + layout.agent - piecesWidth(lead) - CLOCK_CELLS;
   return Box({
-    key: `entry-${index}`,
+    key: `${ENTRY}${index}`,
     flexDirection: "row",
     hover: { backgroundColor: TONE_KEYS.focus },
     ...(isFocused ? { backgroundColor: TONE_KEYS.focus } : {}),
@@ -234,60 +256,21 @@ function remoteEntryRow(host: Host, view: View, entry: Entry, index: number, lay
   });
 }
 
-// The row is one Button: its pieces are the Button's Text children, padded to the row's width so a
-// click anywhere on it selects the entry and the focus or hover background spans it. The clock stays
-// dim on the focused row; a coloured piece keeps its colour there and under hover, and the rest reads
-// bold on the focus background. Desktop sets the pieces on its monospaced cell and draws its own hover.
 function entryRow(host: Host, view: View, entry: Entry, index: number, layout: Layout, isFocused: boolean): RenderElement {
   if (!hasRowButtons(view.kit)) return remoteEntryRow(host, view, entry, index, layout, isFocused);
-  const { Box, Button, Text } = view.kit;
   const { fitted } = fitCommand(view, entry, layout);
-  const lead: Piece[] = [{ text: isFocused ? `${view.g.pointer} ` : "  " }, outcome(view, entry.exitCode), gap];
-  const rest: Piece[] = [
+  const pieces: Piece[] = [
+    outcome(view, entry.exitCode),
+    gap,
+    muted(clockOf(entry.at)),
     gap,
     typePiece(entry.type),
     gap,
     ...commandPieces(fitted, view.g.mask),
-    ...(layout.agent > 0 && displayWidth(fitted) < layout.command ? [{ text: " ".repeat(layout.command - displayWidth(fitted)) }] : []),
+    spaces(layout.command - displayWidth(fitted)),
     ...agentPieces(view, entry.verifiedBy, layout.agent),
   ];
-  const width = layout.command + FIXED_CELLS + layout.agent;
-  const isMarked = ({ color }: Piece): boolean => color !== undefined && color !== TONE_KEYS.muted;
-  const shown = (pieces: readonly Piece[]): readonly Piece[] =>
-    isFocused ? pieces.map((piece) => (isMarked(piece) ? { ...piece, bold: true } : { text: piece.text, color: ON_SURFACE, bold: true })) : pieces;
-  const pieces = [...shown(lead), { text: clockOf(entry.at), dimColor: true as const }, ...shown(fitPieces(rest, width - piecesWidth(lead) - CLOCK_CELLS, view.g.ellipsis))];
-  const label = oneLine(masked(view, entry.command).text);
-  const onPress = view.press(() => select(host, index));
-  if (isRemote(view.kit)) {
-    return Box({
-      key: `entry-row-${index}`,
-      flexDirection: "column",
-      ...(isFocused ? { backgroundColor: TONE_KEYS.focus } : {}),
-      children: [Button({ key: `entry-${index}`, label, plain: true, onPress, children: pieces.map(({ text, ...style }) => Text({ ...style, mono: true, children: [text] })) })],
-    });
-  }
-  const pad = width - piecesWidth(pieces);
-  const lit = (piece: Piece) =>
-    isFocused
-      ? { backgroundColor: TONE_KEYS.focus }
-      : { hover: isMarked(piece) ? { backgroundColor: TONE_KEYS.focus } : { color: ON_SURFACE, backgroundColor: TONE_KEYS.focus } };
-  return Box({
-    key: `entry-row-${index}`,
-    children: [
-      Button({
-        key: `entry-${index}`,
-        label,
-        plain: true,
-        // The pointer inverts a Button; the row shows the focus background under it instead.
-        hover: { inverse: false },
-        onPress,
-        children: [...pieces, ...(pad > 0 ? [{ text: " ".repeat(pad) }] : [])].map((piece) => {
-          const { text, ...style } = piece;
-          return Text({ ...style, ...lit(piece), children: [text] });
-        }),
-      }),
-    ],
-  });
+  return pressRow(view, { key: `${ENTRY}${index}`, label: oneLine(masked(view, entry.command).text), body: pieces, isCurrent: isFocused, onPress: () => select(host, index) });
 }
 
 type Opened = { rows: number; element: (top: number) => RenderElement };
@@ -332,51 +315,9 @@ function opened(view: View, entry: Entry, key: string, room: number, left: numbe
   };
 }
 
-type Key = readonly [hotkey: string, label: string, work: (surface: RenderSurface) => unknown, isOff?: boolean];
-
-// More rows than `maxRows` become one: the counter, then the keys that fit beside it.
-function keyRows(view: View, keys: readonly Key[], status: string, maxRows: number): RenderElement[] {
-  const { Box, Button, Text } = view.kit;
-  const cellsOf = (key: Key) => displayWidth(`${key[0]}: ${key[1]}`);
-  const wrapped = wrapAt(keys, view.width, COLUMN_GAP, cellsOf);
-  const last = wrapped.at(-1) ?? [];
-  const used = last.reduce((sum, key) => sum + cellsOf(key), 0) + COLUMN_GAP * Math.max(0, last.length - 1);
-  const roomBeside = view.width - used - COLUMN_GAP;
-  const isBeside = displayWidth(status) <= roomBeside;
-  const isOneRow = wrapped.length + (isBeside ? 0 : 1) > maxRows;
-  const counter = status.split(" ")[0] ?? status;
-  const rows = isOneRow ? wrapAt(keys, view.width - displayWidth(counter) - COLUMN_GAP, COLUMN_GAP, cellsOf).slice(0, 1) : wrapped;
-  const statusText = (text: string, cells: number) => Text({ dimColor: true, children: [fitEnd(text, cells, view.g.ellipsis)] });
-  const button = ([hotkey, label, work, isOff]: Key) =>
-    Button({
-      key: hotkey,
-      hotkey,
-      label,
-      plain: true,
-      ...(isOff === true ? { dimColor: true } : {}),
-      onPress: (press) => view.press(() => work(press.surface))(),
-    });
-  if (isOneRow) {
-    return [Box({ key: "keys-0", flexDirection: "row", columnGap: COLUMN_GAP, ...buttonRow(view), children: [statusText(counter, displayWidth(counter)), ...(rows[0] ?? []).map(button)] })];
-  }
-  return [
-    ...rows.map((row, index) =>
-      Box({
-        key: `keys-${index}`,
-        flexDirection: "row",
-        columnGap: COLUMN_GAP,
-        ...buttonRow(view),
-        children: [...row.map(button), ...(isBeside && index === rows.length - 1 ? [statusText(status, roomBeside)] : [])],
-      }),
-    ),
-    ...(isBeside ? [] : [statusText(status, view.width)]),
-  ];
-}
-
 async function copyCommand(host: Host, text: string, surface: RenderSurface): Promise<void> {
   const copied = await host.ui.copy({ text, surface });
-  note = copied.isCopied ? "copied the command" : `could not copy: ${copied.reason}`;
-  host.ui.invalidate();
+  host.ui.toast(copied.isCopied ? "Copied the command" : `Could not copy the command: ${copied.reason}`);
 }
 
 function actions(host: Host, view: View, ledger: Ledger, entry: Entry | undefined): Key[] {
@@ -395,26 +336,17 @@ function actions(host: Host, view: View, ledger: Ledger, entry: Entry | undefine
   };
   // One key steps through the types, so the filters hold their places whatever is focused.
   const filters: Key[] = [
-    ["t", filter.type === null ? "Type" : capital(TYPE_WORDS[filter.type]), cycle, filter.type === null],
-    ["x", "Fails", failures, !filter.isFailuresOnly],
-    ["f", "Find", search, filter.query === ""],
+    { hotkey: "t", label: filter.type === null ? "Type" : capital(TYPE_WORDS[filter.type]), work: cycle, isOff: filter.type === null },
+    { hotkey: "x", label: filter.isFailuresOnly ? "All runs" : "Failures only", short: "Fails", work: failures },
+    { hotkey: "f", label: "Find", work: search },
   ];
   if (entry === undefined) return filters;
   const command = masked(view, entry.command).text;
   return [
     ...filters,
-    ["c", "Copy", (surface) => copyCommand(host, command, surface)],
-    ["r", "Rerun", () => fillPrompt(host, rerunPrompt(entry.type, command))],
+    { hotkey: "c", label: "Copy", work: ({ surface }) => copyCommand(host, command, surface) },
+    { hotkey: "r", label: "Rerun", work: () => fillPrompt(host, rerunPrompt(entry.type, command)) },
   ];
-}
-
-function statusOf(view: View, at: number, total: number): string {
-  const parts = [
-    `${at + 1}/${total}`,
-    `${view.g.up}${view.g.down} move`,
-    ...(note === "" ? [] : [note]),
-  ];
-  return parts.join(` ${view.g.dot} `);
 }
 
 function filterRow(host: Host, view: View, shown: number, total: number): RenderElement[] {
@@ -443,6 +375,8 @@ function filterRow(host: Host, view: View, shown: number, total: number): Render
   });
   return [Box({ key: "filter-row", flexDirection: "row", width: view.width, children: [...(isFinding ? [Box({ flexGrow: 1, children: [field] })] : []), Line(view.kit, flags)] })];
 }
+
+const dayRow = (view: View, at: number, width: number): RenderElement => Line(view.kit, sectionPieces(view.g, width, [label(dayOf(at) === dayOf(view.now) ? "Today" : dayLabel(at))]));
 
 type Drawn = { elements: RenderElement[]; height: number };
 type Item = { index: number; entry: Entry };
@@ -478,7 +412,7 @@ function remoteTimeline(host: Host, view: View, items: readonly Item[], current:
     const position = pageStart + offset;
     if (dayOf(entry.at) !== day) {
       day = dayOf(entry.at);
-      elements.push(line(view, rule(list.width, view.g, view.isAscii, dayLabel(entry.at)), list.width));
+      elements.push(dayRow(view, entry.at, list.width));
       height += 1;
     }
     elements.push(entryRow(host, view, entry, index, layout, position === current));
@@ -504,10 +438,10 @@ function timeline(host: Host, view: View, ledger: Ledger, shown: readonly number
     return entry === undefined ? [] : [{ index, entry }];
   });
   if (items.length === 0) {
-    const empty = "No entry matches the filter. Press t or x to change it.";
+    const empty = filter.query === "" ? "No run matches the filter. Press t or x to change it." : `No run matches "${filter.query}". Press f to change it.`;
     return { elements: [view.kit.Text({ dimColor: true, wrap: "wrap", children: [empty] })], height: wrapText(empty, list.width).length };
   }
-  const layout = layoutOf(ledger.entries, list.width - (isRemote(view.kit) ? BUTTON_CHROME_CELLS : 0));
+  const layout = layoutOf(ledger.entries, rowCells({ kit: view.kit, width: list.width }));
   if (isRemote(view.kit)) return remoteTimeline(host, view, items, current, layout, list);
   const days = items.map(({ entry }) => dayOf(entry.at));
   const opensDay = days.map((day, position) => position === 0 || days[position - 1] !== day);
@@ -545,7 +479,7 @@ function timeline(host: Host, view: View, ledger: Ledger, shown: readonly number
     const item = items[position];
     if (item === undefined) continue;
     if ((position === placed.start || opensDay[position] === true) && height + 2 <= limit) {
-      elements.push(line(view, rule(list.width, view.g, view.isAscii, dayLabel(item.entry.at)), list.width));
+      elements.push(dayRow(view, item.entry.at, list.width));
       height += 1;
     }
     elements.push(entryRow(host, view, item.entry, item.index, layout, position === current));
@@ -593,33 +527,16 @@ function cardUnits(view: View, entry: Entry, room: number): Unit[] {
   return units;
 }
 
-/** The card's content scrolls inside its border; `at` is the card's own corner in the tab's rows and columns. */
-function detailCard(view: View, entry: Entry, index: number, width: number, room: number, at: { left: number; top: number }): Drawn {
-  const inner = width - 4;
-  const units = cardUnits(view, entry, inner);
-  const height = Math.max(1, Math.min(units.length, room - CARD_CHROME_ROWS));
+/** The open run beside the list, its heading over a body that scrolls; `at` is its corner in the tab's rows and columns. */
+function detailCard(view: View, entry: Entry, width: number, room: number, at: { left: number; top: number }): Drawn {
+  const { kit, g } = view;
+  const units = cardUnits(view, entry, width);
+  const height = Math.max(1, Math.min(units.length, room - HEADING_ROWS));
   const isPass = entry.exitCode === 0;
-  const name = entry.type === "final_verification" ? "Final verification" : `${TYPE_WORDS[entry.type].replace(/^./, (first) => first.toUpperCase())} run`;
-  const region = ScrollRegion({
-    kit: view.kit,
-    g: view.g,
-    key: OPENED_REGION,
-    left: at.left + CARD_INSET,
-    top: at.top + CARD_INSET,
-    width: inner,
-    height,
-    units,
-    layout: view.layout,
-  });
-  const element = Card(view.kit, {
-    key: `detail-${index}`,
-    title: `${isPass ? view.g.check : view.g.cross} ${name} ${isPass ? "passed" : "failed"}`,
-    tone: isPass ? "ok" : "fail",
-    isAscii: view.isAscii,
-    width,
-    children: [region],
-  });
-  return { elements: [element], height: CARD_CHROME_ROWS + height };
+  const name = entry.type === "final_verification" ? "Final verification" : `${capital(TYPE_WORDS[entry.type])} run`;
+  const heading = Line(kit, sectionPieces(g, width, [outcome(view, entry.exitCode), { text: " " }, label(`${name} ${isPass ? "passed" : "failed"}`)]));
+  const region = ScrollRegion({ kit, g, key: OPENED_REGION, left: at.left, top: at.top + HEADING_ROWS, width, height, units, layout: view.layout });
+  return { elements: [heading, region], height: HEADING_ROWS + height };
 }
 
 export const view: TabView = async (host, view) => {
@@ -634,12 +551,11 @@ export const view: TabView = async (host, view) => {
     return [Text({ color: TONE_KEYS.fail, wrap: "wrap", children: [failure] }), Text({ dimColor: true, wrap: "wrap", children: [why] })];
   }
   if (ledger.entries.length === 0) {
-    const how = "OMCA logs plain checks it recognizes; log others with evidence_log.";
-    return [noticeRow(view, { kind: "empty" }, words), Text({ dimColor: true, wrap: "wrap", children: [how] })];
+    return Empty(host, view, "No checks yet", "Every test, build and lint that Claude or an agent runs is kept here with its result. Ask Claude to run the tests to log the first one.");
   }
   const head = header(view, ledger);
-  const headRows = head === undefined ? [] : [head.element];
-  const headHeight = head?.height ?? 0;
+  const headRows = head.map(({ element }) => element);
+  const headHeight = head.length;
 
   const shown = shownIndices(ledger.entries, filter, view.home);
   const current = Math.max(0, shown.indexOf(focused ?? -1));
@@ -648,11 +564,9 @@ export const view: TabView = async (host, view) => {
   if (index !== cardFor) resetOffset(OPENED_REGION);
   cardFor = index;
   const entry = index === undefined ? undefined : ledger.entries[index];
-  const status = shown.length === 0 ? `0/${ledger.entries.length} ${view.g.dot} nothing matches` : statusOf(view, current, shown.length);
   const filters = filterRow(host, view, shown.length, ledger.entries.length);
-  const spare = view.rows - headHeight - filters.length - MIN_TIMELINE_ROWS;
-  const allKeys = keyRows(view, actions(host, view, ledger, entry), status, Math.max(1, spare));
-  const keys = spare < 1 ? [] : allKeys;
+  const status = [shown.length === 0 ? "nothing matches" : `${current + 1} of ${shown.length}`];
+  const keys = view.rows - headHeight - filters.length - MIN_TIMELINE_ROWS < 1 ? [] : [Keys(view, "keys-0", actions(host, view, ledger, entry), status)];
   const room = Math.max(MIN_TIMELINE_ROWS, view.rows - headHeight - filters.length - keys.length);
   const top = headHeight + filters.length;
   const isSplit = view.tier === "split" && entry !== undefined && index !== undefined && room >= MIN_CARD_ROWS;
@@ -661,15 +575,14 @@ export const view: TabView = async (host, view) => {
   if (!isRemote(view.kit) && laid !== undefined) view.layout.lists.push({ left: 0, top, width: listWidth, height: room, move: (by) => moveFocus(shown, by) });
   let body = list;
   if (isSplit) {
-    const card = detailCard(view, entry, index, view.width - listWidth - COLUMN_GAP, room, { left: listWidth + COLUMN_GAP, top });
+    const card = detailCard(view, entry, view.width - listWidth - COLUMN_GAP, room, { left: listWidth + COLUMN_GAP, top });
     body = {
       elements: [
         Box({
           key: "split",
           flexDirection: "row",
           columnGap: COLUMN_GAP,
-          // The card sits in its own column so the row's height does not stretch it and spread its code blocks apart.
-          children: [Box({ flexDirection: "column", width: listWidth, children: list.elements }), Box({ flexDirection: "column", children: card.elements })],
+          children: [Box({ flexDirection: "column", width: listWidth, children: list.elements }), Box({ flexDirection: "column", width: view.width - listWidth - COLUMN_GAP, children: card.elements })],
         }),
       ],
       height: Math.max(list.height, card.height),

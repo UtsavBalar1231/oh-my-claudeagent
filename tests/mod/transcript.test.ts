@@ -294,7 +294,7 @@ test("a terminal inside tmux that holds pictures back says once how to let them 
   await groupDrawing($, [{ ...shot(2), input: { file_path: "/work/shots/huge.png" }, output: { type: "image", file: { base64: PNG + "A".repeat(3_000_000), type: "image/png", dimensions: { originalWidth: 1600, originalHeight: 400 } } } }]);
   await w.clock.advance(300);
   expect(w.said.filter((line) => line.includes("allow-passthrough"))).toEqual([
-    "OMCA's picture previews are held back by tmux. Turn on tmux's allow-passthrough and focus-events, then start a new session to see them.",
+    "OMCA's pictures are held back by tmux. Turn on tmux's allow-passthrough and focus-events, then start a new session to see them.",
   ]);
 });
 

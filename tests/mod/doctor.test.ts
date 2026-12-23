@@ -1,8 +1,8 @@
-import type { On, RenderElement } from "claude-code";
-import { expect } from "claude-code/testing";
+import type { On, RenderElement, RenderSurface } from "claude-code";
+import { type Engine as Plugin, expect } from "claude-code/testing";
 import { RENAMES } from "../../src/core/agent-names.ts";
 import { joinPath, normalizePath } from "../../src/core/path.ts";
-import { displayWidth, usableColumns } from "../../src/core/ui-kit.ts";
+import { usableColumns } from "../../src/core/ui-kit.ts";
 import { test } from "./kit.ts";
 import {
   bodyColumns,
@@ -17,11 +17,11 @@ import {
   POSIX,
   resettableState,
   ROOT,
-  rows,
   run,
   SESSION,
   type Size,
   SIZES,
+  textOf,
   topRows,
   withoutVersion,
   world,
@@ -34,25 +34,41 @@ const USER = {
   agent: "oh-my-claudeagent:orchestrator",
   statusLine: { type: "command", command: "omca-statusline" },
 };
+const FIXED = { ...USER, statusLine: { ...USER.statusLine, refreshInterval: 5 } };
 const USER_TEXT = `${JSON.stringify(USER, null, 2)}\n`;
+const AFTER_TEXT = USER_TEXT.replace('"command": "omca-statusline"\n', '"command": "omca-statusline",\n    "refreshInterval": 5\n');
+const STATUS_FILE = `${ROOT}/.omca/state/session/${SESSION}.json`;
+const SEEN = JSON.stringify({ session_id: SESSION, last_hook_at: NOW_S - 120, verification: null });
 const WIDE = { columns: 200, rows: 50, placement: "dock" } as const;
-const PAD = " ".repeat(23);
+// The terminal keeps a gutter column that a remote surface does not.
+const WIDTH = usableColumns(bodyColumns(WIDE)) - 1;
+const SHORT: Size = { columns: 120, rows: 20, placement: "dock" };
 
-type Engine = World & { writes: string[]; conditional: string[]; release: () => void; started: Promise<void> };
+type Held = { started: Promise<void>; release: () => void };
+type Engine = World & { writes: string[]; conditional: string[]; checkRuns: number; hold: () => Held };
 
-// The calls world.ts leaves out: a held `bun --version`, ast-grep found only as sg, the engine
-// version, and writes recorded in order, refused for any path in `refuse`.
-function engine(on: On, w: World, options: { hold?: boolean; refuse?: readonly string[]; miss?: boolean; refuseConditionOnLink?: boolean } = {}): Engine {
-  w.version = "2.1.336";
-  let release = () => {};
-  let started = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  const e: Engine = Object.assign(w, { writes: [], conditional: [], release, started: new Promise<void>((resolve) => (started = resolve)) });
+// The calls world.ts leaves out: `bun --version`, which a test can hold, ast-grep found only as sg,
+// the engine version, and writes recorded in order, refused for any path in `refuse`.
+function engine(on: On, w: World, options: { refuse?: readonly string[]; miss?: boolean; refuseConditionOnLink?: boolean } = {}): Engine {
+  w.version = "2.1.337";
+  let gate: { started: () => void; released: Promise<void> } | undefined;
+  const hold = (): Held => {
+    let release = () => {};
+    let started = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const running = new Promise<void>((resolve) => (started = resolve));
+    gate = { started, released };
+    return { started: running, release };
+  };
+  const e: Engine = Object.assign(w, { writes: [], conditional: [], checkRuns: 0, hold });
   const output = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: "", isStdoutTruncated: false, isStderrTruncated: false } });
   on("process.run", async (_$, call) => {
     if (call.argv[0] === "bun") {
-      started();
-      if (options.hold === true) await held;
+      e.checkRuns += 1;
+      const held = gate;
+      gate = undefined;
+      held?.started();
+      await held?.released;
       return output("1.4.2\n");
     }
     return call.argv[0] === "sg" ? output("ast-grep 0.39.0\n") : { deny: "spawn ast-grep ENOENT" };
@@ -86,116 +102,151 @@ function engine(on: On, w: World, options: { hold?: boolean; refuse?: readonly s
   return e;
 }
 
-const textOf = (element: unknown): string => (typeof element === "string" ? element : isNode(element) ? childrenOf(element).map(textOf).join("") : "");
+const local = (s: number) => new Date(s * 1000).toTimeString().slice(0, 5);
+const status = (passed: number, of = 14) => `${passed} of ${of} checks pass · checked at ${local(NOW_S)}`;
 
-// Every row the tree takes in the body, a column Box spread into the rows it holds.
-function lines(element: unknown): string[] {
+// The rows of a tree, a column Box and the verdict's words beside the mascot spread into the rows they hold.
+function spread(element: unknown): string[] {
   if (!isNode(element)) return [textOf(element)];
-  if (element.type === "Box" && element.props?.["flexDirection"] === "column") return childrenOf(element).flatMap(lines);
+  if (element.type === "Box" && element.props?.["key"] === "verdict") return spread(childrenOf(element)[1]);
+  if (element.type === "Box" && element.props?.["flexDirection"] === "column") return childrenOf(element).flatMap(spread);
   return [textOf(element)];
 }
 
-const bodyLines = (tree: RenderElement): string[] => topRows(tree).flatMap(lines);
-
-const local = (s: number) => new Date(s * 1000).toTimeString().slice(0, 5);
-
-function body(tree: RenderElement): string[] {
-  const drawn = rows(tree);
-  return drawn.slice(drawn.findIndex((row) => row.startsWith("r: ")));
+/** The tab's own rows: what follows the tab bar and, where one is drawn, the rule under it and its blank row. */
+function page(tree: RenderElement): string[] {
+  const all = topRows(tree).flatMap(spread);
+  return all.slice(/^[─-]/.test(all[1] ?? "") ? 3 : 1);
 }
 
+/** The page without the blank rows that hold the keys down on the pane's last row. */
+function screen(tree: RenderElement): string[] {
+  const drawn = page(tree);
+  const keys = drawn.findLastIndex((row) => row.startsWith("r: "));
+  if (keys !== drawn.length - 1) return drawn;
+  const content = drawn.slice(0, keys);
+  while (content.at(-1) === " ") content.pop();
+  return [...content, drawn[keys] ?? ""];
+}
+
+/** The first block under the verdict: a fix's error, or what a fix changed. */
+function said(tree: RenderElement): string[] {
+  const drawn = screen(tree);
+  return drawn.slice(3, drawn.indexOf(" ", 3));
+}
+
+const KEYS_CLOSED = "r: Run again  o: Show what works";
+const KEYS_OPEN = "r: Run again  o: Hide details";
+const working = (count: number, width = WIDTH) => `Working ${"─".repeat(width - "Working ".length - ` ${count} ─`.length)} ${count} ─`;
+
+const OMCA = ["! OMCA  worth a look", "  Could not read this mod's version from its manifest"];
+const STATUS_LINE = ["! Status line  worth a look", "  No refreshInterval, so it redraws on events only and goes stale while agents run", "  i: Add refreshInterval 5"];
+const NAMES = ["✓ Claude Code   ✓ bun   ✓ omca server   ✓ ast-grep   ✓ Options   ✓ Task tools   ✓ Agent models", "✓ Effort cap   ✓ Mod policy   ✓ Hooks   ✓ Output style   ✓ Main agent"];
 const CHECKS = [
-  " ✓ OK    Claude Code   2.1.336 meets the 2.1.336 floor",
-  " ✓ OK    bun           bun 1.4.2 is on PATH",
-  " ✓ OK    omca server   Last hook call 2 min ago",
-  " ✓ OK    ast-grep      sg 0.39.0 is on PATH",
-  " ✓ OK    Options       showBand on",
-  " ✓ OK    Task tools    On, as OMCA requires",
-  " ✓ OK    Agent models  Each agent keeps the model tier it declares",
-  " ✓ OK    Effort cap    No maxEffortLevel, so agents run at the effort they declare",
-  " ✓ OK    Mod policy    Mods you install may load",
-  " ✓ OK    Hooks         Neither disableAllHooks nor allowManagedHooksOnly is set",
-  " ✓ OK    Output style  Your outputStyle default applies",
-  " ✓ OK    Main agent    Sessions start as oh-my-claudeagent:orchestrator",
+  "✓ Claude Code   2.1.337 meets the 2.1.337 floor",
+  "✓ bun           bun 1.4.2 is on PATH",
+  "✓ omca server   Last hook call 2 min ago",
+  "✓ ast-grep      sg 0.39.0 is on PATH",
+  "✓ Options       showBand on",
+  "✓ Task tools    On, as OMCA requires",
+  "✓ Agent models  Each agent keeps the model tier it declares",
+  "✓ Effort cap    No maxEffortLevel, so agents run at the effort they declare",
+  "✓ Mod policy    Mods you install may load",
+  "✓ Hooks         Neither disableAllHooks nor allowManagedHooksOnly is set",
+  "✓ Output style  Your outputStyle default applies",
+  "✓ Main agent    Sessions start as oh-my-claudeagent:orchestrator",
 ];
-const STATUS_ROW = ` ! WARN  Status line   No refreshInterval, so it redraws on events only and goes stale while${PAD}agents run${PAD}i: Add refreshInterval 5`;
+
+const hotkeys = async (ui: { findAll: (by: { type: "Button" }) => Promise<readonly { props: Record<string, unknown> }[]> }) =>
+  (await ui.findAll({ type: "Button" })).map((button) => button.props["hotkey"]);
+
+async function doctorTab($: Plugin, size: Size = WIDE, surface: RenderSurface = "terminal"): Promise<RenderElement> {
+  const ui = await $.ui.mount(pane(surface, size));
+  const tree = await ui.drawn();
+  await ui.unmount();
+  return tree;
+}
+
+async function narrowed($: Plugin, columns: number): Promise<RenderElement> {
+  const mount = pane("terminal", WIDE);
+  const ui = await $.ui.mount({ ...mount, props: { ...mount.props, bodyColumns: columns } });
+  const tree = await ui.drawn();
+  await ui.unmount();
+  return tree;
+}
 
 for (const layout of LAYOUTS) {
   const suffix = layout === POSIX ? "" : ` (${layout.name})`;
   const SETTINGS = layout.settings;
   const CLAUDE_MD = joinPath(layout.platform, layout.home, ".claude", "CLAUDE.md");
   const FILES = {
-    [`${layout.root}/.omca/state/session/${SESSION}.json`]: JSON.stringify({ session_id: SESSION, last_hook_at: NOW_S - 120, verification: null }),
+    [`${layout.root}/.omca/state/session/${SESSION}.json`]: SEEN,
     [CLAUDE_MD]: "# Mine\n",
     [SETTINGS]: USER_TEXT,
   };
 
-  test(`/omca doctor opens the Doctor page, draws the loading state while the checks run, then the problem rows and one folded line for the passing checks${suffix}`, async ($, on) => {
-    const w = engine(on, world(on, FILES, structuredClone(USER), {}, layout), { hold: true });
+  test(`/omca doctor opens the Doctor page, draws the loading state while the checks run, then the verdict, each problem with its mending key and the checks that work by name${suffix}`, async ($, on) => {
+    const w = engine(on, world(on, FILES, structuredClone(USER), {}, layout));
+    const held = w.hold();
 
     const pending = $.command.run(run("doctor", 120));
-    await w.started;
+    await held.started;
     const ui = await $.ui.mount(pane("terminal", WIDE));
-    expect(rows(await ui.drawn()).at(-1)).toBe("Running the checks…");
-    w.release();
+    expect(screen(await ui.drawn())).toEqual(["Running the checks…"]);
+    expect(await hotkeys(ui)).toEqual(["1", "2", "3", "4", "5", "6"]);
+    held.release();
     expect(await pending).toEqual({});
 
     expect(w.opened).toEqual([{ id: "omca", title: "OMCA", focus: true, closeOnEscape: true, backgroundColor: "transparent", rows: 12, columns: 56 }]);
-    expect(body(await ui.drawn())).toEqual([
-      `r: Run again   ! 2 warn  ✓ 12 ok  checked ${local(NOW_S)}`,
-      " ! WARN  OMCA          Could not read this mod's version from its manifest",
-      STATUS_ROW,
-      "o: Show passing   ✓ 12 ok · Claude Code, bun, omca server, ast-grep, Options, Task tools, Agen…",
-    ]);
+    expect(screen(await ui.drawn())).toEqual(["2 things need a look", status(12), " ", ...OMCA, " ", ...STATUS_LINE, " ", working(12), ...NAMES, KEYS_CLOSED]);
     await ui.press({ key: "o" });
-    expect(body(await ui.drawn())).toEqual([
-      `r: Run again   ! 2 warn  ✓ 12 ok  checked ${local(NOW_S)}`,
-      " ! WARN  OMCA          Could not read this mod's version from its manifest",
-      STATUS_ROW,
-      "o: Hide passing",
-      ...CHECKS,
-    ]);
+    expect(screen(await ui.drawn())).toEqual(["2 things need a look", status(12), " ", ...OMCA, " ", ...STATUS_LINE, " ", working(12), ...CHECKS, KEYS_OPEN]);
     await ui.press({ key: "o" });
+    expect(screen(await ui.drawn())).toContain(NAMES[0]);
     expect(w.reads).not.toContain(CLAUDE_MD);
     expect(w.writes).toEqual([]);
 
     const manifest = w.reads.find((path) => path.endsWith("/.claude-plugin/plugin.json")) ?? "";
     write(w, manifest, '{ "name": "oh-my-claudeagent", "version": "3.0.0" }');
     await ui.press({ key: "r" });
-    expect(body(await ui.drawn()).slice(0, 3)).toEqual([
-      `r: Run again   ! 1 warn  ✓ 13 ok  checked ${local(NOW_S)}`,
-      STATUS_ROW,
-      "o: Show passing   ✓ 13 ok · OMCA, Claude Code, bun, omca server, ast-grep, Options, Task tools…",
-    ]);
+    expect(screen(await ui.drawn()).slice(0, 6)).toEqual(["1 thing needs a look", status(13), " ", ...STATUS_LINE]);
     await ui.unmount();
   });
 
-  test(`i backs up settings.json, then adds refreshInterval inside statusLine at the file's indent${suffix}`, async ($, on) => {
+  test(`i backs up settings.json, adds refreshInterval inside statusLine at the file's indent, shows the backup and the diff, and checks again${suffix}`, async ($, on) => {
     const w = engine(on, world(on, FILES, structuredClone(USER), {}, layout));
     await $.command.run(run("doctor", 120));
     const ui = await $.ui.mount(pane("terminal", WIDE));
 
+    w.settings = structuredClone(FIXED);
     await ui.press({ key: "i" });
 
-    const after = USER_TEXT.replace('"command": "omca-statusline"\n', '"command": "omca-statusline",\n    "refreshInterval": 5\n');
     expect(w.writes).toEqual([`${SETTINGS}.omca-bak`, SETTINGS]);
     expect(w.files.get(`${SETTINGS}.omca-bak`)?.text).toBe(USER_TEXT);
-    expect(w.files.get(SETTINGS)?.text).toBe(after);
-    expect(body(await ui.drawn()).slice(1, 14)).toEqual([
-      "✓ Added refreshInterval 5 to statusLine in ~/.claude/settings.json",
+    expect(w.files.get(SETTINGS)?.text).toBe(AFTER_TEXT);
+    expect(screen(await ui.drawn()).slice(0, -3)).toEqual([
+      "1 thing needs a look",
+      status(13),
+      " ",
+      "✓ Added refreshInterval 5 to statusLine in",
+      "  ~/.claude/settings.json",
       "  Backup: ~/.claude/settings.json.omca-bak",
       "  --- ~/.claude/settings.json.omca-bak",
       "  +++ ~/.claude/settings.json",
       "  @@ -2,6 +2,7 @@",
-      "   \"agent\": \"oh-my-claudeagent:orchestrator\",",
-      "   \"statusLine\": {",
-      "     \"type\": \"command\",",
-      "-    \"command\": \"omca-statusline\"",
-      "+    \"command\": \"omca-statusline\",",
-      "+    \"refreshInterval\": 5",
+      '     "agent": "oh-my-claudeagent:orchestrator",',
+      '     "statusLine": {',
+      '       "type": "command",',
+      '  -    "command": "omca-statusline"',
+      '  +    "command": "omca-statusline",',
+      '  +    "refreshInterval": 5',
+      "     }",
       "   }",
-      " }",
-    ].map((line, index) => (index < 5 ? line : `  ${line}`)));
+      " ",
+      ...OMCA,
+      " ",
+      working(13),
+    ]);
     expect((await ui.find({ type: "Text", text: '  -    "command": "omca-statusline"' }))?.props["color"]).toBe("error");
     expect((await ui.find({ type: "Text", text: '  +    "refreshInterval": 5' }))?.props["color"]).toBe("success");
     expect((await ui.find({ type: "Text", text: "  --- ~/.claude/settings.json.omca-bak" }))?.props["dimColor"]).toBe(true);
@@ -211,10 +262,9 @@ for (const layout of LAYOUTS) {
 
     await ui.press({ key: "i" });
 
-    const after = `${mark}${USER_TEXT.replace('"command": "omca-statusline"\n', '"command": "omca-statusline",\n    "refreshInterval": 5\n')}`;
     expect(w.writes).toEqual([`${SETTINGS}.omca-bak`, SETTINGS]);
     expect(w.files.get(`${SETTINGS}.omca-bak`)?.text).toBe(`${mark}${USER_TEXT}`);
-    expect(w.files.get(SETTINGS)?.text).toBe(after);
+    expect(w.files.get(SETTINGS)?.text).toBe(`${mark}${AFTER_TEXT}`);
     await ui.unmount();
   });
 
@@ -228,9 +278,10 @@ for (const layout of LAYOUTS) {
 
     expect(w.writes).toEqual([]);
     expect(w.files.get(SETTINGS)?.text).toBe(`${USER_TEXT}\n`);
-    expect(body(await ui.drawn())[1]).toBe(
-      "✗ ~/.claude/settings.json changed since the check, so it was left alone; press r to check again",
-    );
+    expect(said(await ui.drawn()).join(" ")).toBe("✗ ~/.claude/settings.json changed since the check, so it was left alone; press r to check again");
+    expect(screen(await ui.drawn())).toContain(STATUS_LINE[2]);
+    await ui.press({ key: "r" });
+    expect(screen(await ui.drawn()).filter((row) => row.startsWith("✗"))).toEqual([]);
     await ui.unmount();
   });
 
@@ -244,9 +295,7 @@ for (const layout of LAYOUTS) {
     expect(w.writes).toEqual([`${SETTINGS}.omca-bak`, SETTINGS]);
     expect(w.files.get(SETTINGS)?.text).toBe(USER_TEXT);
     expect(w.files.get(`${SETTINGS}.omca-bak`)?.text).toBe(USER_TEXT);
-    expect(body(await ui.drawn())[1]).toBe(
-      "✗ ~/.claude/settings.json changed since the check, so it was left alone; press r to check again",
-    );
+    expect(said(await ui.drawn()).join(" ")).toBe("✗ ~/.claude/settings.json changed since the check, so it was left alone; press r to check again");
     await ui.unmount();
   });
 
@@ -258,11 +307,10 @@ for (const layout of LAYOUTS) {
 
     await ui.press({ key: "i" });
 
-    const after = USER_TEXT.replace('"command": "omca-statusline"\n', '"command": "omca-statusline",\n    "refreshInterval": 5\n');
     expect(w.writes).toEqual([`${SETTINGS}.omca-bak`, SETTINGS]);
     expect(w.conditional).toEqual([]);
-    expect(w.files.get(SETTINGS)?.text).toBe(after);
-    expect(body(await ui.drawn())[1]).toBe("✓ Added refreshInterval 5 to statusLine in ~/.claude/settings.json");
+    expect(w.files.get(SETTINGS)?.text).toBe(AFTER_TEXT);
+    expect(said(await ui.drawn())[0]).toBe("✓ Added refreshInterval 5 to statusLine in");
     await ui.unmount();
   });
 
@@ -274,10 +322,9 @@ for (const layout of LAYOUTS) {
 
     await ui.press({ key: "i" });
 
-    const after = USER_TEXT.replace('"command": "omca-statusline"\n', '"command": "omca-statusline",\n    "refreshInterval": 5\n');
     expect(w.conditional).toEqual([]);
-    expect(w.files.get(SETTINGS)?.text).toBe(after);
-    expect(body(await ui.drawn())[1]).toBe("✓ Added refreshInterval 5 to statusLine in ~/.claude/settings.json");
+    expect(w.files.get(SETTINGS)?.text).toBe(AFTER_TEXT);
+    expect(said(await ui.drawn())[0]).toBe("✓ Added refreshInterval 5 to statusLine in");
     await ui.unmount();
   });
 
@@ -290,7 +337,7 @@ for (const layout of LAYOUTS) {
 
     expect(w.writes).toEqual([`${SETTINGS}.omca-bak`]);
     expect(w.files.get(SETTINGS)?.text).toBe(USER_TEXT);
-    expect(body(await ui.drawn())[1]).toBe(
+    expect(said(await ui.drawn()).join(" ")).toBe(
       "✗ Could not write the backup ~/.claude/settings.json.omca-bak, so ~/.claude/settings.json is unchanged: EACCES: permission denied",
     );
     expect(await ui.find({ key: "i" })).toBeDefined();
@@ -307,7 +354,7 @@ for (const layout of LAYOUTS) {
     expect(w.writes).toEqual([`${SETTINGS}.omca-bak`, SETTINGS]);
     expect(w.files.get(SETTINGS)?.text).toBe(USER_TEXT);
     expect(w.files.get(`${SETTINGS}.omca-bak`)?.text).toBe(USER_TEXT);
-    expect(body(await ui.drawn())[1]).toBe(
+    expect(said(await ui.drawn()).join(" ")).toBe(
       "✗ Could not write ~/.claude/settings.json: EACCES: permission denied; ~/.claude/settings.json.omca-bak holds the original",
     );
     await ui.unmount();
@@ -322,7 +369,7 @@ for (const layout of LAYOUTS) {
     await ui.press({ key: "i" });
 
     expect(w.writes).toEqual([]);
-    expect(body(await ui.drawn())[1]).toBe(`✗ Could not read ~/.claude/settings.json: ENOENT: no such file, ${SETTINGS}`);
+    expect(said(await ui.drawn()).join(" ")).toBe(`✗ Could not read ~/.claude/settings.json: ENOENT: no such file, ${SETTINGS}`);
     await ui.unmount();
   });
 
@@ -334,7 +381,7 @@ for (const layout of LAYOUTS) {
     await $.command.run(run("doctor", 120));
     const ui = await $.ui.mount(pane("terminal", WIDE));
 
-    expect(body(await ui.drawn()).find((row) => row.startsWith(" ! WARN  Status line"))).toBe(STATUS_ROW);
+    expect(screen(await ui.drawn())).toContain(STATUS_LINE[2]);
     await ui.press({ key: "i" });
     expect(w.writes).toEqual([`${moved}.omca-bak`, moved]);
     const homeConfig = `${joinPath(layout.platform, layout.home, ".claude")}/`;
@@ -347,490 +394,444 @@ for (const layout of LAYOUTS) {
     const w = engine(on, world(on, FILES, structuredClone(USER), {}, layout));
     await $.command.run(run("doctor"));
     atoms.reset("doctor");
-    const ui = await $.ui.mount(pane("desktop", { columns: 120, rows: 40, placement: "dock" }));
-    expect(rows(await ui.drawn()).slice(-2)).toEqual(["The doctor checks have not run in this session.", "r: Run checks"]);
+    const ui = await $.ui.mount(pane("desktop", SHORT));
+    expect(screen(await ui.drawn())).toEqual(["The checks have not run in this session.", "r: Run the checks"]);
 
     w.version = undefined;
     await ui.press({ key: "r" });
-    expect(rows(await ui.drawn()).slice(-2)).toEqual(["✗ The checks failed: version unavailable", "r: Run again"]);
-    w.version = "2.1.336";
+    expect(screen(await ui.drawn())).toEqual(["✗ The checks failed: version unavailable", "r: Run again"]);
+    w.version = "2.1.337";
     await ui.press({ key: "r" });
-    expect(rows(await ui.drawn()).find((row) => row.startsWith(" ! WARN  Status line"))).toBe(
-      " ! WARN  Status line  No refreshInterval, so it redraws on events only  and goes stale while agents run  i: Add refreshInterval 5",
-    );
+    expect(screen(await ui.drawn())[0]).toBe("2 things need a look");
     await ui.unmount();
   });
 
-  test(`the page's hotkeys are r, i and o, never a pane key, and every row fits at 80, 120 and 200 columns on both surfaces${suffix}`, async ($, on) => {
-    const w = engine(on, world(on, FILES, structuredClone(USER), {}, layout));
-    await $.command.run(run("doctor"));
-    w.reads.length = 0;
-
-    for (const size of SIZES) {
-      for (const surface of ["terminal", "desktop"] as const) {
-        const room = usableColumns(bodyColumns(size));
-        const ui = await $.ui.mount(pane(surface, size));
-        const keys = async () =>
-          (await ui.findAll({ type: "Button" })).map((button) => String(button.props["hotkey"])).filter((key) => !/^[1-9]$/.test(key)).sort();
-        if (w.writes.length === 0) {
-          expect(await keys()).toEqual(["i", "o", "r"]);
-          await ui.press({ key: "i" });
-          w.settings = { ...structuredClone(USER), statusLine: { ...USER.statusLine, refreshInterval: 5 } };
-          await ui.press({ key: "r" });
-        }
-        // The terminal windows the applied diff and the rows, so its fold can sit below the window.
-        const isFoldDrawn = (await ui.findAll({ type: "Box" })).some((box) => box.key === "passing");
-        if (surface === "desktop") expect(isFoldDrawn).toBe(true);
-        expect(await keys()).toEqual(isFoldDrawn ? ["o", "r"] : ["r"]);
-        for (const child of topRows(await ui.drawn())) {
-          expect(cellsAcross(child), `${size.columns} ${size.placement} ${surface}`).toBeLessThanOrEqual(room);
-        }
-        await ui.unmount();
-      }
-    }
-    expect(w.writes).toEqual([`${SETTINGS}.omca-bak`, SETTINGS]);
-  });
-
-  test(`when every check passes the tab is the head row and the folded line, and o shows the rows and hides them again${suffix}`, async ($, on) => {
-    const fixed = { ...structuredClone(USER), statusLine: { ...USER.statusLine, refreshInterval: 5 } };
-    const w = engine(on, world(on, FILES, fixed, {}, layout));
+  test(`when every check passes the page is the verdict and the names, and o shows each detail and hides it again${suffix}`, async ($, on) => {
+    const w = engine(on, world(on, FILES, structuredClone(FIXED), {}, layout));
     await $.command.run(run("doctor", 120));
     const manifest = w.reads.find((path) => path.endsWith("/.claude-plugin/plugin.json")) ?? "";
     write(w, manifest, '{ "name": "oh-my-claudeagent", "version": "3.0.0" }');
     const ui = await $.ui.mount(pane("terminal", WIDE));
     await ui.press({ key: "r" });
 
-    const head = `r: Run again   ✓ 14 ok  checked ${local(NOW_S)}`;
-    const folded = "o: Show passing   ✓ 14 ok · OMCA, Claude Code, bun, omca server, ast-grep, Options, Task tools…";
-    expect(body(await ui.drawn())).toEqual([head, folded]);
+    const closed = [
+      "Everything works",
+      status(14),
+      " ",
+      working(14),
+      "✓ OMCA   ✓ Claude Code   ✓ bun   ✓ omca server   ✓ ast-grep   ✓ Options   ✓ Task tools",
+      "✓ Agent models   ✓ Effort cap   ✓ Mod policy   ✓ Hooks   ✓ Output style   ✓ Main agent",
+      "✓ Status line",
+      KEYS_CLOSED,
+    ];
+    expect(screen(await ui.drawn())).toEqual(closed);
 
     await ui.press({ key: "o" });
-    expect(body(await ui.drawn())).toEqual([
-      head,
-      "o: Hide passing",
-      " ✓ OK    OMCA          oh-my-claudeagent 3.0.0 is loaded",
+    expect(screen(await ui.drawn())).toEqual([
+      "Everything works",
+      status(14),
+      " ",
+      working(14),
+      "✓ OMCA          oh-my-claudeagent 3.0.0 is loaded",
       ...CHECKS,
-      " ✓ OK    Status line   Refreshes every 5 s as well as on events",
+      "✓ Status line   Refreshes every 5 s as well as on events",
+      KEYS_OPEN,
     ]);
 
     await ui.press({ key: "o" });
-    expect(body(await ui.drawn())).toEqual([head, folded]);
+    expect(screen(await ui.drawn())).toEqual(closed);
 
     await ui.press({ key: "o" });
     await ui.press({ key: "r" });
-    expect(body(await ui.drawn())).toEqual([head, folded]);
-    await ui.unmount();
-  });
-
-  test(`Desktop folds the passing checks under the problem rows, and o shows them${suffix}`, async ($, on) => {
-    engine(on, world(on, FILES, structuredClone(USER), {}, layout));
-    await $.command.run(run("doctor", 120));
-    const ui = await $.ui.mount(pane("desktop", WIDE));
-
-    const closed = body(await ui.drawn());
-    expect(closed).toHaveLength(4);
-    expect(closed[1]).toStartWith(" ! WARN  OMCA ");
-    expect(closed[2]).toStartWith(" ! WARN  Status line ");
-    expect(closed[2]).toEndWith("i: Add refreshInterval 5");
-    expect(closed[3]).toBe("o: Show passing   ✓ 12 ok · Claude Code, bun, omca server, ast-grep, Options, Task tools, Agen…");
-
+    expect(screen(await ui.drawn())).toEqual(closed);
     await ui.press({ key: "o" });
-    expect(body(await ui.drawn()).slice(3)).toEqual(["o: Hide passing", ...CHECKS]);
+    await $.command.run(run("doctor", 120));
+    expect(screen(await ui.drawn())).toEqual(closed);
     await ui.unmount();
   });
 
   test(`OMCA_GLYPHS=ascii draws the doctor's marks and separators from the ASCII set${suffix}`, async ($, on) => {
     engine(on, world(on, FILES, structuredClone(USER), { OMCA_GLYPHS: "ascii" }, layout));
-    await $.command.run(run("doctor", 80));
-    const ui = await $.ui.mount(pane("terminal", { columns: 80, rows: 40, placement: "inline" }));
-    const drawn = body(await ui.drawn());
-    expect(drawn[0]).toBe(`r: Run again   ! 2 warn  + 12 ok  checked ${local(NOW_S)}`);
-    expect(drawn[1]).toBe(`[! WARN] OMCA          Could not read this mod's version from its${PAD}manifest`);
-    expect(drawn[3]).toBe("o: Show passing   + 12 ok - Claude Code, bun, omca server, ast-grep, O...");
+    await $.command.run(run("doctor", 120));
+    const ui = await $.ui.mount(pane("terminal", WIDE));
+    const rows = [
+      "2 things need a look",
+      `12 of 14 checks pass - checked at ${local(NOW_S)}`,
+      " ",
+      ...OMCA,
+      " ",
+      ...STATUS_LINE,
+      " ",
+      `Working ${"-".repeat(WIDTH - 13)} 12 -`,
+    ];
+    expect(screen(await ui.drawn())).toEqual([...rows, ...NAMES.map((row) => row.replaceAll("✓", "+")), KEYS_CLOSED]);
     await ui.press({ key: "o" });
-    const opened = body(await ui.drawn());
-    expect(opened).toContain("[+ OK]   Claude Code   2.1.336 meets the 2.1.336 floor");
-    expect(opened.at(-2)).toBe("  v 10 more - ^v scroll");
-      expect(rows(await ui.drawn()).filter((row) => !isAscii(row))).toEqual([]);
+    expect(screen(await ui.drawn())).toEqual([...rows, ...CHECKS.map((row) => row.replace("✓", "+")), KEYS_OPEN]);
+    expect(topRows(await ui.drawn()).flatMap(spread).filter((row) => !isAscii(row))).toEqual([]);
     await ui.unmount();
   });
 }
 
-test("the Options row reports the options the mod loaded with, whatever settings.json holds", { options: { showBand: false } }, async ($, on) => {
+test("a broken check is counted in the verdict ahead of any warning, and is listed first", async ($, on) => {
+  const w = engine(on, world(on, {}, { agent: "my-agent" }));
+  w.version = "2.1.336";
+  await $.command.run(run("doctor", 120));
+  const drawn = screen(await doctorTab($));
+
+  expect(drawn[0]).toBe("1 thing is broken");
+  expect(drawn.filter((row) => /^[✗!i] /.test(row))).toEqual([
+    "✗ Claude Code  broken",
+    "! OMCA  worth a look",
+    "! omca server  worth a look",
+    "i Main agent  for your information",
+    "i Status line  for your information",
+  ]);
+  expect(drawn[drawn.indexOf("✗ Claude Code  broken") + 1]).toBe("  2.1.336 is older than 2.1.337, which the OMCA mod needs");
+});
+
+test("two broken checks are counted as two", async ($, on) => {
+  const w = engine(on, world(on, {}, { disableAllHooks: true }));
+  w.version = "2.1.336";
+  await $.command.run(run("doctor", 120));
+
+  expect(screen(await doctorTab($))[0]).toBe("2 things are broken");
+});
+
+test("a note for your information leaves the verdict at everything works, and is still listed", async ($, on) => {
+  const w = engine(on, world(on, { [STATUS_FILE]: SEEN }, { ...structuredClone(FIXED), agent: "my-agent" }));
+  await $.command.run(run("doctor", 120));
+  const manifest = w.reads.find((path) => path.endsWith("/.claude-plugin/plugin.json")) ?? "";
+  write(w, manifest, '{ "name": "oh-my-claudeagent", "version": "3.0.0" }');
+  const ui = await $.ui.mount(pane("terminal", WIDE));
+  await ui.press({ key: "r" });
+
+  expect(screen(await ui.drawn()).slice(0, 5)).toEqual(["Everything works", status(13), " ", "i Main agent  for your information", "  Sessions start as my-agent, not OMCA's orchestrator"]);
+  await ui.unmount();
+});
+
+test("the verdict's mascot wears the verdict: failed when broken, working when something needs a look, done when all works", async ($, on) => {
+  const w = engine(on, world(on, { [STATUS_FILE]: SEEN }, structuredClone(FIXED)));
+  w.surfaces = ["desktop"];
+  w.version = "2.1.336";
+  await $.command.run(run("doctor", 120));
+  const ui = await $.ui.mount(pane("desktop", WIDE));
+  const worn = async () => (await ui.findAll({ type: "Svg" })).map((found) => found.props["alt"]);
+
+  expect(await worn()).toEqual(["build-fixer failed"]);
+  w.version = "2.1.337";
+  await ui.press({ key: "r" });
+  expect(await worn()).toEqual(["build-fixer working"]);
+  const manifest = w.reads.find((path) => path.endsWith("/.claude-plugin/plugin.json")) ?? "";
+  write(w, manifest, '{ "name": "oh-my-claudeagent", "version": "3.0.0" }');
+  await ui.press({ key: "r" });
+  expect(await worn()).toEqual(["build-fixer done"]);
+  await ui.unmount();
+});
+
+test("the verdict drops its mascot and keeps its words on a short or narrow pane, and for a screen reader", async ($, on) => {
+  let isScreenReader = false;
+  on("session.info", () => ({ value: { isScreenReader } as never }));
+  engine(on, world(on, {}, {}));
+  await $.command.run(run("doctor", 120));
+  const has = (tree: RenderElement) => nodeByKey(tree, "mascot-doctor") !== undefined;
+
+  expect(has(await doctorTab($))).toBe(true);
+  for (const tree of [await doctorTab($, { columns: 120, rows: 14, placement: "dock" }), await narrowed($, 35)]) {
+    expect(has(tree)).toBe(false);
+    expect(page(tree)[0]).toBe("3 things need a look");
+  }
+  expect(has(await narrowed($, 36))).toBe(true);
+  isScreenReader = true;
+  const spoken = await doctorTab($);
+  expect(has(spoken)).toBe(false);
+  expect(screen(spoken).slice(0, 2)).toEqual(["3 things need a look", `10 of 14 checks pass · checked at ${local(NOW_S)}`]);
+});
+
+test("a narrow pane wraps each problem's detail whole, and the key row shortens the details label", async ($, on) => {
+  engine(on, world(on, {}, {}));
+  await $.command.run(run("doctor", 120));
+  const drawn = screen(await narrowed($, 34));
+  const start = drawn.indexOf("! Main agent  worth a look");
+
+  expect(drawn.slice(start + 1, drawn.indexOf(" ", start))).toEqual([
+    "  No settings file sets agent,",
+    "  so a session starts as",
+    "  Claude Code's default unless",
+    "  it is launched with --agent",
+    "  oh-my-claudeagent:orchestrat",
+    "  or",
+    "  g: Use /oh-my-claudeagent:o…",
+  ]);
+  expect(drawn.at(-1)).toBe("r: Run again  o: Details");
+});
+
+test("running again keeps the last results on screen and says it is checking, and a second press meanwhile starts nothing", async ($, on) => {
+  const w = engine(on, world(on, {}, {}));
+  await $.command.run(run("doctor", 120));
+  const ui = await $.ui.mount(pane("terminal", WIDE));
+  const held = w.hold();
+
+  const pending = ui.press({ key: "r" });
+  await held.started;
+  await ui.redraw();
+  const during = screen(await ui.drawn());
+  expect(during.slice(0, 4)).toEqual(["3 things need a look", "Checking again…", " ", "! OMCA  worth a look"]);
+  const second = ui.press({ key: "r" });
+  held.release();
+  await Promise.all([pending, second]);
+
+  expect(w.checkRuns).toBe(2);
+  expect(screen(await ui.drawn())[1]).toBe(`10 of 14 checks pass · checked at ${local(NOW_S)}`);
+  await ui.unmount();
+});
+
+test("tab 6 runs the checks the first time it is shown, and not again after that", async ($, on) => {
+  const w = engine(on, world(on, {}, {}));
+  await $.command.run(run("", 120));
+  const ui = await $.ui.mount(pane("terminal", WIDE));
+  expect(w.checkRuns).toBe(0);
+
+  await ui.press({ key: "6" });
+  expect(w.checkRuns).toBe(1);
+  expect(screen(await ui.drawn())[0]).toBe("3 things need a look");
+
+  await ui.press({ key: "1" });
+  await ui.press({ key: "6" });
+  expect(w.checkRuns).toBe(1);
+  await ui.unmount();
+});
+
+const EVERY_PROMPT = {
+  outputStyle: "OMCA Default",
+  statusLine: { type: "command", command: "other" },
+  enabledPlugins: { "oh-my-claudeagent@omca": true, "oh-my-claudeagent@omca-local": true },
+};
+const OLD_MEMORY = `${ROOT}/.claude/agent-memory/oh-my-claudeagent-${Object.keys(RENAMES.agents)[0]}/MEMORY.md`;
+
+test("every check that names a command offers it on a key of its own, which fills the prompt and never submits", async ($, on) => {
+  const w = engine(on, world(on, { [OLD_MEMORY]: "- [a](a.md)\n" }, EVERY_PROMPT));
+  const fills: string[] = [];
+  on("prompt.fill", (_$, e) => (fills.push(e.text), { isFilled: true }));
+  await $.command.run(run("doctor", 120));
+  const ui = await $.ui.mount(pane("desktop", WIDE));
+
+  const offered = (await ui.findAll({ type: "Button" })).flatMap((found) => (found.key?.startsWith("prompt-") === true ? [[found.key, found.props["hotkey"]]] : []));
+  expect(offered).toEqual([
+    ["prompt-server", "m"],
+    ["prompt-installs", "p"],
+    ["prompt-style", "y"],
+    ["prompt-agent", "g"],
+    ["prompt-statusline", "s"],
+    ["prompt-migrate", undefined],
+  ]);
+  expect((await hotkeys(ui)).filter((key) => key !== undefined)).toEqual(["1", "2", "3", "4", "5", "6", "r", "o", "m", "p", "y", "g", "s"]);
+  for (const [key] of offered) await ui.press({ key: String(key) });
+  expect(fills).toEqual(["/mcp", "/plugin", "/config", "/oh-my-claudeagent:omca-setup", "/oh-my-claudeagent:omca-setup", "/oh-my-claudeagent:omca-setup --migrate"]);
+  expect(w.writes).toEqual([]);
+  await ui.unmount();
+});
+
+test("two enabled copies, an effort override, question auto-continue and an old agent memory each add a problem with its full text", async ($, on) => {
+  const settings = { ...structuredClone(USER), askUserQuestionTimeout: "10m", enabledPlugins: EVERY_PROMPT.enabledPlugins };
+  const w = engine(on, world(on, { [OLD_MEMORY]: "- [a](a.md)\n" }, settings, { CLAUDE_CODE_EFFORT_LEVEL: "low", CLAUDE_AFK_TIMEOUT_MS: "300000" }));
+  await $.command.run(run("doctor", 120));
+  const drawn = screen(await doctorTab($)).join(" ").replace(/\s+/g, " ");
+
+  for (const detail of [
+    "oh-my-claudeagent is on from omca and omca-local; only the copy loaded first runs its hooks and mod",
+    "CLAUDE_CODE_EFFORT_LEVEL low runs every agent at low, whatever it declares",
+    "CLAUDE_AFK_TIMEOUT_MS 300000 answers an open question after 5 min idle, so a plan interview can settle on its defaults without you",
+    "Agent memories or settings use agent names from the rename table; run /oh-my-claudeagent:omca-setup --migrate",
+  ]) {
+    expect(drawn).toContain(detail);
+  }
+  expect(w.writes).toEqual([]);
+});
+
+test("a problem's mark is in its level's tone, its name in bold and its level muted, and a working check's mark is in the ok tone", async ($, on) => {
+  engine(on, world(on, { [STATUS_FILE]: SEEN }, structuredClone(USER)));
+  await $.command.run(run("doctor", 120));
+  const tree = await doctorTab($);
+  const piece = (props: Record<string, unknown>, run: string) => ({ type: "Text", ...(Object.keys(props).length === 0 ? {} : { props }), children: [run] });
+  const line = (...pieces: unknown[]) => ({ type: "Text", props: { wrap: "truncate-end" }, children: pieces });
+  const body = nodeByKey(tree, "doctor-body");
+  const units = childrenOf((childrenOf((childrenOf(body ?? { type: "" })[0] ?? { type: "" }) as never)[0] ?? { type: "" }) as never);
+
+  expect(units.slice(0, 2)).toEqual([
+    line(piece({ color: "warning" }, "! "), piece({ color: "text", weight: "semibold" }, "OMCA"), piece({ color: "inactive" }, "  worth a look")),
+    line(piece({}, "  "), piece({}, "Could not read this mod's version from its manifest")),
+  ]);
+  const names = units.find((unit) => textOf(unit).startsWith("✓ Claude Code"));
+  expect(childrenOf(isNode(names) ? names : { type: "" }).slice(0, 2)).toEqual([piece({ color: "success" }, "✓ "), piece({}, "Claude Code")]);
+});
+
+test("a diff from a settings.json indented with tabs draws spaces, so no row is wider than it measures", async ($, on) => {
+  const text = `${JSON.stringify(USER, null, "\t")}\n`;
+  const w = engine(on, world(on, { [POSIX.settings]: text }, structuredClone(USER)));
+  await $.command.run(run("doctor", 120));
+  const ui = await $.ui.mount(pane("terminal", WIDE));
+  await ui.press({ key: "i" });
+
+  expect(w.files.get(POSIX.settings)?.text).toContain('\n\t\t"refreshInterval": 5\n');
+  const drawn = screen(await ui.drawn());
+  expect(drawn).toContain('  +    "refreshInterval": 5');
+  expect(drawn.filter((row) => row.includes("\t"))).toEqual([]);
+  await ui.unmount();
+});
+
+test("the Options check reports the options the mod loaded with, whatever settings.json holds", { options: { showBand: false } }, async ($, on) => {
   const configs = { pluginConfigs: { "oh-my-claudeagent@omca": { options: { showBand: true } } } };
   engine(on, world(on, {}, configs));
   await $.command.run(run("doctor", 120));
   const ui = await $.ui.mount(pane("terminal", WIDE));
 
   await ui.press({ key: "o" });
-  expect(body(await ui.drawn()).find((row) => row.includes("Options"))).toBe(" ✓ OK    Options       showBand off");
+  expect(screen(await ui.drawn())).toContain("✓ Options       showBand off");
   await ui.unmount();
 });
 
-const SCROLL = { component: "Pane", requestId: "omca", offset: 0, origin: { kind: "person" } } as const;
-
-for (const [placement, columns, expectedCut] of [
-  ["dock", 120, [true, true, false]],
-  ["inline", 80, [true, true, true]],
-] as const) {
-  test(`${placement}: at 30, 40 and 50 rows the Doctor list fits the body, names what is below, and scrolls`, async ($, on) => {
-    engine(on, world(on, {}, {}));
-    const handed: number[] = [];
-    on("ui.scroll", (_$, e) => (handed.push(e.by), {}));
-    await $.command.run(run("doctor", 120));
-    const opener = await $.ui.mount(pane("terminal", WIDE));
-    await opener.press({ key: "o" });
-    await opener.unmount();
-
-    const cut: boolean[] = [];
-    for (const rowsAvailable of [30, 40, 50]) {
-      const ui = await $.ui.mount(pane("terminal", { columns, rows: rowsAvailable, placement }));
-      const drawn = bodyLines(await ui.drawn());
-      const bodyRows = placement === "dock" ? rowsAvailable - 4 : Math.max(7, Math.min(12, Math.floor(rowsAvailable / 3) - 2));
-      const boxes = await ui.findAll({ type: "Box" });
-      const checks = boxes.filter((box) => box.key?.startsWith("check-")).length;
-      const folds = boxes.filter((box) => box.key === "passing").length;
-      const below = drawn.filter((row) => row.includes("more")).at(-1);
-      cut.push(below !== undefined);
-      if (below === undefined) {
-        expect(checks).toBe(14);
-        expect(drawn.length).toBeLessThanOrEqual(bodyRows);
-      } else {
-        expect(below).toBe(`  ↓ ${15 - checks - folds} more · ↑↓ scroll`);
-        expect(drawn.length, "the body, and the row that lets the engine scroll").toBe(bodyRows + 1);
-      }
-      await ui.unmount();
-    }
-    expect(cut).toEqual([...expectedCut]);
-    expect(handed).toEqual([]);
-  });
-}
-
-test("the arrows, a page key and the wheel move the Doctor list by whole checks, and the engine is left alone", async ($, on) => {
-  engine(on, world(on, {}, {}));
-  const handed: number[] = [];
-  on("ui.scroll", (_$, e) => (handed.push(e.by), {}));
-  await $.command.run(run("doctor", 120));
-  const size: Size = { columns: 120, rows: 30, placement: "dock" };
-  const ui = await $.ui.mount(pane("terminal", size));
-  await ui.press({ key: "o" });
-  const scroll = (by: number) => $.ui.scroll({ ...SCROLL, by, bodyRows: 26, contentRows: 27 });
-  const titles = async () => (await ui.findAll({ type: "Box" })).flatMap((box) => (box.key?.startsWith("check-") === true ? [box.key] : []));
-  const edges = async () => bodyLines(await ui.drawn()).filter((row) => row.includes("more"));
-
-  expect((await titles())[0]).toBe("check-mod");
-  expect(await edges()).toEqual(["  ↓ 7 more · ↑↓ scroll"]);
-
-  await scroll(1);
-  expect((await titles())[0]).toBe("check-server");
-  expect(await edges()).toEqual(["  ↑ 1 more", "  ↓ 6 more · ↑↓ scroll"]);
-
-  await scroll(26);
-  expect(await edges()).toEqual(["  ↑ 5 more"]);
-  expect((await titles()).at(-1)).toBe("check-style");
-
-  await scroll(1);
-  expect(await edges()).toEqual(["  ↑ 5 more"]);
-
-  await scroll(-3);
-  expect(await edges()).toEqual(["  ↑ 3 more", "  ↓ 2 more · ↑↓ scroll"]);
-
-  await scroll(-100);
-  expect((await titles())[0]).toBe("check-mod");
-  expect(handed).toEqual([]);
-  await ui.unmount();
-});
-
-test("Home and End send the Doctor list to its first and last check even when one window is far smaller than the list", async ($, on) => {
-  engine(on, world(on, {}, {}));
-  await $.command.run(run("doctor", 120));
-  const opener = await $.ui.mount(pane("terminal", WIDE));
-  await opener.press({ key: "o" });
-  await opener.unmount();
-  const ui = await $.ui.mount(pane("terminal", { columns: 60, rows: 30, placement: "inline" }));
-  const contentRows = bodyLines(await ui.drawn()).length;
-  const key = (by: number) => $.ui.scroll({ ...SCROLL, by, bodyRows: contentRows - 1, contentRows });
-  const titles = async () => (await ui.findAll({ type: "Box" })).flatMap((box) => (box.key?.startsWith("check-") === true ? [box.key] : []));
-  const edges = async () => bodyLines(await ui.drawn()).filter((row) => row.includes("more"));
-
-  expect(contentRows).toBe(9);
-  expect(await titles()).toEqual(["check-mod", "check-server"]);
-  expect(await edges()).toEqual(["  ↓ 13 more · ↑↓ scroll"]);
-
-  await key(contentRows);
-  expect(await titles()).toEqual(["check-style"]);
-  expect(await edges()).toEqual(["  ↑ 14 more"]);
-
-  await key(-contentRows);
-  expect(await titles()).toEqual(["check-mod", "check-server"]);
-  expect(await edges()).toEqual(["  ↓ 13 more · ↑↓ scroll"]);
-
-  await key(contentRows - 1);
-  expect(await titles()).toEqual(["check-statusline"]);
-  expect(await edges()).toHaveLength(2);
-  await ui.unmount();
-});
-
-test("a body too short for two checks windows the list down to one check and names what is below", async ($, on) => {
-  engine(on, world(on, {}, {}));
-  await $.command.run(run("doctor", 120));
-  const opener = await $.ui.mount(pane("terminal", WIDE));
-  await opener.press({ key: "o" });
-  await opener.unmount();
-  const ui = await $.ui.mount(pane("terminal", { columns: 120, rows: 8, placement: "dock" }));
-  const titles = (await ui.findAll({ type: "Box" })).flatMap((box) => (box.key?.startsWith("check-") === true ? [box.key] : []));
-  const drawn = bodyLines(await ui.drawn());
-
-  expect(titles).toEqual(["check-mod"]);
-  expect(drawn.at(-2)).toBe("  ↓ 14 more · ↑↓ scroll");
-  await ui.unmount();
-});
-
-test("the detail sits beside the label only when it gets 50 cells, and stacks under it otherwise", async ($, on) => {
-  engine(on, world(on, {}, {}));
-  await $.command.run(run("doctor", 120));
-  const mount = pane("terminal", WIDE);
-  const server = async (bodyColumns: number) => {
-    const ui = await $.ui.mount({ ...mount, props: { ...mount.props, bodyColumns } });
-    const found = rows(await ui.drawn()).filter((row) => row.includes("omca server"));
-    await ui.unmount();
-    return found;
-  };
-
-  expect(await server(75)).toEqual([" ! WARN  omca server  No hook has reached the server in this session yet  m: Use /mcp"]);
-  expect(await server(76)).toEqual([` ! WARN  omca server   No hook has reached the server in this session yet${PAD}m: Use /mcp`]);
-});
-
-test("a Doctor list that fits leaves the arrows to the engine, and so does every other tab", async ($, on) => {
-  engine(on, world(on, {}, {}));
-  const handed: number[] = [];
-  on("ui.scroll", (_$, e) => (handed.push(e.by), {}));
-  await $.command.run(run("doctor", 120));
-  const ui = await $.ui.mount(pane("terminal", { columns: 120, rows: 50, placement: "dock" }));
-
-  await $.ui.scroll({ ...SCROLL, by: 1, bodyRows: 46, contentRows: 46 });
-  expect(handed).toEqual([1]);
-
-  await ui.unmount();
-  const small = await $.ui.mount(pane("terminal", { columns: 120, rows: 30, placement: "dock" }));
-  await small.press({ key: "1" });
-  await $.ui.scroll({ ...SCROLL, by: 2, bodyRows: 26, contentRows: 40 });
-  expect(handed).toEqual([1, 2]);
-  await small.unmount();
-});
-
-function styleRow(drawn: RenderElement): string | undefined {
-  const all = bodyLines(drawn);
-  const start = all.findIndex((row) => / (?:WARN|OK) +Output style/.test(row));
-  if (start < 0) return undefined;
-  const length = all.slice(start + 1).findIndex((row) => /^ [!✓·] [A-Z]+ /.test(row));
-  return all
-    .slice(start, length < 0 ? undefined : start + 1 + length)
-    .join(" ")
-    .replace(/\s+/g, " ");
-}
-
-test("the Output style row names the user's own style", async ($, on) => {
+test("the Output style check names the user's own style", async ($, on) => {
   engine(on, world(on, {}, { outputStyle: "Explanatory" }));
   await $.command.run(run("doctor", 120));
   const ui = await $.ui.mount(pane("terminal", WIDE));
   await ui.press({ key: "o" });
 
-  expect(styleRow(await ui.drawn())).toBe(" ✓ OK Output style Your outputStyle Explanatory applies");
+  expect(screen(await ui.drawn())).toContain("✓ Output style  Your outputStyle Explanatory applies");
   await ui.unmount();
 });
 
-const piece = (props: Record<string, unknown>, run: string) => ({ type: "Text", ...(Object.keys(props).length === 0 ? {} : { props }), children: [run] });
-const line = (...pieces: unknown[]) => ({ type: "Text", props: { wrap: "truncate-end" }, children: pieces });
-
-test("a row is a chip with the level's glyph and word on its tone, the label bold, and it lights on hover; the head counts each level with its glyph in its tone", async ($, on) => {
-  const status = { [`${ROOT}/.omca/state/session/${SESSION}.json`]: JSON.stringify({ session_id: SESSION, last_hook_at: NOW_S - 120 }) };
-  engine(on, world(on, status, structuredClone(USER)));
-  await $.command.run(run("doctor", 120));
-  const ui = await $.ui.mount(pane("terminal", WIDE));
-  await ui.press({ key: "o" });
-  const drawn = await ui.drawn();
-
-  expect(childrenOf(nodeByKey(drawn, "head") ?? { type: "" })[1]).toEqual(
-    line(
-      piece({ color: "warning" }, "!"),
-      piece({}, " 2 warn"),
-      piece({}, "  "),
-      piece({ color: "success" }, "✓"),
-      piece({}, " 12 ok"),
-      piece({ color: "inactive" }, `  checked ${local(NOW_S)}`),
-    ),
-  );
-  expect(topRows(drawn)).toContainEqual({
-    type: "Box",
-    props: { key: "check-engine", flexDirection: "column" },
-    hover: { backgroundColor: "selectionBg" },
-    children: [
-      line(
-        piece({ color: "inverseText", backgroundColor: "success", weight: "semibold" }, " ✓ OK "),
-        piece({}, "   "),
-        piece({ weight: "semibold" }, "Claude Code   "),
-        piece({}, "2.1.336 meets the 2.1.336 floor"),
-      ),
-    ],
-  });
-  expect(childrenOf(nodeByKey(drawn, "check-mod") ?? { type: "" })[0]).toEqual(
-    line(
-      piece({ color: "inverseText", backgroundColor: "warning", weight: "semibold" }, " ! WARN "),
-      piece({}, " "),
-      piece({ weight: "semibold" }, "OMCA          "),
-      piece({}, "Could not read this mod's version from its manifest"),
-    ),
-  );
-  await ui.unmount();
-});
-
-test("an engine older than 2.1.336 fails the Claude Code check", async ($, on) => {
-  const w = engine(on, world(on, {}, {}));
-  w.version = "2.1.335";
-  await $.command.run(run("doctor", 120));
-  const ui = await $.ui.mount(pane("terminal", WIDE));
-  expect(rows(await ui.drawn())).toContainEqual(expect.stringContaining("Claude Code   2.1.335 is older than 2.1.336, which the OMCA mod needs"));
-  await ui.unmount();
-});
-
-test("a check that names a command offers it on its own key, which fills the prompt and never submits", async ($, on) => {
-  engine(on, world(on, {}, {}));
-  const fills: string[] = [];
-  on("prompt.fill", (_$, e) => (fills.push(e.text), { isFilled: true }));
-  await $.command.run(run("doctor", 120));
-  const ui = await $.ui.mount(pane("terminal", WIDE));
-
-  expect(nodeByKey(await ui.drawn(), "action-server-0")).toEqual({
-    type: "Box",
-    props: { key: "action-server-0", flexDirection: "row" },
-    children: [
-      piece({}, " ".repeat(23)),
-      { type: "Button", props: { key: "prompt-server", hotkey: "m", label: "Use /mcp", plain: true }, press: expect.anything() },
-    ],
-  });
-  expect(rows(await ui.drawn()).filter((row) => row.includes(": Use /"))).toEqual([
-    ` ! WARN  omca server   No hook has reached the server in this session yet${PAD}m: Use /mcp`,
-    ` ! WARN  Main agent    No settings file sets agent, so a session starts as Claude Code's${PAD}default unless it is launched with --agent${PAD}oh-my-claudeagent:orchestrator${PAD}g: Use /oh-my-claudeagent:omca-setup`,
-    ` i INFO  Status line   No statusLine is set${PAD}s: Use /oh-my-claudeagent:omca-setup`,
-  ]);
-
-  const offered = (await ui.findAll({ type: "Button" })).flatMap((found) => (found.key?.startsWith("prompt-") === true ? [[found.key, found.props["hotkey"]]] : []));
-  expect(offered).toEqual([
-    ["prompt-server", "m"],
-    ["prompt-agent", "g"],
-    ["prompt-statusline", "s"],
-  ]);
-  for (const key of ["prompt-server", "prompt-agent", "prompt-statusline"]) await ui.press({ key });
-  expect(fills).toEqual(["/mcp", "/oh-my-claudeagent:omca-setup", "/oh-my-claudeagent:omca-setup"]);
-  await ui.unmount();
-});
-
-test("two enabled copies, an effort override and question auto-continue each add a warning row, and p fills /plugin", async ($, on) => {
-  const settings = {
-    ...structuredClone(USER),
-    askUserQuestionTimeout: "10m",
-    enabledPlugins: { "oh-my-claudeagent@omca": true, "oh-my-claudeagent@omca-local": true },
-  };
-  engine(on, world(on, {}, settings, { CLAUDE_CODE_EFFORT_LEVEL: "low", CLAUDE_AFK_TIMEOUT_MS: "300000" }));
-  const fills: string[] = [];
-  on("prompt.fill", (_$, e) => (fills.push(e.text), { isFilled: true }));
-  await $.command.run(run("doctor", 120));
-  const ui = await $.ui.mount(pane("terminal", WIDE));
-
-  const drawn = rows(await ui.drawn()).join("\n");
-  for (const detail of [
-    "oh-my-claudeagent is on from omca and omca-local; only the copy loaded first runs its hooks and mod",
-    "CLAUDE_CODE_EFFORT_LEVEL low runs every agent at low, whatever it declares",
-    "CLAUDE_AFK_TIMEOUT_MS 300000 answers an open question after 5 min idle, so a plan interview can settle on its defaults without you",
-  ]) {
-    expect(drawn.replace(/\s+/g, " ")).toContain(detail);
-  }
-  expect(nodeByKey(await ui.drawn(), "prompt-installs")).toMatchObject({ props: { hotkey: "p", label: "Use /plugin" } });
-  await ui.press({ key: "prompt-installs" });
-  expect(fills).toEqual(["/plugin"]);
-  await ui.unmount();
-});
-
-test("a question timeout set in project or local settings, which Claude Code ignores, adds no row", async ($, on) => {
+test("a question timeout set in project or local settings, which Claude Code ignores, adds no problem", async ($, on) => {
   const w = engine(on, world(on, {}, { ...structuredClone(USER), askUserQuestionTimeout: "60s" }));
   w.sources = { user: structuredClone(USER), flag: {}, policy: {}, project: { askUserQuestionTimeout: "5m" }, local: { askUserQuestionTimeout: "60s" } };
   await $.command.run(run("doctor", 120));
-  const ui = await $.ui.mount(pane("terminal", WIDE));
-  const drawn = rows(await ui.drawn()).join("\n");
+  const drawn = screen(await doctorTab($)).join("\n");
+
   expect(drawn).toContain("Task tools");
   expect(drawn).not.toContain("Questions");
-  await ui.unmount();
 });
 
 test("the managed question timeout outranks the user's", async ($, on) => {
   const w = engine(on, world(on, {}, structuredClone(USER)));
   w.sources = { user: { ...structuredClone(USER), askUserQuestionTimeout: "5m" }, flag: {}, policy: { askUserQuestionTimeout: "10m" } };
   await $.command.run(run("doctor", 120));
-  const ui = await $.ui.mount(pane("terminal", WIDE));
-  expect(rows(await ui.drawn()).join("\n").replace(/\s+/g, " ")).toContain(
+
+  expect(screen(await doctorTab($)).join(" ").replace(/\s+/g, " ")).toContain(
     "askUserQuestionTimeout 10m answers an open question after 10 min idle, so a plan interview can settle on its defaults without you",
   );
-  await ui.unmount();
 });
 
-test("an old-name agent memory adds a warning row naming the migrate command, and the doctor writes nothing", async ($, on) => {
-  const [old] = Object.keys(RENAMES.agents);
-  const memory = `${ROOT}/.claude/agent-memory/oh-my-claudeagent-${old}/MEMORY.md`;
-  const w = engine(on, world(on, { [`${ROOT}/.omca/state/session/${SESSION}.json`]: "{}", [memory]: "- [a](a.md)\n" }, structuredClone(USER)));
+test("a short pane keeps the verdict and the keys in view, and the arrows, the wheel and Home and End move what is between by rows", async ($, on) => {
+  engine(on, world(on, {}, {}));
+  const handed: number[] = [];
+  on("ui.scroll", (_$, e) => (handed.push(e.by), {}));
   await $.command.run(run("doctor", 120));
-  const ui = await $.ui.mount(pane("terminal", WIDE));
-  expect(body(await ui.drawn()).some((row) => row.includes("omca-setup --migrate"))).toBe(true);
-  expect(w.writes).toEqual([]);
+  const all = screen(await doctorTab($, { columns: 120, rows: 50, placement: "dock" })).slice(3, -1);
+  const ui = await $.ui.mount(pane("terminal", SHORT));
+  const scroll = (by: number, pointer?: { column: number; row: number }) =>
+    $.ui.scroll({ component: "Pane", requestId: "omca", offset: 0, by, bodyRows: 16, contentRows: 17, origin: { kind: "person" }, ...(pointer === undefined ? {} : { pointer }) });
+  const window = async () => {
+    const drawn = page(await ui.drawn());
+    expect(drawn.slice(0, 3)).toEqual(["3 things need a look", `10 of 14 checks pass · checked at ${local(NOW_S)}`, " "]);
+    const keys = drawn.indexOf(KEYS_CLOSED);
+    // The keys are on the pane's last row: the verdict is three rows tall beside its mascot and reads as two.
+    expect(keys).toBe(13);
+    // A cue row is padded to the pane's width; a blank row stays one space.
+    return drawn.slice(3, keys).map((row) => (row === " " ? row : row.trimEnd()));
+  };
+  const from = (offset: number) => [`↑ ${offset} more`, ...all.slice(offset, offset + 8), "↓ more · wheel to scroll"];
+  const end = all.length - 9;
+
+  expect(all.length).toBeGreaterThan(20);
+  expect(await window()).toEqual([...all.slice(0, 9), "↓ more · wheel to scroll"]);
+  await scroll(1);
+  expect(await window()).toEqual(from(1));
+  await scroll(3, { column: 10, row: 8 });
+  expect(await window()).toEqual(from(4));
+  await scroll(-3, { column: 10, row: 8 });
+  expect(await window()).toEqual(from(1));
+  await scroll(17);
+  expect(await window()).toEqual([`↑ ${end} more`, ...all.slice(end)]);
+  await scroll(1);
+  expect(await window()).toEqual([`↑ ${end} more`, ...all.slice(end)]);
+  await scroll(-17);
+  expect(await window()).toEqual([...all.slice(0, 9), "↓ more · wheel to scroll"]);
+  expect(handed).toEqual([]);
   await ui.unmount();
 });
 
-test("on Desktop a body too short for two checks still draws every check, with no window and no cue", async ($, on) => {
-  const w = world(on, {}, {});
+test("an inline pane keeps its keys inside its few rows, and names that more follows", async ($, on) => {
+  engine(on, world(on, {}, {}));
+  await $.command.run(run("doctor", 120));
+
+  for (const [rows, bodyRows, isCued] of [[24, 7, true], [30, 8, true], [40, 11, true], [50, 12, true]] as const) {
+    const drawn = page(await doctorTab($, { columns: 80, rows, placement: "inline" }));
+    // The tab bar is the body's first row, so the page's own rows are one fewer.
+    const inView = drawn.slice(0, bodyRows - 1);
+    expect(inView.slice(0, 2), `${rows} rows`).toEqual(["3 things need a look", `10 of 14 checks pass · checked at ${local(NOW_S)}`]);
+    expect(inView[2], `${rows} rows`).toBe(OMCA[0]);
+    expect(inView.at(-1), `${rows} rows`).toBe(KEYS_CLOSED);
+    expect(inView.at(-2)?.startsWith("↓ more · wheel to scroll"), `${rows} rows`).toBe(isCued);
+  }
+});
+
+test("a page that fits leaves the arrows to the engine, and so does every other tab", async ($, on) => {
+  engine(on, world(on, {}, {}));
+  const handed: number[] = [];
+  on("ui.scroll", (_$, e) => (handed.push(e.by), {}));
+  await $.command.run(run("doctor", 120));
+  const scroll = (by: number, bodyRows: number, contentRows: number) => $.ui.scroll({ component: "Pane", requestId: "omca", offset: 0, origin: { kind: "person" }, by, bodyRows, contentRows });
+  const ui = await $.ui.mount(pane("terminal", { columns: 120, rows: 50, placement: "dock" }));
+
+  await scroll(1, 46, 46);
+  expect(handed).toEqual([1]);
+
+  await ui.unmount();
+  const small = await $.ui.mount(pane("terminal", SHORT));
+  await small.press({ key: "1" });
+  await scroll(2, 16, 40);
+  expect(handed).toEqual([1, 2]);
+  await small.unmount();
+});
+
+test("a remote surface draws every check under its keys, however short the pane, and its keys work", async ($, on) => {
+  const w = engine(on, world(on, { [STATUS_FILE]: SEEN, [POSIX.settings]: USER_TEXT }, structuredClone(USER)));
   w.surfaces = ["desktop"];
-  engine(on, w);
   await $.command.run(run("doctor", 120));
   const ui = await $.ui.mount(pane("desktop", { columns: 120, rows: 8, placement: "dock" }));
-  const checkKeys = async () => (await ui.findAll({ type: "Box" })).flatMap((box) => (box.key?.startsWith("check-") === true ? [box.key] : []));
 
-  expect(await checkKeys()).toHaveLength(4);
-  expect(nodeByKey(await ui.drawn(), "passing")).toBeDefined();
+  expect(screen(await ui.drawn()).slice(0, 4)).toEqual(["2 things need a look", status(12), KEYS_CLOSED, "! OMCA  worth a look"]);
   await ui.press({ key: "o" });
-
-  expect(await checkKeys()).toHaveLength(14);
-  expect(bodyLines(await ui.drawn()).filter((row) => row.includes("more"))).toEqual([]);
+  const opened = screen(await ui.drawn());
+  expect(opened.filter((row) => row.startsWith("✓ "))).toHaveLength(12);
+  expect(opened.filter((row) => row.includes("more ·"))).toEqual([]);
+  await ui.press({ key: "i" });
+  expect(w.files.get(POSIX.settings)?.text).toBe(AFTER_TEXT);
+  expect(screen(await ui.drawn())).toContain("✓ Added refreshInterval 5 to statusLine in");
   await ui.unmount();
 });
 
-test("the folded line is the key, then the ok glyph in its tone and the count and passing labels dim", async ($, on) => {
-  engine(on, world(on, {}, structuredClone(USER)));
+test("every row fits at every size, docked and inline, on both surfaces, with problems, details and an applied fix drawn", async ($, on) => {
+  const settings = { ...structuredClone(EVERY_PROMPT), statusLine: structuredClone(USER.statusLine) };
+  const files = { [OLD_MEMORY]: "- [a](a.md)\n", [POSIX.settings]: `${JSON.stringify(settings, null, 2)}\n` };
+  engine(on, world(on, files, settings));
   await $.command.run(run("doctor", 120));
+  const fits = async () => {
+    for (const size of SIZES) {
+      for (const surface of ["terminal", "desktop"] as const) {
+        const room = usableColumns(bodyColumns(size));
+        const tree = await doctorTab($, size, surface);
+        for (const child of topRows(tree).slice(1)) {
+          expect(cellsAcross(child), `${size.columns} ${size.placement} ${surface}`).toBeLessThanOrEqual(room);
+        }
+      }
+    }
+  };
+
+  await fits();
   const ui = await $.ui.mount(pane("terminal", WIDE));
-
-  expect(nodeByKey(await ui.drawn(), "passing")).toEqual({
-    type: "Box",
-    props: { key: "passing", flexDirection: "row", columnGap: 3 },
-    children: [
-      { type: "Button", props: { key: "o", hotkey: "o", label: "Show passing", plain: true }, press: expect.anything() },
-      line(
-        piece({ color: "success" }, "✓"),
-        piece({ dimColor: true }, " 11 ok · Claude Code, bun, ast-grep, Options, Task tools, Agent models, Eff…"),
-      ),
-    ],
-  });
+  await ui.press({ key: "i" });
+  await ui.press({ key: "o" });
+  expect(screen(await ui.drawn())).toContain("✓ Added refreshInterval 5 to statusLine in");
   await ui.unmount();
-});
-
-test("at 56 columns the folded line ends in the ellipsis within the room the key leaves", async ($, on) => {
-  engine(on, world(on, {}, structuredClone(USER)));
-  await $.command.run(run("doctor", 120));
-  const mount = pane("terminal", WIDE);
-  const ui = await $.ui.mount({ ...mount, props: { ...mount.props, bodyColumns: 59 } });
-  const drawn = await ui.drawn();
-  const folded = body(drawn).at(-1) ?? "";
-
-  expect(folded).toBe("o: Show passing   ✓ 11 ok · Claude Code, bun, ast-grep,…");
-  expect(displayWidth(folded)).toBeLessThanOrEqual(56);
-  for (const child of topRows(drawn)) expect(cellsAcross(child)).toBeLessThanOrEqual(56);
-  await ui.unmount();
+  await fits();
 });

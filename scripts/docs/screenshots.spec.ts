@@ -17,41 +17,30 @@ describe("SHOTS", () => {
   });
 
   test("captures every README scene as a still", () => {
-    expect(SHOTS.filter((shot) => shot.format === "png").map((shot) => shot.name)).toEqual(["hero", "transcript", "evidence", "mascots", "doctor", "statusline"]);
-    expect(SHOTS.filter((shot) => shot.format === "gif").map((shot) => shot.name)).toEqual([]);
+    expect(SHOTS.map((shot) => shot.name)).toEqual(["hero", "tasks", "receipt", "evidence", "doctor", "statusline"]);
   });
 
-  test("the hero scene is ready only with the Agents tab beside the transcript, which a dock draws from 207 columns", () => {
-    const screen = "● The executor is on task 7.\n1: Agents  2: Evidence  3: Notepad";
-    expect(still("hero")?.ready(`${screen}\nWire the order summary panel`)).toBe(true);
-    expect(still("hero")?.ready(screen)).toBe(false);
+  test("the hero scene is ready only once one agent runs on and the others have reported, in a terminal wide enough to dock", () => {
+    const working = "running just watch summary";
+    const reported = "✓ The typecheck still fails\n● The build fixer is done as well.";
+    expect(still("hero")?.ready(`${working}\n${reported}`)).toBe(true);
+    expect([still("hero")?.ready(working), still("hero")?.ready(reported)]).toEqual([false, false]);
     expect(still("hero")?.cols).toBeGreaterThanOrEqual(207);
   });
 
-  test("the mascots scene is ready only once all three lanes show their agent running with its tokens", () => {
-    const lanes = [
-      "executor              ◆ running     8s\nsonnet-5-6 · medium · 8.3k tokens",
-      "explorer              ◆ running     4s\nhaiku-5-5 · medium · 7.2k tokens",
-      "architect             ◆ running     1s\nopus-5-6 · high · 10.6k tokens",
-    ];
-    expect(still("mascots")?.ready(lanes.join("\n"))).toBe(true);
-    expect(still("mascots")?.ready(lanes.slice(0, 2).join("\n"))).toBe(false);
-    expect(still("mascots")?.ready([...lanes.slice(0, 2), "architect             ◆ running     1s\nopus-5-6"].join("\n"))).toBe(false);
-  });
-
-  test("the statusline scene is ready only once the turn line waits on both agents and their rows show tokens", () => {
+  test("the statusline scene is ready only once the turn line waits on both agents and their rows show a cost", () => {
     const turn = "✻ Waiting for executor ×2 · 25.2k in 13 out · $0.2346";
     const rows = [
-      "  ◯ oh-my-claudeagent:executor  Check the types                          2s · ↓ 8.2k tokens",
-      "  ◯ oh-my-claudeagent:executor  Check the lint rules                     2s · ↓ 8.2k tokens",
+      "  ◯ executor  Check the types          ▁▂▁▁                    ~$0.02  2s",
+      "  ◯ executor  Check the lint rules     ▁▂▁▁                    ~$0.02  2s",
     ];
     expect(still("statusline")?.ready([turn, ...rows].join("\n"))).toBe(true);
     expect(still("statusline")?.ready(rows.join("\n"))).toBe(false);
-    expect(still("statusline")?.ready([turn, rows[0], "  ◯ oh-my-claudeagent:executor  Check the lint rules"].join("\n"))).toBe(false);
+    expect(still("statusline")?.ready([turn, rows[0], "  ◯ executor  Check the lint rules"].join("\n"))).toBe(false);
   });
 
   test("only the pane scenes crop to the pane", () => {
-    expect(SHOTS.filter((shot) => shot.crop === "pane").map((shot) => shot.name)).toEqual(["evidence", "mascots", "doctor"]);
+    expect(SHOTS.filter((shot) => shot.crop === "pane").map((shot) => shot.name)).toEqual(["tasks", "evidence", "doctor"]);
   });
 });
 
@@ -108,10 +97,10 @@ describe("CLIPS", () => {
   test.each([
     ["clip-tour", "band", "⚑ checkout-redesign ━━━━━━──────── 6/14 · ◐ #7                     [-]│pane", { row: 0, col: 2, len: 37, rows: 1 }],
     ["clip-tour", "cost-row", "  ↯ 6/14\n  $0.04 · ⏱ 11s", { row: 1, col: 2, len: 7, rows: 1 }],
-    ["clip-tour", "notepad-section", "│f: Find\n│ Learnings · 3 entries  10-03 13:47  │", { row: 1, col: 2, len: 34, rows: 1 }],
-    ["clip-tour", "stats-header", "abc│  agent   runs  median  tokens  est. cost  evidence  outcomes   │", { row: 0, col: 6, len: 59, rows: 1 }],
-    ["clip-delegate", "lane-head", "x │             executor                 ◆ running     7s", { row: 0, col: 16, len: 41, rows: 1 }],
-    ["clip-board", "running-row", "x │ ◐ #7  Wire the order summary panel                 │", { row: 0, col: 6, len: 32, rows: 1 }],
+    ["clip-tour", "notepad-section", "│● Learnings  3 notes          80d ago │", { row: 0, col: 3, len: 35, rows: 1 }],
+    ["clip-tour", "stats-header", "abc│ $14.89+  20 agent runs in 3 sessions   │", { row: 0, col: 5, len: 36, rows: 1 }],
+    ["clip-delegate", "lane-head", "x │        executor  Wire the order summary panel     7s", { row: 0, col: 11, len: 38, rows: 1 }],
+    ["clip-board", "running-row", "x │ ◐  7  Wire the order summary panel                 │", { row: 0, col: 7, len: 31, rows: 1 }],
     ["clip-verify", "no-verdict-row", "x │No verdict names #14 yet                           │", { row: 0, col: 3, len: 24, rows: 1 }],
     ["clip-verify", "passed-row", "x │● Passed · exit 0 · 11-17 03:09                    │", { row: 0, col: 3, len: 31, rows: 1 }],
   ])("%s's %s target finds one row", (name, targetName, screen, span) => {
