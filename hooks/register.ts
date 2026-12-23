@@ -212,7 +212,7 @@ export const register: Register = (on, pluginOptions) => {
   const bash = featuresFor("tool.check", { bashGuard });
   const toolCall = featuresFor("tool.call", { agentsTracker, reportReceipts });
   const agentReport = featuresFor("agent.report", { reportReceipts });
-  const taskCall = featuresFor("tool.call", { taskList, metrics });
+  const taskCall = featuresFor("tool.call", { taskList, metrics, taskRows });
   const sendCall = featuresFor("tool.call", { briefRows });
   const sessionStart = featuresFor("session.start", { taskTools, refusalRecovery, pane, modMarker, band, serverCheck, keywordPaint, taskList, statusLine, agentsTracker });
   const promptSubmit = featuresFor("prompt.submit", { refusalRecovery, keywordPaint, modMarker });

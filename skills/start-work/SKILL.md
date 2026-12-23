@@ -205,11 +205,13 @@ Claude Code empties the list seconds after every task is completed, so collect t
 
 A blocker cites a requirement or exclusion that the evidence fails, or is a defect the break-it pass reproduced: the plan's requirements imply the code works on the inputs it accepts. A concern with neither a citation nor a reproduction is a note: it goes in the final report and leaves the verdict COMPLETE.
 
-On INCOMPLETE, log the verdict with `exit_code=1`, then fix the cited gap: set the task it belongs to back to `in_progress`, or, for a gap no task covers, add one with `TaskCreate` and `metadata: {"run": "<name>"}` and make the final task blocked by it. Review what the fix changed and log a fresh verdict. Re-review at most twice. When the same requirement fails again after that, stop fixing and close its task as blocked.
+On INCOMPLETE, log the verdict with `exit_code=1`, then fix the cited gap: set the task it belongs to back to `in_progress`, or, for a gap no task covers, add one with `TaskCreate`, an `activeForm` of two to six words and `metadata: {"run": "<name>"}` and make the final task blocked by it. Review what the fix changed and log a fresh verdict. Re-review at most twice. When the same requirement fails again after that, stop fixing and close its task as blocked.
 
 When the run has tasks closed as blocked, the review still runs over everything that was done, and it must report the run as PARTIAL. A passing review covers only the work delivered. Log `command="completeness review of run <name>: closed with blocked tasks"`, `exit_code=0`, the final task's `task_id`, and an `output_snippet` that names every blocked task and its gap.
 
 A code edit after the verdict puts the verdict out of date. Review and log again after any such edit. Do not report the run finished until the final task is completed.
+
+The final report stands on its own as text, because the phone app and other clients draw none of OMCA's cards. Open with whether the run is finished or partial, then what changed, what proved it and what is left. Completing the final task returns a `[RUN COMPLETE]` note with the run's tasks, checks, agents, time and cost: end the report with those figures in one line. Without the note, leave the figures out rather than estimate them.
 
 ## Between tasks
 

@@ -373,7 +373,8 @@ the work happens:
   the plan as a full bar, how many tasks and checks it took and how many checks failed on the way,
   how many agents worked on it, how long it ran and what the session estimates it cost. The time, the
   checks, the agents and the cost are counted from the turn that first started one of its tasks, so they
-  are left out when the run was already under way before you resumed the session.
+  are left out when the run was already under way before you resumed the session. Claude gets the same
+  figures as the final task completes and ends its report with them, for apps that do not draw the card.
 - **A call OMCA refused or held.** In the normal view, a refusal OMCA issues draws as a row of its
   own in place of Claude Code's error text, which names every plugin with a check hook:
   - `OMCA guard refused · <title>`, with what to do instead beneath it, for a command the guard
@@ -760,6 +761,10 @@ On Desktop the mod draws differently:
 
 The VS Code chat panel runs OMCA's hooks and its guard, and the extension draws mod bands and
 panes. OMCA's interface is checked in the terminal and Desktop, not in VS Code.
+In the phone app over [Remote Control](https://code.claude.com/docs/en/remote-control.md), OMCA's hooks
+run in the session on your machine, and what OMCA draws stays in the terminal there. The app shows its
+own progress bar for a run: a segment for each task, under the wording the running task was given.
+
 The [availability table](references.md#where-each-feature-works) lists each feature by app.
 
 ## Troubleshooting
