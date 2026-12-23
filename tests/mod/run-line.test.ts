@@ -29,7 +29,7 @@ const SEEDED: readonly Fields[] = [
 type Row = { type: string; name?: string; content: { type: string; text?: string }[]; data?: unknown };
 type Appending = { rows: Row[]; deny: string | undefined };
 
-function setup(on: On, env: Readonly<Record<string, string>> = {}): { w: World; appending: Appending; fills: string[] } {
+function setup(on: On, env: Readonly<Record<string, string>> = {}, updated: Record<string, unknown> | (() => Record<string, unknown>) = {}): { w: World; appending: Appending; fills: string[] } {
   const w = world(on, {}, {}, { CLAUDE_CODE_TASK_LIST_ID: "run-list", ...env });
   const appending: Appending = { rows: [], deny: undefined };
   const fills: string[] = [];
@@ -39,7 +39,7 @@ function setup(on: On, env: Readonly<Record<string, string>> = {}): { w: World; 
   on("turn.complete", (_$, e) => ({ text: e.answer }));
   on("prompt.fill", (_$, e) => (fills.push(e.text), { isFilled: true }));
   on("ui.render", ($, e) => $.ui.resolve(e).Text({ children: [`engine ${e.component}`] }));
-  on("tool.call", (_$, e) => ({ result: e.tool === "TaskCreate" ? { task: { id: "1", subject: "Task 1" } } : {} }) as never);
+  on("tool.call", (_$, e) => ({ result: e.tool === "TaskCreate" ? { task: { id: "1", subject: "Task 1" } } : typeof updated === "function" ? updated() : updated }) as never);
   on("session.append", (_$, e, next) => {
     appending.rows.push(e.message);
     return appending.deny === undefined ? next(e) : { deny: appending.deny };
@@ -226,6 +226,52 @@ test("the row that says the run is done keeps its receipt, counted from the turn
     undefined,
     { stages: [1, 1], blocked: 1, checks: { passed: 2, failed: 1 }, agents: 1, durationMs: 90_000, costUsd: 0.75 },
   ]);
+});
+
+test("completing the final task hands the model the run's figures, once and in the main conversation only", async ($, on) => {
+  const { w, appending } = setup(on, {}, { success: true, statusChange: { from: "in_progress", to: "completed" } });
+  const session = spent(on);
+  await start($);
+  await turn($, async () => {
+    put(w, ...PLAN, { id: "1", status: "in_progress" });
+    await create($);
+  });
+  await w.clock.advance(90_000);
+  write(w, LEDGER, JSON.stringify({ entries: [check("test", 0, "2026-10-02T12:00:30Z"), check("lint", 1, "2026-10-02T12:00:40Z")] }));
+  session.usd = 1.75;
+  await turn($, async () => {
+    put(w, { id: "1", status: "completed" });
+    expect((await update($, "1")).context).toBeUndefined();
+    put(w, ...PLAN_DONE);
+    expect((await $.tool.call({ tool: "TaskUpdate", taskId: "4", agentId: "a-1" })).context).toBeUndefined();
+    const { context = [] } = await update($, "4");
+    expect(context).toHaveLength(1);
+    expect(context[0]?.split("\n")[0]).toBe("[RUN COMPLETE] dotman-rewrite: 3 tasks · 1 blocked · 1 check passed, 1 failed on the way · 1m30s · ~$0.75");
+    await w.clock.advance(20_000);
+    session.usd = 1.9;
+  });
+  // The report took more time and money, and the card still repeats what the model was handed.
+  expect((dataOf(appending.rows[1]) as { receipt?: unknown } | undefined)?.receipt).toEqual({ stages: [1, 1], blocked: 1, checks: { passed: 1, failed: 1 }, agents: 0, durationMs: 90_000, costUsd: 0.75 });
+});
+
+test("a final task still closed as blocked hands the model nothing", async ($, on) => {
+  const { w } = setup(on, {}, { success: true, statusChange: { from: "pending", to: "completed" } });
+  put(w, ...PLAN_DONE, { id: "4", status: "completed", metadata: { final: true, blocked: "no verdict" } });
+  await start($);
+  await turn($, async () => {
+    expect((await update($, "4")).context).toBeUndefined();
+  });
+});
+
+test("a final task completed again, or refused, hands the model nothing", async ($, on) => {
+  const answers: Record<string, unknown>[] = [{ success: true, statusChange: { from: "completed", to: "completed" } }, { success: false, error: "no verdict" }];
+  const { w } = setup(on, {}, () => answers.shift() ?? {});
+  put(w, ...PLAN_DONE);
+  await start($);
+  await turn($, async () => {
+    expect((await update($, "4")).context).toBeUndefined();
+    expect((await update($, "4")).context).toBeUndefined();
+  });
 });
 
 test("a run already under way when this process first saw it keeps a receipt without what it took", async ($, on) => {

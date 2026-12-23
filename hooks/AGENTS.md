@@ -34,6 +34,8 @@ tasks, with a status file error and nothing else: it carries no verification row
 that belong to no run. `task-rows`
 writes one transcript row per main turn that changed such a run, since Claude Code draws nothing for the task
 tools' calls. The spinner carries no task facts.
+As a main-conversation `TaskUpdate` completes a run's final task, `task-rows` also hands the model the
+receipt's figures as `context` (`[RUN COMPLETE]`), so they reach clients that draw no card.
 
 `mod-marker` and `metrics` write through `writeAtomic` in `host.ts`: a `.tmp` file beside the target,
 moved over it with `fs.rename`. Where the move is refused (a background session whose folder is not

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A finished run ends with its figures in Claude's own reply: tasks, checks, agents, time and cost. The
+  phone app and other clients that do not draw OMCA's card now get them too.
+- Planned tasks carry a short wording of the work as it runs, such as `Porting the parser`. Claude Code
+  shows it as the headline of the running task, in the terminal and in the phone app.
+
 ## [5.1.1] - 2026-12-23
 
 The Tasks tab and the band no longer hide work that is not part of the open run.
