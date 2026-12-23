@@ -7,7 +7,7 @@
         "source": "url",
         "url": "https://github.com/UtsavBalar1231/oh-my-claudeagent.git",
         "ref": "codex-plugin",
-        "sha": "071c96cd28a5758cd8a1bca1d0bd4145fbbea4b2"
+        "sha": "cf40fb1add2bf2d56fb8f535c62fa37781d614ff"
       },
       "policy": {
         "installation": "AVAILABLE",
