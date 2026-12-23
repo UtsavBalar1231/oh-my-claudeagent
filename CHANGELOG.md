@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.1.1] - 2026-12-23
+
+The Tasks tab and the band no longer hide work that is not part of the open run.
+
+### Fixed
+
+- The Tasks tab shows every task in progress under Now. One outside the open run used to sit in a
+  closed fold, so the tab could say `1 running` while Claude Code's own list showed four.
+- A fold says what it holds, such as `Other tasks 3 running · 28 open · 3 done`, where it said
+  `No run 3 of 34 done`.
+- Up and Down reach the folded rows, which a pane too short for the whole list kept out of reach.
+- The band counts the tasks running in no run, as in `13/15 · ◐ #17 · +3 running`.
+
 ## [5.1.0] - 2026-12-23
 
 The pane shows what your agents are doing as it happens, and every screen is redrawn. Needs Claude
@@ -4124,6 +4137,7 @@ for multi-agent orchestration.
 - Shellcheck fixes applied across all hook scripts
 - Ruff fixes applied to Python MCP servers
 
+[5.1.1]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v5.1.0...v5.1.1
 [5.1.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v5.0.0...v5.1.0
 [5.0.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.10.2...v5.0.0
 [4.10.2]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.10.1...v4.10.2

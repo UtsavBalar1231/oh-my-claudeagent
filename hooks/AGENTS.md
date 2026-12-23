@@ -30,7 +30,8 @@ OMCA's task view in one tab. Sessions can share a list, so the band and `task-ro
 only the runs in the `runs` atom: the runs whose tasks the conversation's own task calls wrote, which
 `task-list` records after each call. The atom lasts with the transcript, so `--resume` brings it back and
 `/clear` starts without it. The band shows a run line and its Task list button while such a run has open
-tasks, with a status file error and nothing else: it carries no verification row. `task-rows`
+tasks, with a status file error and nothing else: it carries no verification row. That line also counts the tasks in progress
+that belong to no run. `task-rows`
 writes one transcript row per main turn that changed such a run, since Claude Code draws nothing for the task
 tools' calls. The spinner carries no task facts.
 

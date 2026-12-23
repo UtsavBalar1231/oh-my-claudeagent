@@ -481,6 +481,18 @@ test("a task call that failed takes no run on, as one refused on another session
   await mounted.unmount();
 });
 
+test("the band counts the tasks running in no run, and none of another session's run", async ($, on) => {
+  const { w } = setup(on);
+  put(w, ...SEEDED, { id: "11", status: "in_progress", metadata: { run: "" } }, { id: "12", metadata: { run: "" } }, { id: "13", status: "in_progress", metadata: { run: "theirs" } });
+  await start($);
+  await turn($, async () => {
+    await update($, "6");
+  });
+  const mounted = await band($);
+  expect(textOf(await mounted.drawn())).toContain("5/10 · ◐ #6 #7 · ⊗ 1 · +1 running");
+  await mounted.unmount();
+});
+
 test("with no open run the band draws no run line and offers no task list", async ($, on) => {
   const { w } = setup(on);
   put(w, ...SEEDED.map((task) => ({ ...task, status: "completed", metadata: task.id === "10" ? { final: true } : {} })));

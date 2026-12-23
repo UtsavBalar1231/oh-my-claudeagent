@@ -10,6 +10,8 @@ export type RunSummary = {
   running: readonly string[];
   blocked: readonly string[];
   isOpen: boolean;
+  /** Tasks in progress that belong to no run. */
+  others?: number;
 };
 
 /** What one turn did to a run's tasks. A task created already past pending counts as created and under its new state too. */
@@ -26,7 +28,7 @@ const SHOWN_IDS = 3;
 const BAR_CELLS = 14;
 
 const isBlocked = (task: NativeTask): boolean => task.blockedReason !== "";
-const isRunning = (task: NativeTask): boolean => task.status === "in_progress" && !isBlocked(task);
+export const isRunning = (task: NativeTask): boolean => task.status === "in_progress" && !isBlocked(task);
 const isDone = (task: NativeTask): boolean => task.status === "completed" && !isBlocked(task);
 
 /** The tasks of `runs`, the runs a session took on: sessions can share a list, so another session's run is not this one's. */
@@ -123,18 +125,26 @@ function thinBar({ done, running, total }: RunSummary, g: Glyphs): Piece[] {
 }
 
 /**
- * The band's run line: name, a bar, done of total, the running ids and how many tasks were closed
- * as blocked. As it narrows the bar leaves first, then the running ids, then the blocked count.
+ * The band's run line: name, a bar, done of total, the running ids, how many tasks were closed as
+ * blocked and how many run outside the run. As it narrows the bar leaves first, then the tasks
+ * outside, then the running ids, then the blocked count.
  */
 export function bandRunLine(summary: RunSummary, g: Glyphs, columns: number, hasBar = true): Piece[] {
   const name: Piece[] = [{ text: `${g.final} `, color: TONE_KEYS.plan }, { text: summary.name }];
   const count: Piece = { text: `${summary.done}/${summary.total}` };
   const running = summary.running.length > 0 ? [marked(g.progress, TONE_KEYS.active, idList(summary.running))] : [];
   const blocked = summary.blocked.length > 0 ? [marked(g.blocked, TONE_KEYS.fail, String(summary.blocked.length))] : [];
+  const others = (summary.others ?? 0) > 0 ? [[muted(`+${summary.others} running`)]] : [];
   const withBar = [...name, { text: " " }, ...thinBar(summary, g), { text: " " }, count];
   const withoutBar = [...name, { text: " " }, count];
   return firstFitting(
-    [...(hasBar ? [joined(withBar, [...running, ...blocked], g)] : []), joined(withoutBar, [...running, ...blocked], g), joined(withoutBar, blocked, g), withoutBar],
+    [
+      ...(hasBar ? [joined(withBar, [...running, ...blocked, ...others], g)] : []),
+      joined(withoutBar, [...running, ...blocked, ...others], g),
+      joined(withoutBar, [...running, ...blocked], g),
+      joined(withoutBar, blocked, g),
+      withoutBar,
+    ],
     columns,
     g,
   );
