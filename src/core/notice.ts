@@ -1,5 +1,6 @@
+import { inlineMarkdown } from "./markdown.ts";
 import { STATUS_WORDS, statusMark } from "./mission.ts";
-import { agentGlyph, COLUMN_GAP, displayWidth, fitEnd, formatTokens, type Glyphs, oneLine, shortType } from "./ui-kit.ts";
+import { agentGlyph, COLUMN_GAP, displayWidth, formatTokens, type Glyphs, oneLine, shortType } from "./ui-kit.ts";
 import { turnDuration } from "./turn-line.ts";
 import { agentKey, fitPieces, levelMark, type Piece, piecesWidth, TONE_KEYS } from "./visual.ts";
 
@@ -68,7 +69,7 @@ export function noticeRows(notice: Notice, g: Glyphs, columns: number): Piece[][
   const said = oneLine(notice.result);
   if (said === "") return [first];
   const indent = g.tier === "ascii" ? ASCII_INDENT : RESULT_INDENT;
-  return [first, [{ text: indent, color: TONE_KEYS.muted }, { text: fitEnd(said, Math.max(0, columns - displayWidth(indent)), g.ellipsis), color: TONE_KEYS.muted }]];
+  return [first, [{ text: indent, color: TONE_KEYS.muted }, ...fitPieces(inlineMarkdown(said, { color: TONE_KEYS.muted }), Math.max(0, columns - displayWidth(indent)), g.ellipsis)]];
 }
 
 // Below this many cells a task stops reading as a name.

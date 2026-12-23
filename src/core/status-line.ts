@@ -603,7 +603,15 @@ function compactSegments(c: Ctx): Segment[] {
   ]);
 }
 
+const SGR = /\x1b\[[\d;]*m/g;
+
 export function render(data: Payload, git: GitInfo, env: Env, now: Date, maxLines?: number): string {
+  const painted = paint(data, git, env, now, maxLines);
+  // https://no-color.org: any value but an empty one asks for none.
+  return env["NO_COLOR"] ? painted.replace(SGR, "") : painted;
+}
+
+function paint(data: Payload, git: GitInfo, env: Env, now: Date, maxLines?: number): string {
   const c: Ctx = { data, git, ...statusGlyphs(env), now };
   const sep = separator(c.g.dot);
   const columns = terminalColumns(env);

@@ -47,7 +47,7 @@ declare module "claude-code" {
         readAt: number;
       };
       pane: {
-        tab: "agents" | "evidence" | "notepad" | "stats" | "doctor";
+        tab: "agents" | "tasks" | "evidence" | "notepad" | "stats" | "doctor";
         notepad: {
           planName: string;
           plans: readonly string[];
@@ -122,7 +122,7 @@ declare module "claude-code" {
         readonly [agentId: string]: {
           brief: string;
           source: "messages" | "prompt";
-          calls: { tool: string; summary: string; ok: boolean | null; durationMs: number | null }[];
+          calls: { tool: string; summary: string; ok: boolean | null; durationMs: number | null; at?: number }[];
           reply: string;
           writtenAt: number;
         };

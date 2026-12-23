@@ -15,7 +15,7 @@ The demo uses real Claude Code sessions with scripted model replies.
 
 ## Install
 
-You need Claude Code 2.1.336 or later, and [Bun](https://bun.sh) 1.4.2 or later on your `PATH`.
+You need Claude Code 2.1.337 or later, and [Bun](https://bun.sh) 1.4.2 or later on your `PATH`.
 
 ```bash
 claude plugin install oh-my-claudeagent --marketplace UtsavBalar1231/oh-my-claudeagent
@@ -36,7 +36,7 @@ Nothing to learn here. Work with Claude as you always do, and OMCA stays in the 
 - **It stops destructive commands.** `rm -rf` on your home directory, `git reset --hard` over
   uncommitted work and a force push to the default branch are refused, in every permission mode.
 - **It notes what was checked.** Plain test, build and lint runs are logged with their exit codes. Type
-  `/omca` and press `2` to see them.
+  `/omca` and press `3` to see them.
 - **It starts the right skill.** Say "the build is broken", "find the commit that added this" or
   "this test is flaky", and Claude starts the matching OMCA skill.
 
@@ -61,7 +61,7 @@ Each task goes to an agent suited to it, in parallel where tasks do not depend o
 Claude reviews each result and runs its check before it moves on, and it keeps going while tasks are
 open.
 
-**3. Watch, if you like.** `/omca` shows each agent, its current step, its tokens and its cost.
+**3. Watch, if you like.** `/omca` shows each agent with a live trace of what it reads, edits and runs.
 `/tasklist` shows the tasks and what each one waits for.
 
 **4. Finish.** The last task is a final check of the whole job. It closes only after a passing
@@ -85,15 +85,17 @@ The [usage guide](docs/usage.md) covers each of these in full.
 <details>
 <summary>A run, its transcript, the agents, the evidence, the Doctor and the status line</summary>
 
-<img src=".github/assets/hero.png" width="900" alt="A run in progress, with the agent at work in the pane beside the conversation">
+<img src=".github/assets/hero.png" width="900" alt="Three agents at work beside the conversation, each with a live trace of what it read, edited and ran. One failed a test, fixed it and passed">
 
-<img src=".github/assets/transcript.png" width="900" alt="Agents reporting back in the conversation, with the test result">
+<img src=".github/assets/mascots.webp" width="600" alt="The ten agents as 8-bit characters, each working with its own tool">
 
-<img src=".github/assets/mascots.png" width="680" alt="Three agents running in the Agents tab, each with its model, tokens and cost">
+<img src=".github/assets/tasks.png" width="680" alt="The Tasks tab: the plan as a bar, what runs now, what can start, and what comes later and after which tasks">
 
-<img src=".github/assets/evidence.png" width="680" alt="The Evidence tab with the logged test, build and lint runs">
+<img src=".github/assets/evidence.png" width="680" alt="The Evidence tab: each check's history as bars, then every run with its output">
 
-<img src=".github/assets/doctor.png" width="680" alt="The Doctor page with one warning and its reason">
+<img src=".github/assets/receipt.png" width="900" alt="The card at the end of a run: 14 tasks, the checks that passed and failed on the way, the agents, the time and the cost">
+
+<img src=".github/assets/doctor.png" width="680" alt="The Doctor tab with one thing to look at and its reason">
 
 <img src=".github/assets/statusline.png" width="900" alt="The status line with the model, context use, branch and cost">
 

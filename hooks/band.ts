@@ -4,9 +4,9 @@ import { type NextAction, nextActions } from "../src/core/next-actions.ts";
 import { exitCodeOf, statusPath, verificationOf } from "../src/core/omca-paths.ts";
 import { ownTasks, type RunSummary, runSummary } from "../src/core/run-line.ts";
 import { fitEnd, type GlyphTier, glyphs, oneLine } from "../src/core/ui-kit.ts";
-import { TONE_KEYS } from "../src/core/visual.ts";
+import { redact, TONE_KEYS } from "../src/core/visual.ts";
 import type { Features } from "./dispatch.ts";
-import { fillPrompt, type Host, reason, sessionOf, stampOf } from "./host.ts";
+import { fillPrompt, type Host, reason, sessionOf, stampOf, isSpoken } from "./host.ts";
 import { isRemote, type Kit, kitOf, Line, Run, type TextStyle } from "./ui.ts";
 
 type Snapshot = { band: Band; verification: ReturnType<typeof verificationOf>; exitCode: number | null };
@@ -70,8 +70,8 @@ function toastChanges(host: Host, { verification, exitCode }: Snapshot): void {
   isBaselined = true;
   const verifiedAt = verification?.at ?? 0;
   if (!isBaseline && verification !== null && verifiedAt > toastedVerificationAt && exitCode !== null && exitCode !== 0) {
-    const { ellipsis } = glyphs(glyphTier);
-    host.ui.toast(`OMCA: Verification failed: ${fitEnd(oneLine(verification.command), COMMAND_CELLS, ellipsis)} (exit ${exitCode})`, {
+    const { ellipsis, mask } = glyphs(glyphTier);
+    host.ui.toast(`OMCA: Verification failed: ${fitEnd(redact(oneLine(verification.command), "", mask).text, COMMAND_CELLS, ellipsis)} (exit ${exitCode})`, {
       timeoutMs: TOAST_MS,
       place: "bar",
       key: "verification-failed",
@@ -164,7 +164,7 @@ export const band: Features = {
       isAgentInView = e.props.view.agentId !== undefined;
       if (!host.options.showBand || e.props.hasSurvey) return undefined;
       const [{ value: snapshot }, { value: actions = [] }, run] = await Promise.all([host.state.band.get(), host.state.nextActions.get(), openRun(host)]);
-      const view = bandView(snapshot, isAgentInView ? [] : actions, e.props.bodyColumns, glyphTier, run);
+      const view = bandView(snapshot, isAgentInView ? [] : actions, e.props.bodyColumns, glyphTier, run, !(await isSpoken(host)));
       if (view === undefined) return undefined;
       const kit = kitOf(host.ui.resolve(e), e.surface);
       const { Box, Button } = kit;

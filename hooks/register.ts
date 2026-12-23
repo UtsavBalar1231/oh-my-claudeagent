@@ -1,6 +1,7 @@
 import type { EngineInterface, EventResult, PluginOptions, ProcessRunInit, Register } from "claude-code";
+import { agentLive } from "./agent-live.ts";
 import { agentRows } from "./agent-rows.ts";
-import { agentsTracker, isKeptShape, keepLive, settle } from "./agents-tracker.ts";
+import { agentsTracker, forgetCall, isKeptShape, keepLive, settle } from "./agents-tracker.ts";
 import { band } from "./band.ts";
 import { bashGuard } from "./bash-guard.ts";
 import { blockerRows } from "./blocker-rows.ts";
@@ -223,18 +224,19 @@ export const register: Register = (on, pluginOptions) => {
   const promptEdit = featuresFor("prompt.edit", { band, refusalRecovery, keywordPaint });
   const promptChange = featuresFor("prompt.change", { band, keywordPaint });
   const promptAutocomplete = featuresFor("prompt.autocomplete", { completion });
-  const paneClose = featuresFor("ui.close", { pane, taskList });
-  const paneFocus = featuresFor("ui.focus", { pane, taskList });
-  const paneScroll = featuresFor("ui.scroll", { pane, taskList });
+  const paneClose = featuresFor("ui.close", { pane });
+  const paneFocus = featuresFor("ui.focus", { pane });
+  const paneScroll = featuresFor("ui.scroll", { pane });
   const omca = featuresFor("command.run", { router });
   const taskCommand = featuresFor("command.run", { taskList });
   const bandRender = featuresFor("ui.render AbovePrompt", { band });
-  const paneRender = featuresFor("ui.render Pane", { pane, taskList });
+  const paneRender = featuresFor("ui.render Pane", { pane });
   const turnRender = featuresFor("ui.render TurnDuration", { footer });
   const noticeRender = featuresFor("ui.render UserMessage", { agentRows, briefRows });
   const launchRender = featuresFor("ui.render ToolUse", { agentRows });
   const resultRender = featuresFor("ui.render ToolResult", { blockerRows });
   const groupRender = featuresFor("ui.render ToolGroup", { groupRows });
+  const agentRowRender = featuresFor("ui.render AgentRow", { agentLive });
   const taskRowRender = featuresFor("ui.render taskrow", { taskRows });
   const statusLineRender = featuresFor("ui.render StatusLine", { statusLine });
   const sessionState = featuresFor("session.state", { pane });
@@ -243,7 +245,10 @@ export const register: Register = (on, pluginOptions) => {
   on("tool.check", { tool: /^(?:Bash$|PowerShell$|Monitor$|mcp__)/ }, ($, e, next) =>
     dispatch(bindHost($, options), "tool.check", bash, e, next, guardFailed),
   ).catch((_$, _e, next) => guardFailed(next.error.message ?? next.error.kind));
-  on("tool.call", { agentId: /./ }, ($, e, next) => dispatch(bindHost($, options), "tool.call", toolCall, e, next)).catch((_$, e, next) => next(e));
+  on("tool.call", { agentId: /./ }, ($, e, next) => dispatch(bindHost($, options), "tool.call", toolCall, e, next)).catch((_$, e, next) => {
+    forgetCall(e.tool_use_id);
+    return next(e);
+  });
   on("tool.call", { tool: /^Task(?:Create|Update)$/ }, ($, e, next) => dispatch(bindHost($, options), "tool.call", taskCall, e, next)).catch((_$, e, next) => next(e));
   on("tool.call", { tool: /^SendMessage$/ }, ($, e, next) => dispatch(bindHost($, options), "tool.call", sendCall, e, next)).catch((_$, e, next) => next(e));
   on("session.start", ($, e, next) => dispatch(bindHost($, options), "session.start", sessionStart, e, next));
@@ -297,6 +302,9 @@ export const register: Register = (on, pluginOptions) => {
   on("ui.render", { plugin: "oh-my-claudeagent", component: "taskrow" }, ($, e, next) =>
     dispatch(bindHost($, options), "ui.render taskrow", taskRowRender, e, next),
   );
+  on("ui.render", { component: "AgentRow" }, ($, e, next) =>
+    dispatch(bindHost($, options), "ui.render AgentRow", agentRowRender, e, next),
+  ).catch((_$, e, next) => next(e));
   on("ui.render", { component: "StatusLine" }, ($, e, next) =>
     dispatch(bindHost($, options), "ui.render StatusLine", statusLineRender, e, next),
   );

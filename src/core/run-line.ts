@@ -126,7 +126,7 @@ function thinBar({ done, running, total }: RunSummary, g: Glyphs): Piece[] {
  * The band's run line: name, a bar, done of total, the running ids and how many tasks were closed
  * as blocked. As it narrows the bar leaves first, then the running ids, then the blocked count.
  */
-export function bandRunLine(summary: RunSummary, g: Glyphs, columns: number): Piece[] {
+export function bandRunLine(summary: RunSummary, g: Glyphs, columns: number, hasBar = true): Piece[] {
   const name: Piece[] = [{ text: `${g.final} `, color: TONE_KEYS.plan }, { text: summary.name }];
   const count: Piece = { text: `${summary.done}/${summary.total}` };
   const running = summary.running.length > 0 ? [marked(g.progress, TONE_KEYS.active, idList(summary.running))] : [];
@@ -134,7 +134,7 @@ export function bandRunLine(summary: RunSummary, g: Glyphs, columns: number): Pi
   const withBar = [...name, { text: " " }, ...thinBar(summary, g), { text: " " }, count];
   const withoutBar = [...name, { text: " " }, count];
   return firstFitting(
-    [joined(withBar, [...running, ...blocked], g), joined(withoutBar, [...running, ...blocked], g), joined(withoutBar, blocked, g), withoutBar],
+    [...(hasBar ? [joined(withBar, [...running, ...blocked], g)] : []), joined(withoutBar, [...running, ...blocked], g), joined(withoutBar, blocked, g), withoutBar],
     columns,
     g,
   );

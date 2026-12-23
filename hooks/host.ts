@@ -1,6 +1,7 @@
 import type { EngineInterface, PluginState, ProcessRunInit, ProcessRunResult, SessionMessage, Settings, SettingsReadArgs, StateRead, StateSetOptions, StateSetResult, StoreSetResult } from "claude-code";
 import { configDir, type Env as PathEnv, homeDir, inferPlatform, type Platform } from "../src/core/path.ts";
 import type { RunSummary, TaskChanges } from "../src/core/run-line.ts";
+import type { RunReceipt } from "../src/core/run-receipt.ts";
 import { type GlyphTier, glyphTier } from "../src/core/ui-kit.ts";
 
 export type State = PluginState["oh-my-claudeagent"];
@@ -70,7 +71,7 @@ export type Host = {
     status: Engine["ui"]["status"];
   };
   session: {
-    appendTaskRow: (text: string, data: { summary: RunSummary; changes: TaskChanges }) => ReturnType<Engine["session"]["append"]>;
+    appendTaskRow: (text: string, data: { summary: RunSummary; changes: TaskChanges; receipt?: RunReceipt }) => ReturnType<Engine["session"]["append"]>;
     id: Engine["session"]["id"];
     root: Engine["session"]["root"];
     cwd: Engine["session"]["cwd"];
@@ -225,3 +226,13 @@ export const stampOf = (host: Host, path: string): Promise<string> =>
     ({ mtimeMs, size }) => `${mtimeMs}:${size}`,
     () => "absent",
   );
+
+/** Whether a screen reader reads the terminal. It can change while the session runs, so it is asked at each use. */
+export async function isSpoken(host: Host): Promise<boolean> {
+  try {
+    return (await host.session.info()).isScreenReader === true;
+  } catch (error) {
+    host.log(`omca could not tell whether a screen reader is on: ${reason(error)}`);
+    return false;
+  }
+}

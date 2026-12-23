@@ -37,13 +37,22 @@ const SHELLS: ReadonlySet<string> = new Set(["Bash", "PowerShell"]);
 
 // A subagent's tool calls as `tool.call` saw them, the most recently calling agent last; the page atom is filled from it.
 const calls = new Map<string, Call[]>();
-// A call's start, dropped when its `post` runs; one whose `next` rejected never reaches `post`, so
+// A call under way, dropped when its `post` runs; one whose `next` rejected never reaches `post`, so
 // the agent's `turn.complete` and the cap bound what such calls leave behind.
-const startedAt = new Map<string, { agentId: string; at: number }>();
+const underway = new Map<string, { agentId: string; call: Call & { at: number } }>();
 const carried = new Map<string, { inputTokens: number; outputTokens: number }>();
 // The engine's cost for an agent starts over in a new process, at /resume and at a branch, but not when the
 // mod reloads: what a continued agent had cost before, less the figure the engine still holds for it.
 const costBefore = new Map<string, number>();
+
+/** Forgets a call under way that will never report its end. */
+export const forgetCall = (id: string): boolean => underway.delete(id);
+
+/** An agent's calls in the order they began, those under way last: this process's own, else the ones its page kept. */
+export const callsOf = (id: string, page: Page | undefined): readonly Call[] => [
+  ...(calls.get(id) ?? page?.calls ?? []),
+  ...[...underway.values()].flatMap((one) => (one.agentId === id ? [one.call] : [])),
+];
 
 // Secrets are masked before a lane is stored, and the excerpt is cut only after that, so a
 // cut can never leave half a key the masks no longer match.
@@ -307,7 +316,7 @@ const KEPT: Readonly<Record<string, Check>> = {
       brief: isText,
       source: oneOf("messages", "prompt"),
       calls: (value) =>
-        Array.isArray(value) && value.every(shaped({ tool: isText, summary: isText, ok: orNull(isFlag), durationMs: orNull(isCount) })),
+        Array.isArray(value) && value.every(shaped({ tool: isText, summary: isText, ok: orNull(isFlag), durationMs: orNull(isCount), at: (at) => at === undefined || isCount(at) })),
       reply: isText,
       writtenAt: isCount,
     }),
@@ -355,7 +364,7 @@ export const agentsTracker: Features = {
       }
       const startedAt = await host.clock.now();
       const forkOf = e.subagentType === FORK ? await forkedFrom(host, e.parentAgentId) : undefined;
-      const description = fitEnd(e.description, DESCRIPTION_CELLS, glyphs((await sessionOf(host)).glyphTier).ellipsis);
+      const description = await masked(host, e.description, DESCRIPTION_CELLS);
       try {
         await update(host.state.agents, (agents) => ({
           ...agents,
@@ -396,7 +405,7 @@ export const agentsTracker: Features = {
         await endAgent(host, e.agentId, e.reason, e.usage, await host.clock.now());
         const result = await masked(host, firstLine(e.answer), LINE_CELLS);
         await editLane(host, e.agentId, (lane) => ({ ...lane, tool: null, result }));
-        for (const [callId, call] of startedAt) if (call.agentId === e.agentId) startedAt.delete(callId);
+        for (const [callId, call] of underway) if (call.agentId === e.agentId) underway.delete(callId);
         await loadPage(host, e.agentId);
       } finally {
         await cap(host);
@@ -407,10 +416,13 @@ export const agentsTracker: Features = {
   "tool.call": {
     async pre(host, e) {
       if (e.agentId === undefined) return undefined;
-      startedAt.set(e.tool_use_id, { agentId: e.agentId, at: await host.clock.now() });
-      for (const oldest of startedAt.keys()) {
-        if (startedAt.size <= MAX_PENDING) break;
-        startedAt.delete(oldest);
+      const [at, root] = await Promise.all([host.clock.now(), host.session.root()]);
+      const call = { tool: e.tool, summary: "", ok: null, durationMs: null, at };
+      underway.set(e.tool_use_id, { agentId: e.agentId, call });
+      call.summary = await masked(host, toolDetail(e.tool, e, root), LINE_CELLS);
+      for (const oldest of underway.keys()) {
+        if (underway.size <= MAX_PENDING) break;
+        underway.delete(oldest);
       }
       return undefined;
     },
@@ -418,14 +430,15 @@ export const agentsTracker: Features = {
       const { agentId } = e;
       if (agentId === undefined) return undefined;
       const [now, root] = await Promise.all([host.clock.now(), host.session.root()]);
-      const began = startedAt.get(e.tool_use_id)?.at;
-      startedAt.delete(e.tool_use_id);
+      const began = underway.get(e.tool_use_id)?.call.at;
+      underway.delete(e.tool_use_id);
       const ok = result.deny === undefined && result.isError !== true;
       record(agentId, {
         tool: e.tool,
         summary: await masked(host, toolDetail(e.tool, e, root), LINE_CELLS),
         ok,
         durationMs: began === undefined ? null : now - began,
+        ...(began === undefined ? {} : { at: began }),
       });
       if (ok && e.tool === EVIDENCE_LOG_TOOL) await edit(host, agentId, (row) => ({ ...row, evidenceLogged: true }));
       if (result.deny === undefined && SHELLS.has(e.tool) && isVerificationCommand(inputText(e, "command"))) {
