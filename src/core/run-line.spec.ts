@@ -164,6 +164,14 @@ describe("bandRunLine", () => {
     expect(displayWidth(text(bandRunLine(summary, U, 12)))).toBeLessThanOrEqual(12);
   });
 
+  test("tasks running outside the run come last and leave after the bar", () => {
+    const beside = { ...summary, others: 3 };
+    expect(text(bandRunLine(beside, U, 116))).toBe("◆ dotman-rewrite ━━━━────────── 5/27 · ◐ #6 #7 · ⊗ 1 · +3 running");
+    expect(text(bandRunLine(beside, U, 60))).toBe("◆ dotman-rewrite 5/27 · ◐ #6 #7 · ⊗ 1 · +3 running");
+    expect(text(bandRunLine(beside, U, 45))).toBe("◆ dotman-rewrite 5/27 · ◐ #6 #7 · ⊗ 1");
+    expect(text(bandRunLine({ ...summary, others: 0 }, U, 116))).toBe(text(bandRunLine(summary, U, 116)));
+  });
+
   test("no running task and nothing blocked leaves the bar and the count", () => {
     const quiet = { ...summary, running: [], blocked: [] };
     expect(text(bandRunLine(quiet, U, 116))).toBe("◆ dotman-rewrite ━━━─────────── 5/27");

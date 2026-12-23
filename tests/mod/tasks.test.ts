@@ -626,7 +626,22 @@ test("opening a fold in a windowed list carries the window to what opened, and c
   await ui.press({ key: "fold-run-old" });
   const closed = await shown(ui);
   expect(closed.join("\n")).not.toContain("Older");
-  expect(closed).toContain("old 3 of 3 done ─ show ─");
+  expect(closed).toContain("old 3 done ─ show ─");
+  await ui.unmount();
+});
+
+test("the arrows go past the last task to the folds, so a short pane reaches every one", async ($, on) => {
+  const w = world(on, filesOf(...LONG.map((task) => ({ ...task, metadata: { run: "new" } })), { id: "21", subject: "Loose end" }));
+  on("ui.scroll", () => ({}));
+  const ui = await open($, SHORT);
+  expect((await shown(ui)).join("\n")).not.toContain("Other tasks");
+  await key($, BODY + 1);
+  await w.clock.settle();
+  expect(await shown(ui)).toContain("Other tasks 1 open ─ show ─");
+  expect(focusRequests(w.logs).at(-1)).toBe("fold-run-");
+  await key($, -1);
+  await w.clock.settle();
+  expect(focusRequests(w.logs).at(-1)).toStartWith("task-");
   await ui.unmount();
 });
 
@@ -770,7 +785,7 @@ test("every row fits the pane at every size, the list with its agent traces and 
   const fits = async (ui: Drawn, size: Size) => {
     for (const line of await raw(ui)) expect(displayWidth(line)).toBeLessThanOrEqual(paneCells(size));
   };
-  // The tasks in no run, the two running ones among them, fold under the run with work left.
+  // The tasks in no run, except the running ones, fold under the run with work left.
   const dock = await open($);
   await dock.press({ key: "fold-run-" });
   await dock.unmount();
@@ -903,13 +918,57 @@ test("the run with work left is drawn in full, and every other run and the tasks
   const ui = await open($);
   const lines = await shown(ui);
   expect(lines[0]).toBe("auth-rewrite  0 of 1 done");
-  expect(lines).toContain("old 2 of 2 done ─ show ─");
-  expect(lines).toContain("No run 0 of 1 done ─ show ─");
+  expect(lines).toContain("old 2 done ─ show ─");
+  expect(lines).toContain("Other tasks 1 open ─ show ─");
   expect(lines.join("\n")).not.toContain("Old port");
   await ui.press({ key: "fold-run-old" });
   const opened = await shown(ui);
-  expect(opened).toContain("old 2 of 2 done ─ hide ─");
+  expect(opened).toContain("old 2 done ─ hide ─");
   expect(opened).toContain("✓ 1  Old port");
+  await ui.unmount();
+});
+
+test("every task in progress shows under Now whatever its run, and a fold says what it holds", async ($, on) => {
+  world(
+    on,
+    filesOf(
+      { id: "1", subject: "Write the document", status: "in_progress", metadata: RUN },
+      { id: "2", subject: "Test matrix", blockedBy: ["1"], metadata: RUN },
+      { id: "3", subject: "Fix the port", status: "in_progress" },
+      { id: "4", subject: "Boot order", status: "in_progress", owner: "executor" },
+      { id: "5", subject: "Idle check" },
+      { id: "6", subject: "Idle report", blockedBy: ["5"] },
+      { id: "7", subject: "Given up", metadata: { blocked: "no board" } },
+      { id: "8", subject: "Old fix", status: "completed" },
+      { id: "9", subject: "Next door", status: "in_progress", metadata: { run: "beside" } },
+    ),
+  );
+  const ui = await open($);
+  const lines = filled(await shown(ui));
+  expect(lines[0]).toBe("auth-rewrite  0 of 2 done");
+  expect(lines.slice(lines.indexOf("Now ─"), lines.indexOf("Now ─") + 8)).toEqual([
+    "Now ─",
+    "◐ 1  Write the document",
+    "◐ 3  Fix the port  other",
+    "◐ 4  Boot order  executor",
+    "◐ 9  Next door  beside",
+    "Later ─",
+    "· 2  Test matrix  after 1",
+    "Other tasks 1 blocked · 2 running · 2 open · 1 done ─ show ─",
+  ]);
+  expect(lines.at(-1)).toContain("4 running · 1 later");
+  expect(lines.join("\n")).not.toContain("beside 1");
+
+  await ui.press({ key: "fold-run-" });
+  const opened = await shown(ui);
+  expect(opened.filter((line) => line.includes("Fix the port"))).toHaveLength(1);
+  expect(opened).toContain("○ 5  Idle check");
+
+  await ui.press({ key: "task-4" });
+  await ui.press({ key: "n" });
+  expect((await shown(ui))[0]).toBe("#9 Next door");
+  await ui.press({ key: "n" });
+  expect((await shown(ui))[0]).toBe("#2 Test matrix");
   await ui.unmount();
 });
 

@@ -411,10 +411,10 @@ the next group of agents takes back one still held. `OMCA_DISABLED_HOOKS=notify`
 ### The band
 
 The band sits above the prompt. While a run this conversation took on has open tasks, its line
-names the run with a short progress bar, done of total, the running tasks and how many were closed
-as blocked, as in
-`◆ dotman-rewrite ━━━━────────── 5/27 · ◐ #6 #7 · ⊗ 1`. As the band narrows, that line drops the
-bar, then the running tasks, then the blocked count. A line also appears when the session status
+names the run with a short progress bar, done of total, the running tasks, how many were closed as
+blocked and how many tasks run outside any run, as in
+`◆ dotman-rewrite ━━━━────────── 5/27 · ◐ #6 #7 · ⊗ 1 · +3 running`. As the band narrows, that line
+drops the bar, then the tasks outside, then the running tasks, then the blocked count. A line also appears when the session status
 file cannot be read. With neither, the band draws nothing. A verification run's logged or unlogged
 state shows in the turn line, not in the band.
 
@@ -514,15 +514,17 @@ is the final task. The tasks follow in the order the work runs:
 
 | Section | Mark | Holds |
 | --- | --- | --- |
-| Now | `◐` | Tasks in progress, with the trace of the agent at work on each |
+| Now | `◐` | Every task in progress on the list, with the trace of the agent at work on each |
 | Ready | `○` | Tasks nothing holds back |
 | Blocked | `⊗` | Tasks closed as blocked, with the reason on the row below |
 | Later | `·` | Tasks that wait on others, and which (`after 7, 8`) |
 | Done | `✓` | Finished tasks, folded to one row with their count |
 
-The final task carries `◆` and sits last. Done opens by itself once nothing else is left. Other runs,
-and tasks that belong to no run, fold to one row each under the open run; a click opens one. The
-marks follow `OMCA_GLYPHS`, so the Nerd Font and ASCII tiers draw their own. Under the list you read
+The final task carries `◆` and sits last. Done opens by itself once nothing else is left. The rest of
+the list folds under the open run, one row for each other run and one, `Other tasks`, for tasks that
+belong to no run. The row counts those tasks by state, such as `3 running · 28 open · 3 done`, and
+a click opens it. Tasks in progress always show under Now instead, with their owner, or else their run
+or `other`, and a group with nothing else has no row. The marks follow `OMCA_GLYPHS`, so the Nerd Font and ASCII tiers draw their own. Under the list you read
 the brief of the task in focus.
 
 Enter or a click opens a task's page: its state and owner, the full reason a blocked task was given
@@ -532,8 +534,8 @@ failed, with its exit code, time and first line of output.
 
 | Key | Where | Action |
 | --- | --- | --- |
-| Up, Down | List | Move between tasks |
-| Enter | List | Open the task's page |
+| Up, Down | List | Move between tasks and folds |
+| Enter | List | Open the task's page, or open and close a fold |
 | `d` | List | Show or hide the done tasks |
 | `b` | Page | Back to the list, on that task's row |
 | `n`, `p` | Page | The next or previous task, in list order |
