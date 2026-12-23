@@ -960,6 +960,9 @@ function formatTokens(tokens) {
     return `${thousands}k`;
   return `${(tokens / 1e6).toFixed(1)}M`;
 }
+var MINUTE_MS = 60000;
+var HOUR_MS = 60 * MINUTE_MS;
+var DAY_MS = 24 * HOUR_MS;
 
 // src/core/status-line.ts
 function parsePorcelainV2(output) {
@@ -1419,7 +1422,7 @@ function footer(meta) {
   }
 }
 // package.json
-var version = "5.0.0";
+var version = "5.1.0";
 
 // servers/codex/server.ts
 function status(meta, root) {
