@@ -294,6 +294,7 @@ For a wording call the five rules do not cover, delete the phrase or replace it 
 After the analyzer consult, or straight after clearance for a Trivial or Simple plan, write out the tasks as text, in order, in your response rather than in the document. The reviewer judges this text and the user approves it. Nothing goes on the task list until that approval. Each proposed task has:
 
 - A subject: the task title, in the imperative, meaningful within its first 80 characters.
+- An active form: the same work as it runs, in two to six words, such as "Porting the parser". Claude Code shows it as the headline while the task runs, in the terminal and in the phone app, so it names the work without ids or paths.
 - A description that holds the substance: what to do, the files, the acceptance checks, and any exclusion. Keep it self-contained, because an executor gets it quoted into its delegation and reads nothing else of the plan by default.
 - The tasks it is blocked by. Name only real dependencies, because tasks that do not depend on each other run in parallel.
 
@@ -307,14 +308,14 @@ Only after the user approves (Phase 3). Load the task tools, which are deferred 
 2. Create the tasks in order, because execution takes the lowest id first:
 
    ```
-   TaskCreate({subject: "<title>", description: "<what to do, files, acceptance checks>", metadata: {"run": "<name>"}})
+   TaskCreate({subject: "<title>", activeForm: "<the work as it runs>", description: "<what to do, files, acceptance checks>", metadata: {"run": "<name>"}})
    ```
 
 3. Add each real dependency: `TaskUpdate({taskId: "<id>", addBlockedBy: ["<id>", ...]})`.
 4. Create the final task last and block it on every other task. Its subject is exactly `Final verification`, and its description names the run and the document, because the task tools do not return metadata and start-work reads the document's path from this description:
 
    ```
-   TaskCreate({subject: "Final verification", description: "Run: <name>\nPlan document: <absolute path>\nReview every task of this run and the full diff against the document, log the verdict with evidence_log, then complete this task.", metadata: {"run": "<name>", "final": true}})
+   TaskCreate({subject: "Final verification", activeForm: "Verifying the whole run", description: "Run: <name>\nPlan document: <absolute path>\nReview every task of this run and the full diff against the document, log the verdict with evidence_log, then complete this task.", metadata: {"run": "<name>", "final": true}})
    TaskUpdate({taskId: "<final id>", addBlockedBy: ["<every other task id>"]})
    ```
 

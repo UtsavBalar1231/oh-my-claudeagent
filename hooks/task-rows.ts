@@ -3,8 +3,8 @@ import type { NativeTask } from "../src/core/native-tasks.ts";
 import { changeRow, hasChanges, ownTasks, type RunSummary, runSummary, type TaskChanges, taskChanges } from "../src/core/run-line.ts";
 import { receiptBar, receiptFacts, receiptFrom, type RunReceipt, runReceipt, type RunStart } from "../src/core/run-receipt.ts";
 import { spritePng } from "../src/core/sprites.ts";
-import { isRecord } from "../src/core/tool-input.ts";
-import { COLUMN_GAP, type Glyphs, glyphs } from "../src/core/ui-kit.ts";
+import { field, isRecord } from "../src/core/tool-input.ts";
+import { COLUMN_GAP, type Glyphs, glyphs, oneLine } from "../src/core/ui-kit.ts";
 import { TONE_KEYS, wrapPieces } from "../src/core/visual.ts";
 import type { Features } from "./dispatch.ts";
 import { type Host, isSpoken, reason, resolvedSession } from "./host.ts";
@@ -32,6 +32,8 @@ async function listOf(host: Host): Promise<readonly NativeTask[] | undefined> {
 
 // When each run this process saw begin did so, and what the session had cost by then.
 const starts = new Map<string, RunStart>();
+// The receipts the model was handed this turn, which the turn's cards repeat.
+const handed = new Map<string, RunReceipt>();
 
 async function costNow(host: Host): Promise<number | null> {
   try {
@@ -45,9 +47,7 @@ async function costNow(host: Host): Promise<number | null> {
 async function receiptOf(host: Host, tasks: readonly NativeTask[], run: string): Promise<RunReceipt> {
   await evidence.sync(host, await host.session.root()).catch((error: unknown) => host.log(`task-rows: cannot read the ledger: ${reason(error)}`));
   const [{ value: ledger }, { value: agents = {} }, at, costUsd] = await Promise.all([host.state.ledger.get(), host.state.agents.get(), host.clock.now(), costNow(host)]);
-  const start = starts.get(run);
-  starts.delete(run);
-  return runReceipt(tasks, run, start, { at, costUsd, checks: ledger?.entries ?? [], agents: Object.values(agents) });
+  return runReceipt(tasks, run, starts.get(run), { at, costUsd, checks: ledger?.entries ?? [], agents: Object.values(agents) });
 }
 
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -67,18 +67,23 @@ function rowOf(data: unknown): { summary: RunSummary; changes: TaskChanges; rece
   };
 }
 
+// A run begins with the turn that first starts or finishes one of its tasks. One already under way
+// when this process first saw it began at a time nobody noted.
+function noteStart(start: readonly NativeTask[], run: string, changes: TaskChanges): void {
+  const isFresh = !start.some((task) => task.run === run && task.status !== "pending");
+  const hasBegun = changes.started.length > 0 || changes.completed.length > 0 || changes.isFinalDone;
+  if (turn !== undefined && isFresh && hasBegun && !starts.has(run)) starts.set(run, turn);
+}
+
 async function appendRow(host: Host, start: readonly NativeTask[], after: readonly NativeTask[], run: string): Promise<void> {
   const summary = runSummary(ownTasks(after, [run]));
   if (summary === undefined) return;
   const changes = taskChanges(start, after, run);
   if (!hasChanges(changes)) return;
-  // A run begins with the turn that first starts or finishes one of its tasks. One already under way
-  // when this process first saw it began at a time nobody noted.
-  const isFresh = !start.some((task) => task.run === run && task.status !== "pending");
-  const hasBegun = changes.started.length > 0 || changes.completed.length > 0 || changes.isFinalDone;
-  if (turn !== undefined && isFresh && hasBegun && !starts.has(run)) starts.set(run, turn);
+  noteStart(start, run, changes);
   const pieces = changeRow(summary, changes, glyphs(resolvedSession().glyphTier), UNCUT_COLUMNS);
-  const receipt = changes.isFinalDone ? await receiptOf(host, after, run) : undefined;
+  const receipt = changes.isFinalDone ? (handed.get(run) ?? (await receiptOf(host, after, run))) : undefined;
+  if (changes.isFinalDone) starts.delete(run);
   try {
     const appended = await host.session.appendTaskRow(pieces.map((piece) => piece.text).join(""), { summary, changes, ...(receipt === undefined ? {} : { receipt }) });
     if (appended.deny !== undefined) host.log(`task-rows: the row was refused: ${appended.deny}`);
@@ -87,11 +92,32 @@ async function appendRow(host: Host, start: readonly NativeTask[], after: readon
   }
 }
 
+// The card is drawn in the terminal only, so the model gets the same facts to put in its reply.
+const finishNote = (run: string, receipt: RunReceipt): string => {
+  const facts = receiptFacts(receipt, glyphs("unicode")).map((piece) => piece.text).join("");
+  return `[RUN COMPLETE] ${oneLine(run)}: ${facts}\nEnd your report to the user with these figures in one plain line. Apps that do not draw OMCA's card, such as the phone app, show only your words.`;
+};
+
 export const taskRows: Features = {
+  "tool.call": {
+    async post(host, e, result) {
+      if (e.tool !== "TaskUpdate" || e.agentId !== undefined || result.deny !== undefined || result.isError === true) return undefined;
+      const change = field(result.result, "statusChange");
+      if (field(change, "to") !== "completed" || field(change, "from") === "completed") return undefined;
+      const after = (await listOf(host)) ?? [];
+      const run = after.find((task) => task.id === e.taskId && task.isFinal && task.blockedReason === "")?.run ?? "";
+      if (run === "") return undefined;
+      if (before !== undefined) noteStart(before, run, taskChanges(before, after, run));
+      const receipt = await receiptOf(host, after, run);
+      handed.set(run, receipt);
+      return { ...result, context: [...(result.context ?? []), finishNote(run, receipt)] };
+    },
+  },
   "turn.start": {
     async pre(host, e) {
       if (e.agentId !== undefined) return undefined;
       before = await listOf(host);
+      handed.clear();
       turn = { at: await host.clock.now(), costUsd: await costNow(host) };
       return undefined;
     },
