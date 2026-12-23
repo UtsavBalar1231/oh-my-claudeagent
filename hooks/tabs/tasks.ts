@@ -63,6 +63,9 @@ export const reset = (): void => {
   resetOffset(PAGE);
 };
 
+/** The key of the row the cursor is on: a task's by its id, or a fold's own. */
+const rowKey = (stop: string) => (stop.startsWith(FOLD) ? stop : `${ROW}${stop}`);
+
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const shownText = (view: View, text: string) => redact(text, view.home, view.g.mask).text;
 const firstLine = (text: string) => text.split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
@@ -100,12 +103,24 @@ const groupsOf = (run: Run, tasks: readonly NativeTask[]): TaskGroup[] =>
     .map((group) => ({ ...group, tasks: group.tasks.filter((task) => task.run === run.name) }))
     .filter((group) => group.tasks.length > 0);
 
+/** What the list shows without opening a fold: the main run's groups, with every task in progress on the list under Running. */
+function shownGroups(main: Run, tasks: readonly NativeTask[]): TaskGroup[] {
+  return groupTasks(tasks)
+    .map((group) => {
+      const own = group.tasks.filter((task) => task.run === main.name);
+      return { ...group, tasks: group.name === "Running" ? [...own, ...group.tasks.filter((task) => task.run !== main.name)] : own };
+    })
+    .filter((group) => group.tasks.length > 0);
+}
+
+const foldedGroups = (run: Run, tasks: readonly NativeTask[]): TaskGroup[] => groupsOf(run, tasks).filter((group) => group.name !== "Running");
+
 const groupOf = (task: NativeTask, tasks: readonly NativeTask[]): GroupName => groupTasks(tasks).find((group) => group.tasks.includes(task))?.name ?? "Ready";
 
 /** Every task in the order the list draws them, folded ones included. */
 function orderOf(tasks: readonly NativeTask[]): string[] {
   const { main, others } = runsOf(tasks);
-  return [main, ...others].flatMap((run) => groupsOf(run, tasks).flatMap((group) => group.tasks.map((task) => task.id)));
+  return [...shownGroups(main, tasks), ...others.flatMap((run) => foldedGroups(run, tasks))].flatMap((group) => group.tasks.map((task) => task.id));
 }
 
 /** How far the run in view has come; undefined without tasks. */
@@ -118,9 +133,26 @@ export function progressOf(tasks: readonly NativeTask[]): { done: number; total:
 const doneCount = (run: Run, tasks: readonly NativeTask[]) => groupsOf(run, tasks).find((group) => group.name === "Done")?.tasks.length ?? 0;
 const tally = (run: Run, tasks: readonly NativeTask[]) => `${doneCount(run, tasks)} of ${run.tasks.length} done`;
 
+/** What a fold holds, by state. */
+function foldTally(run: Run, tasks: readonly NativeTask[], g: Glyphs): string {
+  const groups = groupsOf(run, tasks);
+  const count = (...names: GroupName[]) => sum(groups.filter((group) => names.includes(group.name)).map((group) => group.tasks.length));
+  const parts: readonly (readonly [number, string])[] = [
+    [count("Blocked"), "blocked"],
+    [count("Running"), "running"],
+    [count("Ready", "Waiting"), "open"],
+    [count("Done"), "done"],
+  ];
+  return parts.flatMap(([size, word]) => (size === 0 ? [] : [`${size} ${word}`])).join(` ${g.dot} `);
+}
+
 // A waiting task names the open tasks it comes after, or the first and how many more; the final task is simply last.
+// A running task without an owner says which run it is in when that is not the one shown.
 function asideOf(view: View, task: NativeTask, group: GroupName, tasks: readonly NativeTask[], cap: number): string {
-  if (group === "Running") return fitEnd(shownText(view, oneLine(task.owner)), cap, view.g.ellipsis);
+  if (group === "Running") {
+    const from = task.run === runsOf(tasks).main.name ? "" : task.run || "other";
+    return fitEnd(shownText(view, oneLine(task.owner || from)), cap, view.g.ellipsis);
+  }
   if (group !== "Waiting") return "";
   if (task.isFinal) return "last";
   const open = openBlockers(task, tasks);
@@ -151,8 +183,9 @@ function close(host: Host, id: string, tasks: readonly NativeTask[]): void {
   const task = tasks.find((one) => one.id === id);
   if (task !== undefined) {
     const { main } = runsOf(tasks);
-    if (task.run !== main.name) unfolded.add(task.run);
-    else if (groupOf(task, tasks) === "Done") isDoneShown = true;
+    const group = groupOf(task, tasks);
+    if (group !== "Running" && task.run !== main.name) unfolded.add(task.run);
+    else if (group === "Done") isDoneShown = true;
   }
   opened = undefined;
   revealing = [id];
@@ -219,10 +252,11 @@ function foldItem(view: View, key: string, head: readonly Piece[], tail: string,
   const pieces = sectionPieces(view.g, rowCells(view), head, tail);
   return {
     kind: "fold",
+    id: key,
     rows: 1,
-    draw: () => [
+    draw: (current) => [
       hasRowButtons(view.kit)
-        ? pressRow(view, { key, label: controlLabel, body: pieces, onPress })
+        ? pressRow(view, { key, label: controlLabel, body: pieces, isCurrent: current === key, onPress })
         : view.kit.Box({ key: `line-${key}`, flexDirection: "row", columnGap: COLUMN_GAP, children: [Line(view.kit, head), view.kit.Button({ key, label: controlLabel, plain: true, onPress: view.press(onPress) })] }),
     ],
   };
@@ -231,7 +265,7 @@ function foldItem(view: View, key: string, head: readonly Piece[], tail: string,
 function itemsOf(host: Host, view: View, tasks: readonly NativeTask[], isRelaxed: boolean, lanes: readonly Lane[]): Item[] {
   const { kit, g } = view;
   const { main, others } = runsOf(tasks);
-  const groups = groupsOf(main, tasks);
+  const groups = shownGroups(main, tasks);
   const idCells = Math.max(0, ...tasks.map((task) => displayWidth(task.id)));
   const items: Item[] = [];
   const gap = () => {
@@ -254,13 +288,15 @@ function itemsOf(host: Host, view: View, tasks: readonly NativeTask[], isRelaxed
     items.push(...groupItems(host, view, group, idCells, tasks, lanes));
   }
   for (const run of others) {
+    const folded = foldedGroups(run, tasks);
+    if (folded.length === 0) continue;
     const isOpened = unfolded.has(run.name);
-    const name = run.name === "" ? "No run" : oneLine(shownText(view, run.name));
+    const name = run.name === "" ? "Other tasks" : oneLine(shownText(view, run.name));
     gap();
     items.push(
-      foldItem(view, `${FOLD}run-${run.name}`, [label(name), muted(` ${tally(run, tasks)}`)], isOpened ? "hide" : "show", `${isOpened ? "Hide" : "Show"} ${name}`, () => toggleRun(host, run, tasks)),
+      foldItem(view, `${FOLD}run-${run.name}`, [label(name), muted(` ${foldTally(run, tasks, g)}`)], isOpened ? "hide" : "show", `${isOpened ? "Hide" : "Show"} ${name}`, () => toggleRun(host, run, tasks)),
     );
-    if (isOpened) items.push(...groupsOf(run, tasks).flatMap((group) => groupItems(host, view, group, idCells, tasks, lanes)));
+    if (isOpened) items.push(...folded.flatMap((group) => groupItems(host, view, group, idCells, tasks, lanes)));
   }
   return items;
 }
@@ -300,11 +336,11 @@ function revealCursor(host: Host, id: string | undefined, end?: string): void {
   cursor = id;
   revealing = id === undefined ? [] : [...(end === undefined ? [] : [end]), id];
   host.ui.invalidate();
-  if (id !== undefined) refocus(host, `${ROW}${id}`, "tasks");
+  if (id !== undefined) refocus(host, rowKey(id), "tasks");
 }
 
 function toggleDone(host: Host, tasks: readonly NativeTask[]): void {
-  const groups = groupsOf(runsOf(tasks).main, tasks);
+  const groups = shownGroups(runsOf(tasks).main, tasks);
   const done = groups.find((group) => group.name === "Done")?.tasks.map((task) => task.id) ?? [];
   const before = groups.filter((group) => group.name !== "Done").flatMap((group) => group.tasks.map((task) => task.id));
   isDoneShown = !isDoneShown;
@@ -313,7 +349,7 @@ function toggleDone(host: Host, tasks: readonly NativeTask[]): void {
 }
 
 function toggleRun(host: Host, run: Run, tasks: readonly NativeTask[]): void {
-  const ids = groupsOf(run, tasks).flatMap((group) => group.tasks.map((task) => task.id));
+  const ids = foldedGroups(run, tasks).flatMap((group) => group.tasks.map((task) => task.id));
   if (unfolded.delete(run.name)) revealCursor(host, cursor !== undefined && ids.includes(cursor) ? undefined : cursor);
   else {
     unfolded.add(run.name);
@@ -346,7 +382,7 @@ function list(host: Host, view: View, tasks: readonly NativeTask[], isCleared: b
   const { kit, g, width } = view;
   const isRemoteDrawing = isRemote(kit);
   const { main } = runsOf(tasks);
-  const groups = groupsOf(main, tasks);
+  const groups = shownGroups(main, tasks);
   const done = doneCount(main, tasks);
   const hasDoneFold = done > 0 && groups.some((group) => group.name !== "Done");
   const note = isCleared ? [kit.Text({ dimColor: true, children: [fitEnd(CLEARED, width, g.ellipsis)] })] : [];
@@ -379,12 +415,12 @@ function list(host: Host, view: View, tasks: readonly NativeTask[], isCleared: b
   const restFits = (from: number) => sum(heights.slice(from)) <= available - (from > 0 ? 1 : 0);
   const firstFitting = items.findIndex((_, from) => restFits(from));
   const last = fits ? 0 : firstFitting < 0 ? items.length - 1 : firstFitting;
-  const tasksOnly = items.flatMap((item, index) => (item.kind === "task" && item.id !== undefined ? [{ id: item.id, index }] : []));
-  const current = tasksOnly.some(({ id }) => id === cursor) ? cursor : tasksOnly[0]?.id;
-  const itemOf = (id: string) => tasksOnly.find((one) => one.id === id)?.index ?? 0;
+  const stops = items.flatMap((item, index) => (item.id === undefined ? [] : [{ id: item.id, index }]));
+  const current = stops.some(({ id }) => id === cursor) ? cursor : stops[0]?.id;
+  const itemOf = (id: string) => stops.find((one) => one.id === id)?.index ?? 0;
   // A remote surface draws every row beside the terminal's own window, which it leaves as it is.
   if (!isRemoteDrawing) first = clamp(first, 0, last);
-  for (const id of fits ? [] : revealing.filter((one) => tasksOnly.some((task) => task.id === one))) {
+  for (const id of fits ? [] : revealing.filter((one) => stops.some((task) => task.id === one))) {
     const at = itemOf(id);
     if (at <= first) first = Math.max(0, at - 1);
     while (at >= stopFrom(first) && first < last) first += 1;
@@ -393,7 +429,7 @@ function list(host: Host, view: View, tasks: readonly NativeTask[], isCleared: b
   const start = isRemoteDrawing ? 0 : first;
   const stop = fits || restFits(start) ? items.length : stopFrom(start);
   // Kept for a list that fits too: a preview that overflows brings the arrows to `scroll`.
-  if (!isRemoteDrawing) laid = { ids: tasksOnly.map(({ id }) => id), itemOf, stopFrom, last };
+  if (!isRemoteDrawing) laid = { ids: stops.map(({ id }) => id), itemOf, stopFrom, last };
   const cue = (text: string) => kit.Text({ dimColor: true, children: [fitEnd(text, width, g.ellipsis)] });
   const rows = items.slice(start, stop).flatMap((item) => item.draw(current));
   const hidden = (part: readonly Item[]) => {
@@ -523,7 +559,7 @@ export function scroll(host: Host, e: Input<"ui.scroll">): boolean {
   if (item <= first) first = Math.max(0, item - 1);
   while (item >= stopFrom(first) && first < last) first += 1;
   host.ui.invalidate();
-  refocus(host, `${ROW}${cursor}`, "tasks");
+  refocus(host, rowKey(cursor), "tasks");
   return true;
 }
 
@@ -548,11 +584,12 @@ export const view: TabView = async (host, view) => {
   return list(host, view, tasks, snapshot.isCleared, lanes);
 };
 
-/** Notes the task whose row takes the ring, and aims the scroll keys at the open page. */
+/** Notes the row that takes the ring, and aims the scroll keys at the open page. */
 export function focus(host: Host, e: Input<"ui.focus">): void {
   aimKeys(opened === undefined ? undefined : PAGE);
-  if (!e.element?.startsWith(ROW)) return;
-  const id = e.element.slice(ROW.length);
+  const isFold = e.element?.startsWith(FOLD) === true;
+  if (e.element === undefined || !(isFold || e.element.startsWith(ROW))) return;
+  const id = isFold ? e.element : e.element.slice(ROW.length);
   if (id === cursor) return;
   cursor = id;
   resetOffset(PREVIEW);
