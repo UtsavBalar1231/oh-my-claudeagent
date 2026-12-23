@@ -76,7 +76,7 @@ describe("agentLine", () => {
   });
 
   test("a secret in the call under way or the result is masked", () => {
-    const secret = { ...RUNNING, summary: "curl -H 'Authorization: Bearer abcdefghijklmnop' /home/u/x" };
+    const secret = { ...RUNNING, summary: "curl -H 'Authorization: Bearer FAKE.not-a-real-token.0000' /home/u/x" };
     expect(row({ calls: [secret], columns: 200 })).toContain("Bearer ‹masked›' ~/x");
     expect(row({ lane: lane({ endedAt: 1_000, status: "answer", result: "token=s3cr3t-value" }) })).toContain("token=‹masked›");
   });

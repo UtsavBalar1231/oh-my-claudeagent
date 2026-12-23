@@ -189,7 +189,7 @@ describe("shownIndices", () => {
   const entries = [
     run({ type: "build", command: "bun run build" }),
     run({ command: "just test-mod", exitCode: 1, verifiedBy: "oh-my-claudeagent:explorer" }),
-    run({ command: "curl -H 'Authorization: Bearer abcdefghijklmnop' https://ci.test" }),
+    run({ command: "curl -H 'Authorization: Bearer FAKE.not-a-real-token.0000' https://ci.test" }),
     run({ type: "lint", command: "just lint", exitCode: 1 }),
   ];
   const none = { type: null, isFailuresOnly: false, query: "" };

@@ -117,7 +117,7 @@ describe("doingNow", () => {
   });
 
   test("a secret is masked and the home path shortened", () => {
-    expect(said([under("Bash", "curl -H 'Authorization: Bearer abcdefghijklmnop' /home/u/x", 0)], 0)).toBe("running curl -H 'Authorization: Bearer ‹masked›' ~/x");
+    expect(said([under("Bash", "curl -H 'Authorization: Bearer FAKE.not-a-real-token.0000' /home/u/x", 0)], 0)).toBe("running curl -H 'Authorization: Bearer ‹masked›' ~/x");
   });
 
   test("between calls it is starting before the first and thinking after it", () => {

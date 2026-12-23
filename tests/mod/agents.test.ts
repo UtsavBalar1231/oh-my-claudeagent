@@ -433,7 +433,7 @@ test("a secret in a task, a call or a reply is masked wherever the tab draws it,
   await $.agent.spawn(spawnOf(1, "executor", `Rotate ${SECRET}`, `${"word ".repeat(78)}${SECRET} tail`));
   w.agents = running(1);
   await bash($, "a-1", "cat /home/u/.env token=s3cr3t-value");
-  const held = bash($, "a-1", "curl slow -H 'Authorization: Bearer abcdefghijklmnop' /home/u/x");
+  const held = bash($, "a-1", "curl slow -H 'Authorization: Bearer FAKE.not-a-real-token.0000' /home/u/x");
   await w.clock.advance(0);
   const live = await $.ui.mount(pane("terminal", DOCK_200));
   const working = body(await live.drawn());
