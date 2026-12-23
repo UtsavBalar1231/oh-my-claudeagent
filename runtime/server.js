@@ -1422,7 +1422,7 @@ function footer(meta) {
   }
 }
 // package.json
-var version = "5.1.0";
+var version = "5.1.1";
 
 // servers/codex/server.ts
 function status(meta, root) {
