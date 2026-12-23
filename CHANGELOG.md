@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-12-23
+
 The pane shows what your agents are doing as it happens, and every screen is redrawn. Needs Claude
 Code 2.1.337 or later, one version above the last floor.
 
@@ -31,6 +33,11 @@ Code 2.1.337 or later, one version above the last floor.
 - On a terminal narrower than 110 columns the pane takes the whole window in the fullscreen layout,
   where it had about six rows before.
 - The row in focus has a bar at its left edge and one calm highlight, readable in light themes.
+
+### Fixed
+
+- A secret in a failed check's command or in an agent's description is masked in the pop-up and the
+  agent list, as it already was elsewhere.
 
 ### Removed
 
@@ -4117,6 +4124,8 @@ for multi-agent orchestration.
 - Shellcheck fixes applied across all hook scripts
 - Ruff fixes applied to Python MCP servers
 
+[5.1.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v5.0.0...v5.1.0
+[5.0.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.10.2...v5.0.0
 [4.10.2]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.10.1...v4.10.2
 [4.10.1]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.10.0...v4.10.1
 [4.10.0]: https://github.com/UtsavBalar1231/oh-my-claudeagent/compare/v4.9.0...v4.10.0
